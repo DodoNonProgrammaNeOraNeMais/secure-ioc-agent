@@ -1,5 +1,5 @@
-﻿[build-system]
-requires = ["setuptools>=68"]
+[build-system]
+requires = ["setuptools>=84.1.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,15 @@ version = "0.1.0"
 description = "Secure AI agent for processing customer IOC decisions through MCP"
 requires-python = ">=3.11"
 dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "bandit>=1.9,<2",
+    "mypy>=2.4,<3",
+    "pip-audit>=2.10,<3",
+    "pytest>=9.2,<10",
+    "ruff>=0.17,<0.18",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -24,3 +33,6 @@ line-length = 100
 python_version = "3.11"
 strict = true
 warn_unused_configs = true
+
+[tool.bandit]
+exclude_dirs = [".venv", "tests"]

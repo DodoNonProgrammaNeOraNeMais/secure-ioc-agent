@@ -31,3 +31,6 @@ runtime/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Python package metadata
+*.egg-info/
