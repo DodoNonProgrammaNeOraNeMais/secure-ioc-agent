@@ -294,7 +294,7 @@ def main() -> None:
             arguments.database
         )
         database_url = build_database_url(
-            database_path
+            str(database_path)
         )
 
         engine = create_sqlite_engine(
