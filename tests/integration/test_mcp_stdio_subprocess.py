@@ -122,6 +122,7 @@ async def test_real_stdio_subprocess_lists_only_read_tool(
         "get_validation_request",
         "validate_message_sender",
         "get_customer_security_lists",
+        "correlate_message_indicators",
     ]
 
 

@@ -102,6 +102,7 @@ async def test_lists_only_read_tool(tmp_path: Path) -> None:
         "get_validation_request",
         "validate_message_sender",
         "get_customer_security_lists",
+        "correlate_message_indicators",
     ]
 
     tool = result.tools[0]

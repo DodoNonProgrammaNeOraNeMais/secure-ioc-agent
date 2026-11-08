@@ -7,6 +7,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session, sessionmaker
 
+from secure_ioc_agent.backend.message_correlation import (
+    MessageCorrelationError,
+    MessageCorrelationResult,
+    correlate_message_indicators,
+)
 from secure_ioc_agent.backend.repositories import (
     ValidationRequestDetails,
     get_validation_request,
@@ -19,10 +24,11 @@ from secure_ioc_agent.backend.sender_validation import (
     SenderValidationResult,
     validate_message_sender,
 )
+from secure_ioc_agent.ingestion.indicator import Indicator
 
 
 class IndicatorToolOutput(BaseModel):
-    """Structured IOC exposed by the MCP read tools."""
+    """Structured IOC exposed by the validation-request tool."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -99,10 +105,45 @@ class CustomerSecurityListsToolOutput(BaseModel):
     exception_entries: tuple[ExceptionEntryToolOutput, ...]
 
 
+class CorrelatedIndicatorToolOutput(BaseModel):
+    """Structured IOC produced by message correlation."""
+
+    model_config = ConfigDict(frozen=True)
+
+    indicator_type: str
+    normalized_value: str
+
+
+class MessageCorrelationToolOutput(BaseModel):
+    """Structured deterministic IOC-correlation result."""
+
+    model_config = ConfigDict(frozen=True)
+
+    message_id: str
+    request_id: str
+    extracted_indicators: tuple[
+        CorrelatedIndicatorToolOutput,
+        ...,
+    ]
+    matched_indicators: tuple[
+        CorrelatedIndicatorToolOutput,
+        ...,
+    ]
+    missing_indicators: tuple[
+        CorrelatedIndicatorToolOutput,
+        ...,
+    ]
+    unexpected_indicators: tuple[
+        CorrelatedIndicatorToolOutput,
+        ...,
+    ]
+
+
 READ_TOOL_NAMES = (
     "get_validation_request",
     "validate_message_sender",
     "get_customer_security_lists",
+    "correlate_message_indicators",
 )
 
 
@@ -114,8 +155,9 @@ def create_read_server(
         "secure-ioc-agent-read",
         instructions=(
             "Read validation requests, verify declared customer "
-            "message senders, and inspect active customer security "
-            "lists. This server exposes no write operations."
+            "message senders, inspect active customer security "
+            "lists, and correlate received-message indicators. "
+            "This server exposes no write operations."
         ),
     )
 
@@ -208,6 +250,30 @@ def create_read_server(
             evaluated_at=parsed_at_time,
         )
 
+    @server.tool(
+        name="correlate_message_indicators",
+        title="Correlate message indicators",
+    )
+    def correlate_message_indicators_tool(
+        message_id: str,
+    ) -> MessageCorrelationToolOutput:
+        """Compare received-message IOCs with the original request."""
+        validated_message_id = _require_non_blank_text(
+            message_id,
+            field_name="message_id",
+        )
+
+        try:
+            with session_factory() as session:
+                result = correlate_message_indicators(
+                    session=session,
+                    message_id=validated_message_id,
+                )
+        except MessageCorrelationError as exc:
+            raise ToolError(str(exc)) from exc
+
+        return _to_correlation_tool_output(result)
+
     return server
 
 
@@ -249,6 +315,26 @@ def _parse_iso_datetime(
         )
 
     return parsed_value
+
+
+def _indicator_value(indicator: Indicator) -> str:
+    """Return a validated string value from a domain indicator."""
+    if not isinstance(indicator.value, str):
+        raise ToolError(
+            "Correlated indicator value must be a string"
+        )
+
+    return indicator.value
+
+
+def _to_correlated_indicator_output(
+    indicator: Indicator,
+) -> CorrelatedIndicatorToolOutput:
+    """Convert a domain indicator to MCP structured output."""
+    return CorrelatedIndicatorToolOutput(
+        indicator_type=indicator.indicator_type.value,
+        normalized_value=_indicator_value(indicator),
+    )
 
 
 def _to_request_tool_output(
@@ -324,5 +410,31 @@ def _to_security_lists_tool_output(
                 source_request_id=item.source_request_id,
             )
             for item in result.exception_entries
+        ),
+    )
+
+
+def _to_correlation_tool_output(
+    result: MessageCorrelationResult,
+) -> MessageCorrelationToolOutput:
+    """Convert deterministic IOC correlation to MCP output."""
+    return MessageCorrelationToolOutput(
+        message_id=result.message_id,
+        request_id=result.request_id,
+        extracted_indicators=tuple(
+            _to_correlated_indicator_output(indicator)
+            for indicator in result.extracted_indicators
+        ),
+        matched_indicators=tuple(
+            _to_correlated_indicator_output(indicator)
+            for indicator in result.matched_indicators
+        ),
+        missing_indicators=tuple(
+            _to_correlated_indicator_output(indicator)
+            for indicator in result.missing_indicators
+        ),
+        unexpected_indicators=tuple(
+            _to_correlated_indicator_output(indicator)
+            for indicator in result.unexpected_indicators
         ),
     )
