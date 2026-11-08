@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Secure AI agent for processing customer IOC decisions through MCP"
 requires-python = ">=3.11"
 dependencies = [
+    "mcp==2.3.0",
     "sqlalchemy>=2.0.57,<2.1",
 ]
 
