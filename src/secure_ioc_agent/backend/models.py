@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import Enum, ForeignKey, Integer, String
+from sqlalchemy import CheckConstraint, Enum, ForeignKey, Integer, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -36,6 +36,12 @@ class Customer(Base):
     """Synthetic customer managed by the security company."""
 
     __tablename__ = "customers"
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(name)) > 0",
+            name="ck_customers_name_not_blank",
+        ),
+    )
 
     id: Mapped[str] = mapped_column(
         String(20),
@@ -61,7 +67,7 @@ class Customer(Base):
 
     validation_requests: Mapped[list["ValidationRequest"]] = relationship(
         back_populates="customer",
-        cascade="all, delete-orphan",
+        passive_deletes="all",
     )
 
 

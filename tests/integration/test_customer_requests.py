@@ -130,3 +130,61 @@ def test_validation_request_starts_at_version_one() -> None:
         assert validation_request.sent_at is None
 
     engine.dispose()
+@pytest.mark.parametrize(
+    "invalid_name",
+    [
+        "",
+        "   ",
+    ],
+)
+def test_customer_name_cannot_be_blank(invalid_name: str) -> None:
+    engine = create_sqlite_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+
+    customer = Customer(
+        id="CUS-0001",
+        name=invalid_name,
+        status=CustomerStatus.ACTIVE,
+    )
+
+    with Session(engine) as session:
+        session.add(customer)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+        session.rollback()
+
+    engine.dispose()
+
+
+def test_customer_with_requests_cannot_be_deleted() -> None:
+    engine = create_sqlite_engine("sqlite+pysqlite:///:memory:")
+    Base.metadata.create_all(engine)
+
+    customer = Customer(
+        id="CUS-0001",
+        name="Alpine Retail S.r.l.",
+        status=CustomerStatus.ACTIVE,
+    )
+    validation_request = ValidationRequest(
+        id="REQ-0001",
+        customer=customer,
+        status=ValidationRequestStatus.CREATED,
+    )
+
+    with Session(engine) as session:
+        session.add(validation_request)
+        session.commit()
+
+        session.delete(customer)
+
+        with pytest.raises(IntegrityError):
+            session.commit()
+
+        session.rollback()
+
+        stored_request = session.get(ValidationRequest, "REQ-0001")
+        assert stored_request is not None
+
+    engine.dispose()
