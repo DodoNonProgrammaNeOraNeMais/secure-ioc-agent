@@ -2,9 +2,6 @@ import json
 
 import pytest
 
-from secure_ioc_agent.providers.models import (
-    ModelMessage,
-)
 from secure_ioc_agent.providers.qwen_client import (
     QwenClientConfiguration,
 )
@@ -17,6 +14,7 @@ from secure_ioc_agent.providers.tool_models import (
     ModelToolDefinition,
     ToolCallingModelProvider,
     ToolCallingProviderError,
+    ToolConversationMessage,
 )
 
 
@@ -320,7 +318,7 @@ def test_rejects_duplicate_tool_definition() -> None:
     ):
         provider.complete_with_tools(
             messages=(
-                ModelMessage(
+                ToolConversationMessage(
                     role="user",
                     content="Test",
                 ),

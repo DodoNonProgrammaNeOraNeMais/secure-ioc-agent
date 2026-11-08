@@ -7,7 +7,6 @@ from urllib.request import Request, urlopen
 
 from secure_ioc_agent.audit.models import JsonValue
 from secure_ioc_agent.providers.models import (
-    ModelMessage,
     ModelProviderConnectionError,
     ModelProviderResponseError,
     ModelProviderTimeoutError,
@@ -25,11 +24,14 @@ from secure_ioc_agent.providers.tool_models import (
     ModelToolDefinition,
     ToolCallingModelResponse,
     ToolCallingProviderError,
+    ToolConversationMessage,
 )
 
 MAX_TOOLS = 32
 MAX_TOOL_CALLS_PER_RESPONSE = 8
 MAX_TOOL_ARGUMENT_CHARACTERS = 65_536
+MAX_CONVERSATION_MESSAGES = 128
+MAX_CONVERSATION_CHARACTERS = 500_000
 
 
 class QwenToolCallingProvider:
@@ -45,7 +47,10 @@ class QwenToolCallingProvider:
 
     def complete_with_tools(
         self,
-        messages: tuple[ModelMessage, ...],
+        messages: tuple[
+            ToolConversationMessage,
+            ...,
+        ],
         tools: tuple[ModelToolDefinition, ...],
     ) -> ToolCallingModelResponse:
         """Request assistant text or validated tool calls."""
@@ -55,10 +60,7 @@ class QwenToolCallingProvider:
         request_body = {
             "model": self._configuration.model,
             "messages": [
-                {
-                    "role": message.role,
-                    "content": message.content,
-                }
+                _message_to_openai_schema(message)
                 for message in validated_messages
             ],
             "tools": [
@@ -97,7 +99,7 @@ class QwenToolCallingProvider:
         started_at = time.perf_counter()
 
         try:
-            with urlopen(  # nosec B310
+            with urlopen(  # nosec B310 - validated loopback URL
                 request,
                 timeout=self._configuration.timeout_seconds,
             ) as response:
@@ -113,10 +115,7 @@ class QwenToolCallingProvider:
                 "Model request exceeded its timeout"
             ) from exc
         except URLError as exc:
-            if isinstance(
-                exc.reason,
-                TimeoutError,
-            ):
+            if isinstance(exc.reason, TimeoutError):
                 raise ModelProviderTimeoutError(
                     "Model request exceeded its timeout"
                 ) from exc
@@ -145,31 +144,226 @@ class QwenToolCallingProvider:
 
 
 def _validate_messages(
-    messages: tuple[ModelMessage, ...],
-) -> tuple[ModelMessage, ...]:
-    """Validate the conversation supplied to the model."""
+    messages: tuple[
+        ToolConversationMessage,
+        ...,
+    ],
+) -> tuple[ToolConversationMessage, ...]:
+    """Validate a complete tool-aware conversation."""
     if not messages:
         raise ValueError(
             "At least one model message is required"
         )
 
-    for message in messages:
-        if message.role not in {
-            "system",
-            "user",
-            "assistant",
-            "tool",
-        }:
-            raise ValueError(
-                "Unsupported model message role"
-            )
+    if len(messages) > MAX_CONVERSATION_MESSAGES:
+        raise ValueError(
+            "Tool conversation contains too many messages"
+        )
 
-        if not message.content:
-            raise ValueError(
-                "Model message content cannot be empty"
+    total_characters = 0
+    known_tool_call_ids: set[str] = set()
+    answered_tool_call_ids: set[str] = set()
+
+    for message in messages:
+        if message.content is not None:
+            total_characters += len(message.content)
+
+        if message.role in {"system", "user"}:
+            _validate_plain_message(message)
+            continue
+
+        if message.role == "assistant":
+            _validate_assistant_message(
+                message=message,
+                known_tool_call_ids=known_tool_call_ids,
             )
+            continue
+
+        if message.role == "tool":
+            _validate_tool_result_message(
+                message=message,
+                known_tool_call_ids=known_tool_call_ids,
+                answered_tool_call_ids=(
+                    answered_tool_call_ids
+                ),
+            )
+            continue
+
+        raise ValueError(
+            "Unsupported tool-conversation message role"
+        )
+
+    if total_characters > MAX_CONVERSATION_CHARACTERS:
+        raise ValueError(
+            "Tool conversation exceeds the maximum size"
+        )
+
+    missing_results = (
+        known_tool_call_ids
+        - answered_tool_call_ids
+    )
+
+    if missing_results:
+        raise ValueError(
+            "Tool conversation contains unanswered tool calls"
+        )
 
     return messages
+
+
+def _validate_plain_message(
+    message: ToolConversationMessage,
+) -> None:
+    """Validate one system or user message."""
+    if not message.content:
+        raise ValueError(
+            "System and user messages require content"
+        )
+
+    if message.tool_calls:
+        raise ValueError(
+            "System and user messages cannot contain tool calls"
+        )
+
+    if message.tool_call_id is not None:
+        raise ValueError(
+            "System and user messages cannot reference a tool call"
+        )
+
+
+def _validate_assistant_message(
+    message: ToolConversationMessage,
+    known_tool_call_ids: set[str],
+) -> None:
+    """Validate one assistant message."""
+    if message.tool_call_id is not None:
+        raise ValueError(
+            "Assistant messages cannot reference a tool call"
+        )
+
+    if not message.content and not message.tool_calls:
+        raise ValueError(
+            "Assistant message requires content or tool calls"
+        )
+
+    for tool_call in message.tool_calls:
+        _validate_model_tool_call(tool_call)
+
+        if tool_call.call_id in known_tool_call_ids:
+            raise ValueError(
+                f"Duplicate tool call ID: {tool_call.call_id}"
+            )
+
+        known_tool_call_ids.add(tool_call.call_id)
+
+
+def _validate_tool_result_message(
+    message: ToolConversationMessage,
+    known_tool_call_ids: set[str],
+    answered_tool_call_ids: set[str],
+) -> None:
+    """Validate one tool-result message."""
+    if not message.content:
+        raise ValueError(
+            "Tool result message requires content"
+        )
+
+    if message.tool_calls:
+        raise ValueError(
+            "Tool result message cannot request tool calls"
+        )
+
+    if not message.tool_call_id:
+        raise ValueError(
+            "Tool result message requires tool_call_id"
+        )
+
+    if message.tool_call_id not in known_tool_call_ids:
+        raise ValueError(
+            "Tool result references an unknown tool call"
+        )
+
+    if message.tool_call_id in answered_tool_call_ids:
+        raise ValueError(
+            "Tool call already has a result"
+        )
+
+    answered_tool_call_ids.add(message.tool_call_id)
+
+
+def _validate_model_tool_call(
+    tool_call: ModelToolCall,
+) -> None:
+    """Validate one assistant-requested tool call."""
+    if (
+        not tool_call.call_id
+        or tool_call.call_id
+        != tool_call.call_id.strip()
+    ):
+        raise ValueError(
+            "Tool call ID must be canonical non-blank text"
+        )
+
+    if (
+        not tool_call.name
+        or tool_call.name != tool_call.name.strip()
+    ):
+        raise ValueError(
+            "Tool call name must be canonical non-blank text"
+        )
+
+
+def _message_to_openai_schema(
+    message: ToolConversationMessage,
+) -> dict[str, JsonValue]:
+    """Convert one tool-aware message to OpenAI format."""
+    if message.role in {"system", "user"}:
+        return {
+            "role": message.role,
+            "content": message.content,
+        }
+
+    if message.role == "assistant":
+        serialized_message: dict[str, JsonValue] = {
+            "role": "assistant",
+            "content": message.content,
+        }
+
+        if message.tool_calls:
+            serialized_message["tool_calls"] = [
+                {
+                    "id": tool_call.call_id,
+                    "type": "function",
+                    "function": {
+                        "name": tool_call.name,
+                        "arguments": json.dumps(
+                            tool_call.arguments,
+                            ensure_ascii=False,
+                            sort_keys=True,
+                            separators=(",", ":"),
+                        ),
+                    },
+                }
+                for tool_call in message.tool_calls
+            ]
+
+        return serialized_message
+
+    if message.role == "tool":
+        if message.tool_call_id is None:
+            raise ValueError(
+                "Tool result message requires tool_call_id"
+            )
+
+        return {
+            "role": "tool",
+            "tool_call_id": message.tool_call_id,
+            "content": message.content,
+        }
+
+    raise ValueError(
+        "Unsupported tool-conversation message role"
+    )
 
 
 def _validate_tools(
@@ -189,14 +383,12 @@ def _validate_tools(
     tool_names: set[str] = set()
 
     for tool in tools:
-        if not tool.name:
+        if (
+            not tool.name
+            or tool.name != tool.name.strip()
+        ):
             raise ValueError(
-                "Tool name cannot be blank"
-            )
-
-        if tool.name != tool.name.strip():
-            raise ValueError(
-                "Tool name must not contain surrounding whitespace"
+                "Tool name must be canonical non-blank text"
             )
 
         if tool.name in tool_names:
@@ -287,11 +479,7 @@ def _parse_tool_response(
             "Assistant content must be text or null"
         )
 
-    raw_tool_calls = message.get(
-        "tool_calls",
-        [],
-    )
-
+    raw_tool_calls = message.get("tool_calls", [])
     tool_calls = _parse_tool_calls(raw_tool_calls)
 
     if not tool_calls and not content:
@@ -309,14 +497,12 @@ def _parse_tool_response(
             "Finish reason must be text or null"
         )
 
-    parsed_usage = _parse_usage(usage)
-
     return ToolCallingModelResponse(
         provider=PROVIDER_NAME,
         model=model,
         content=content,
         tool_calls=tool_calls,
-        usage=parsed_usage,
+        usage=_parse_usage(usage),
         duration_ms=duration_ms,
         finish_reason=finish_reason,
     )
@@ -390,15 +576,13 @@ def _parse_tool_calls(
                 "Tool arguments exceed the maximum size"
             )
 
-        arguments = _parse_arguments(
-            raw_arguments
-        )
-
         parsed_calls.append(
             ModelToolCall(
                 call_id=call_id,
                 name=name,
-                arguments=arguments,
+                arguments=_parse_arguments(
+                    raw_arguments
+                ),
             )
         )
         call_ids.add(call_id)
@@ -425,7 +609,10 @@ def _parse_arguments(
             "Tool arguments must be a JSON object"
         )
 
-    return arguments
+    return {
+        str(key): _normalize_json_value(value)
+        for key, value in arguments.items()
+    }
 
 
 def _reject_duplicate_keys(
@@ -443,6 +630,42 @@ def _reject_duplicate_keys(
         result[key] = value
 
     return result
+
+
+def _normalize_json_value(
+    value: object,
+) -> JsonValue:
+    """Normalize one parsed JSON-compatible value."""
+    if value is None:
+        return None
+
+    if isinstance(value, bool | int | float | str):
+        return value
+
+    if isinstance(value, list):
+        return [
+            _normalize_json_value(item)
+            for item in value
+        ]
+
+    if isinstance(value, dict):
+        normalized: dict[str, JsonValue] = {}
+
+        for key, nested_value in value.items():
+            if not isinstance(key, str):
+                raise ToolCallingProviderError(
+                    "Tool argument keys must be strings"
+                )
+
+            normalized[key] = _normalize_json_value(
+                nested_value
+            )
+
+        return normalized
+
+    raise ToolCallingProviderError(
+        "Tool arguments contain a non-JSON value"
+    )
 
 
 def _parse_usage(

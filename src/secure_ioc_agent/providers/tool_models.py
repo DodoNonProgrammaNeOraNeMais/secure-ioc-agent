@@ -4,10 +4,7 @@ from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 from secure_ioc_agent.audit.models import JsonValue
-from secure_ioc_agent.providers.models import (
-    ModelMessage,
-    ModelUsage,
-)
+from secure_ioc_agent.providers.models import ModelUsage
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +24,16 @@ class ModelToolCall:
     call_id: str
     name: str
     arguments: dict[str, JsonValue]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolConversationMessage:
+    """One message in a provider-independent tool conversation."""
+
+    role: str
+    content: str | None
+    tool_calls: tuple[ModelToolCall, ...] = ()
+    tool_call_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,7 +59,10 @@ class ToolCallingModelProvider(Protocol):
 
     def complete_with_tools(
         self,
-        messages: tuple[ModelMessage, ...],
+        messages: tuple[
+            ToolConversationMessage,
+            ...,
+        ],
         tools: tuple[ModelToolDefinition, ...],
     ) -> ToolCallingModelResponse:
         """Return assistant text or validated tool calls."""
