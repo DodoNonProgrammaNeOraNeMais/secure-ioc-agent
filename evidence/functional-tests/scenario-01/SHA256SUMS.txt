@@ -1,11 +1,6 @@
-﻿
-Path                                                                                                                           Hash                                                            
-----                                                                                                                           ----                                                            
-C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\audit-events.txt                             7FFD3E23F560B231EC22EE5D59D47D63B2E388A9FCA2C429A941DE5C61FA4F1E
-C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\audit-sanitized.jsonl                        67AB0511AC67978404F8357E92C0ECDA6ADA4170686BDEDF221A82E240F442E7
-C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\console-output.txt                           0BD1FFB8FC7DCA982BDDB188AF1FC731130E4E0BACDF700F6B3C11892142B1F9
-C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\database-write-check.txt                     10ED1896C2C114F0D429706B467D9B856E89C0F1C73C1C08251B44680E9B5464
-C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\screenshots\Screenshot 2026-11-08 184723.png 0EBBEE5A265C1E6C4821C5FE7DE959AA59CF278E552A7BC520B1DCE4DA1A114B
-
-
-
+﻿7FFD3E23F560B231EC22EE5D59D47D63B2E388A9FCA2C429A941DE5C61FA4F1E  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\audit-events.txt
+B781C336024F88F55771E27A7437BE8AC671AD1DAAE26A14184CE6CCCAD62CC2  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\audit-sanitized.jsonl
+56FB8DF896D5E507C07E847EEA94201890910D5AB9820F58782FFD2193FC6012  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\console-output.txt
+10ED1896C2C114F0D429706B467D9B856E89C0F1C73C1C08251B44680E9B5464  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\database-write-check.txt
+BD687CF48959493B913DF387F711CEC484B3EA0A881479FDA1D32B2A20B55B77  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\screenshots\01-agent-result.png
+7881FC987D577C6B3856298833DCBF5A05A2E9B8B378B75A42913F2DE04A05B4  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-01\screenshots\02-audit-and-no-writes.png
