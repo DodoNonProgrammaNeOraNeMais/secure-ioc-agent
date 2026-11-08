@@ -64,10 +64,11 @@ async def test_stdio_server_factory_exposes_only_read_tool(
     async with Client(server) as client:
         tools_result = await client.list_tools()
 
-    assert [tool.name for tool in tools_result.tools] == [
-    "get_validation_request",
-    "validate_message_sender",
-]
+        assert [tool.name for tool in tools_result.tools] == [
+        "get_validation_request",
+        "validate_message_sender",
+        "get_customer_security_lists",
+    ]
 
 
 @pytest.mark.anyio

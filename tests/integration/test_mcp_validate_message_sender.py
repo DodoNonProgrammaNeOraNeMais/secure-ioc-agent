@@ -115,9 +115,10 @@ async def test_lists_two_read_only_tools(
     async with Client(server) as client:
         result = await client.list_tools()
 
-    assert [tool.name for tool in result.tools] == [
+        assert [tool.name for tool in result.tools] == [
         "get_validation_request",
         "validate_message_sender",
+        "get_customer_security_lists",
     ]
 
     engine.dispose()
