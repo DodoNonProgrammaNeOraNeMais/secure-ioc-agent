@@ -19,7 +19,7 @@ def test_customer_can_have_multiple_validation_requests() -> None:
 
     customer = Customer(
         id="CUS-0001",
-        name="Alpine Retail S.r.l.",
+        name="Resegone Retail S.r.l.",
         status=CustomerStatus.ACTIVE,
     )
     first_request = ValidationRequest(
@@ -43,7 +43,7 @@ def test_customer_can_have_multiple_validation_requests() -> None:
         )
 
         assert loaded_customer is not None
-        assert loaded_customer.name == "Alpine Retail S.r.l."
+        assert loaded_customer.name == "Resegone Retail S.r.l."
         assert loaded_customer.status is CustomerStatus.ACTIVE
         assert {request.id for request in loaded_customer.validation_requests} == {
             "REQ-0001",
@@ -80,7 +80,7 @@ def test_validation_request_id_must_be_unique() -> None:
 
     customer = Customer(
         id="CUS-0001",
-        name="Alpine Retail S.r.l.",
+        name="Resegone Retail S.r.l.",
         status=CustomerStatus.ACTIVE,
     )
     first_request = ValidationRequest(
@@ -111,7 +111,7 @@ def test_validation_request_starts_at_version_one() -> None:
 
     customer = Customer(
         id="CUS-0001",
-        name="Alpine Retail S.r.l.",
+        name="Resegone Retail S.r.l.",
         status=CustomerStatus.ACTIVE,
     )
     validation_request = ValidationRequest(
@@ -164,7 +164,7 @@ def test_customer_with_requests_cannot_be_deleted() -> None:
 
     customer = Customer(
         id="CUS-0001",
-        name="Alpine Retail S.r.l.",
+        name="Resegone Retail S.r.l.",
         status=CustomerStatus.ACTIVE,
     )
     validation_request = ValidationRequest(

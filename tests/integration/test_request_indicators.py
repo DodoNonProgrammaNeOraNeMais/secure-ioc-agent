@@ -23,7 +23,7 @@ def test_request_can_contain_multiple_indicators() -> None:
 
     customer = Customer(
         id="CUS-0001",
-        name="Alpine Retail S.r.l.",
+        name="Resegone Retail S.r.l.",
         status=CustomerStatus.ACTIVE,
     )
     validation_request = ValidationRequest(
@@ -99,7 +99,7 @@ def test_same_indicator_can_belong_to_multiple_requests() -> None:
 
     customer = Customer(
         id="CUS-0001",
-        name="Alpine Retail S.r.l.",
+        name="Resegone Retail S.r.l.",
         status=CustomerStatus.ACTIVE,
     )
     first_request = ValidationRequest(
@@ -183,7 +183,7 @@ def test_same_indicator_cannot_be_added_twice_to_request() -> None:
 
     customer = Customer(
         id="CUS-0001",
-        name="Alpine Retail S.r.l.",
+        name="Resegone Retail S.r.l.",
         status=CustomerStatus.ACTIVE,
     )
     validation_request = ValidationRequest(

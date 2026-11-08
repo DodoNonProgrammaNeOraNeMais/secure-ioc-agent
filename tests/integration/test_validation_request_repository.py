@@ -30,7 +30,7 @@ def test_retrieves_complete_request_from_new_session(
 
     customer = Customer(
         id="CUS-0001",
-        name="Alpine Retail S.r.l.",
+        name="Resegone Retail S.r.l.",
         status=CustomerStatus.ACTIVE,
     )
     validation_request = ValidationRequest(
@@ -76,7 +76,7 @@ def test_retrieves_complete_request_from_new_session(
     assert details is not None
     assert details.request_id == "REQ-0001"
     assert details.customer_id == "CUS-0001"
-    assert details.customer_name == "Alpine Retail S.r.l."
+    assert details.customer_name == "Resegone Retail S.r.l."
     assert details.status is ValidationRequestStatus.AWAITING_RESPONSE
     assert details.version == 1
 
