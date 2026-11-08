@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import Self
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Enum,
     ForeignKey,
@@ -86,6 +87,75 @@ class Customer(Base):
     validation_requests: Mapped[list["ValidationRequest"]] = relationship(
         back_populates="customer",
         passive_deletes="all",
+    )
+    contacts: Mapped[list["CustomerContact"]] = relationship(
+        back_populates="customer",
+        passive_deletes="all",
+    )
+
+
+class CustomerContact(Base):
+    """Email contact authorized to respond for a customer."""
+
+    __tablename__ = "customer_contacts"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "customer_id",
+            "normalized_email",
+            name="uq_customer_contacts_customer_email",
+        ),
+        CheckConstraint(
+            "length(trim(display_email)) > 0",
+            name="ck_customer_contacts_display_email_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(normalized_email)) > 0",
+            name="ck_customer_contacts_normalized_email_not_blank",
+        ),
+        CheckConstraint(
+            "valid_until IS NULL OR valid_until > valid_from",
+            name="ck_customer_contacts_valid_interval",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(20),
+        primary_key=True,
+    )
+    customer_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "customers.id",
+            ondelete="RESTRICT",
+        ),
+        nullable=False,
+        index=True,
+    )
+    display_email: Mapped[str] = mapped_column(
+        String(254),
+        nullable=False,
+    )
+    normalized_email: Mapped[str] = mapped_column(
+        String(254),
+        nullable=False,
+        index=True,
+    )
+    is_authorized: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=True,
+    )
+    valid_from: Mapped[datetime] = mapped_column(
+        nullable=False,
+        default=utc_now,
+    )
+    valid_until: Mapped[datetime | None] = mapped_column(
+        nullable=True,
+        default=None,
+    )
+
+    customer: Mapped[Customer] = relationship(
+        back_populates="contacts",
     )
 
 
