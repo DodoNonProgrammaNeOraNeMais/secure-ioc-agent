@@ -1,0 +1,117 @@
+from pathlib import Path
+
+import pytest
+from mcp import Client
+from sqlalchemy import Engine
+
+from secure_ioc_agent.backend.database import (
+    create_session_factory,
+    create_sqlite_engine,
+)
+from secure_ioc_agent.backend.models import (
+    Customer,
+    CustomerStatus,
+    ValidationRequest,
+    ValidationRequestStatus,
+)
+from secure_ioc_agent.mcp_server.read_stdio import (
+    build_database_url,
+    create_stdio_server,
+)
+
+
+def test_builds_sqlite_url_from_database_path(
+    tmp_path: Path,
+) -> None:
+    database_path = tmp_path / "secure-ioc-agent.db"
+
+    database_url = build_database_url(
+        str(database_path)
+    )
+
+    assert database_url == (
+        f"sqlite+pysqlite:///{database_path.resolve().as_posix()}"
+    )
+
+
+@pytest.mark.parametrize(
+    "invalid_path",
+    [
+        None,
+        "",
+        "   ",
+        "database.txt",
+        "database.exe",
+    ],
+)
+def test_rejects_invalid_database_path(
+    invalid_path: object,
+) -> None:
+    with pytest.raises((TypeError, ValueError)):
+        build_database_url(invalid_path)
+
+
+@pytest.mark.anyio
+async def test_stdio_server_factory_exposes_only_read_tool(
+    tmp_path: Path,
+    anyio_backend: str,
+) -> None:
+    del anyio_backend
+
+    database_path = tmp_path / "secure-ioc-agent.db"
+    server = create_stdio_server(str(database_path))
+
+    async with Client(server) as client:
+        tools_result = await client.list_tools()
+
+    assert [tool.name for tool in tools_result.tools] == [
+        "get_validation_request"
+    ]
+
+
+@pytest.mark.anyio
+async def test_stdio_server_reads_persisted_database(
+    tmp_path: Path,
+    anyio_backend: str,
+) -> None:
+    del anyio_backend
+
+    database_path = tmp_path / "secure-ioc-agent.db"
+    server = create_stdio_server(str(database_path))
+
+    database_url = build_database_url(
+        str(database_path)
+    )
+
+    sqlite_engine: Engine = create_sqlite_engine(database_url)
+    session_factory = create_session_factory(sqlite_engine)
+
+    customer = Customer(
+        id="CUS-0001",
+        name="Resegone Retail S.r.l.",
+        status=CustomerStatus.ACTIVE,
+    )
+    validation_request = ValidationRequest(
+        id="REQ-0001",
+        customer=customer,
+        status=ValidationRequestStatus.AWAITING_RESPONSE,
+    )
+
+    with session_factory() as session:
+        session.add(validation_request)
+        session.commit()
+
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "get_validation_request",
+            {
+                "request_id": "REQ-0001",
+            },
+        )
+
+    assert result.is_error is False
+    assert result.structured_content is not None
+    assert result.structured_content["request_id"] == "REQ-0001"
+    assert result.structured_content["customer_id"] == "CUS-0001"
+
+    sqlite_engine.dispose()
