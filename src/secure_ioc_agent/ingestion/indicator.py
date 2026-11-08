@@ -23,6 +23,29 @@ class Indicator:
 
     indicator_type: IndicatorType
     value: object
+    @classmethod
+    def from_raw(
+        cls,
+        indicator_type: object,
+        value: object,
+    ) -> "Indicator":
+        """Create an indicator from untrusted external values."""
+        if not isinstance(indicator_type, str):
+            raise IndicatorValidationError(
+                "Indicator type must be a string"
+            )
+
+        try:
+            parsed_type = IndicatorType(indicator_type)
+        except ValueError as exc:
+            raise IndicatorValidationError(
+                f"Unsupported indicator type: {indicator_type!r}"
+            ) from exc
+
+        return cls(
+            indicator_type=parsed_type,
+            value=value,
+        )
 
     def __post_init__(self) -> None:
         if not isinstance(self.indicator_type, IndicatorType):
