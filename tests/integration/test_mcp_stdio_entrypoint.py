@@ -69,6 +69,7 @@ async def test_stdio_server_factory_exposes_only_read_tool(
         "validate_message_sender",
         "get_customer_security_lists",
         "correlate_message_indicators",
+        "validate_indicator_decisions",
     ]
 
 

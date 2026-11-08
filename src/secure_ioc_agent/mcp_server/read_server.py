@@ -25,6 +25,9 @@ from secure_ioc_agent.backend.sender_validation import (
     validate_message_sender,
 )
 from secure_ioc_agent.ingestion.indicator import Indicator
+from secure_ioc_agent.mcp_server.decision_validation_tool import (
+    register_decision_validation_tool,
+)
 
 
 class IndicatorToolOutput(BaseModel):
@@ -144,20 +147,23 @@ READ_TOOL_NAMES = (
     "validate_message_sender",
     "get_customer_security_lists",
     "correlate_message_indicators",
+    "validate_indicator_decisions",
 )
 
 
 def create_read_server(
     session_factory: sessionmaker[Session],
-) -> MCPServer:
+) -> MCPServer[None]:
     """Create a read-only MCP server bound to a session factory."""
     server: MCPServer[None] = MCPServer(
         "secure-ioc-agent-read",
         instructions=(
             "Read validation requests, verify declared customer "
             "message senders, inspect active customer security "
-            "lists, and correlate received-message indicators. "
-            "This server exposes no write operations."
+            "lists, correlate received-message indicators, and "
+            "validate structured IOC decisions. This server does "
+            "not create plans, approve operations, or modify "
+            "security lists."
         ),
     )
 
@@ -274,6 +280,11 @@ def create_read_server(
 
         return _to_correlation_tool_output(result)
 
+    register_decision_validation_tool(
+        server=server,
+        session_factory=session_factory,
+    )
+
     return server
 
 
@@ -321,7 +332,7 @@ def _indicator_value(indicator: Indicator) -> str:
     """Return a validated string value from a domain indicator."""
     if not isinstance(indicator.value, str):
         raise ToolError(
-            "Correlated indicator value must be a string"
+            "Correlatedalue must be a string"
         )
 
     return indicator.value

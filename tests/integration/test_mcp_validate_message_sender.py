@@ -120,6 +120,7 @@ async def test_lists_two_read_only_tools(
         "validate_message_sender",
         "get_customer_security_lists",
         "correlate_message_indicators",
+        "validate_indicator_decisions",
     ]
 
     engine.dispose()

@@ -118,13 +118,13 @@ async def test_real_stdio_subprocess_lists_only_read_tool(
     async with Client(server_parameters) as client:
         tools_result = await client.list_tools()
 
-        assert [tool.name for tool in tools_result.tools] == [
+    assert [tool.name for tool in tools_result.tools] == [
         "get_validation_request",
         "validate_message_sender",
         "get_customer_security_lists",
         "correlate_message_indicators",
+        "validate_indicator_decisions",
     ]
-
 
 @pytest.mark.anyio
 async def test_real_stdio_subprocess_reads_request(
