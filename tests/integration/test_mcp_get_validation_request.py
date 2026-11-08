@@ -99,8 +99,9 @@ async def test_lists_only_read_tool(tmp_path: Path) -> None:
         result = await client.list_tools()
 
     assert [tool.name for tool in result.tools] == [
-        "get_validation_request"
-    ]
+    "get_validation_request",
+    "validate_message_sender",
+]
 
     tool = result.tools[0]
 
