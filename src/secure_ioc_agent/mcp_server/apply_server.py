@@ -51,17 +51,20 @@ class PlanApplicationToolOutput(BaseModel):
 
 def create_apply_server(
     session_factory: sessionmaker[Session],
+    server: MCPServer[None] | None = None,
 ) -> MCPServer:
-    """Create a server that only applies already approved plans."""
-    server: MCPServer[None] = MCPServer(
-        "secure-ioc-agent-apply",
-        instructions=(
-            "Apply an immutable decision plan only when a separate "
-            "human approval already exists, matches the payload hash, "
-            "has not expired, and has not been consumed. This server "
-            "cannot create plans or record human approvals."
-        ),
-    )
+    """Create or extend an MCP server with approved-plan application."""
+    if server is None:
+        server = MCPServer(
+            "secure-ioc-agent-apply",
+            instructions=(
+                "Apply an immutable decision plan only when a "
+                "separate human approval already exists, matches the "
+                "payload hash, has not expired, and has not been "
+                "consumed. This server cannot create plans or record "
+                "human approvals."
+            ),
+        )
 
     @server.tool(
         name="apply_approved_decision_plan",

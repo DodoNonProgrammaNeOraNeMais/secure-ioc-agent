@@ -76,17 +76,20 @@ class DecisionPlanToolOutput(BaseModel):
 
 def create_plan_server(
     session_factory: sessionmaker[Session],
+    server: MCPServer[None] | None = None,
 ) -> MCPServer:
-    """Create an MCP server that can only create decision plans."""
-    server: MCPServer[None] = MCPServer(
-        "secure-ioc-agent-plan",
-        instructions=(
-            "Validate structured IOC decisions and create immutable "
-            "decision plans awaiting explicit human approval. This "
-            "server cannot approve plans, consume approvals, apply "
-            "plans, or modify blocklists and exception lists."
-        ),
-    )
+    """Create or extend an MCP server with decision-plan creation."""
+    if server is None:
+        server = MCPServer(
+            "secure-ioc-agent-plan",
+            instructions=(
+                "Validate structured IOC decisions and create "
+                "immutable decision plans awaiting explicit human "
+                "approval. This server cannot approve plans, consume "
+                "approvals, apply plans, or modify blocklists and "
+                "exception lists."
+            ),
+        )
 
     @server.tool(
         name="create_decision_plan",

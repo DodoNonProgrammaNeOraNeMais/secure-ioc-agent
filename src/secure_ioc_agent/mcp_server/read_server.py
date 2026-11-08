@@ -153,19 +153,21 @@ READ_TOOL_NAMES = (
 
 def create_read_server(
     session_factory: sessionmaker[Session],
-) -> MCPServer[None]:
-    """Create a read-only MCP server bound to a session factory."""
-    server: MCPServer[None] = MCPServer(
-        "secure-ioc-agent-read",
-        instructions=(
-            "Read validation requests, verify declared customer "
-            "message senders, inspect active customer security "
-            "lists, correlate received-message indicators, and "
-            "validate structured IOC decisions. This server does "
-            "not create plans, approve operations, or modify "
-            "security lists."
-        ),
-    )
+    server: MCPServer[None] | None = None,
+) -> MCPServer:
+    """Create or extend an MCP server with read and validation tools."""
+    if server is None:
+        server = MCPServer(
+            "secure-ioc-agent-read",
+            instructions=(
+                "Read validation requests, verify declared customer "
+                "message senders, inspect active customer security "
+                "lists, correlate received-message indicators, and "
+                "validate structured IOC decisions. This server does "
+                "not create plans, approve operations, or modify "
+                "security lists."
+            ),
+        )
 
     @server.tool(
         name="get_validation_request",
