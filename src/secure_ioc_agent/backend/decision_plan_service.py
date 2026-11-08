@@ -1,0 +1,357 @@
+"""Creation and integrity verification of immutable decision plans."""
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from hashlib import sha256
+
+from sqlalchemy.orm import Session
+
+from secure_ioc_agent.backend.decision_plans import (
+    DecisionPlan,
+    DecisionPlanStatus,
+)
+from secure_ioc_agent.backend.decision_validation import (
+    CustomerDecisionAction,
+    DecisionValidationResult,
+    DecisionValidationStatus,
+)
+from secure_ioc_agent.backend.models import (
+    ReceivedMessage,
+    ValidationRequest,
+)
+from secure_ioc_agent.ingestion.indicator import Indicator
+
+DEFAULT_EXCEPTION_DURATION_DAYS = 30
+
+
+class PlanOperationAction(StrEnum):
+    """Supported list modifications contained in a decision plan."""
+
+    ADD_TO_BLOCKLIST = "ADD_TO_BLOCKLIST"
+    ADD_TO_EXCEPTION_LIST = "ADD_TO_EXCEPTION_LIST"
+
+
+class DecisionPlanError(ValueError):
+    """Raised when a safe decision plan cannot be created."""
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionPlanOperation:
+    """Immutable operation stored inside a decision plan."""
+
+    indicator_type: str
+    normalized_value: str
+    action: PlanOperationAction
+    reason: str | None
+    valid_until: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class DecisionPlanDetails:
+    """Immutable result of decision-plan creation."""
+
+    plan_id: str
+    request_id: str
+    message_id: str
+    customer_id: str
+    request_version: int
+    status: DecisionPlanStatus
+    operations: tuple[DecisionPlanOperation, ...]
+    payload_json: str
+    payload_hash: str
+    created_at: datetime
+
+
+def create_decision_plan(
+    session: Session,
+    plan_id: object,
+    message_id: object,
+    validation_result: object,
+    created_at: object,
+    exception_duration_days: int = DEFAULT_EXCEPTION_DURATION_DAYS,
+) -> DecisionPlanDetails:
+    """Create an immutable plan from deterministically validated decisions."""
+    validated_plan_id = _require_text(
+        plan_id,
+        field_name="Plan ID",
+    )
+    validated_message_id = _require_text(
+        message_id,
+        field_name="Message ID",
+    )
+    validated_created_at = _require_aware_datetime(created_at)
+
+    if not isinstance(
+        validation_result,
+        DecisionValidationResult,
+    ):
+        raise TypeError(
+            "Validation result must be a DecisionValidationResult"
+        )
+
+    if validation_result.has_blocking_errors:
+        raise DecisionPlanError(
+            "Decision validation contains blocking errors"
+        )
+
+    if (
+        not isinstance(exception_duration_days, int)
+        or isinstance(exception_duration_days, bool)
+    ):
+        raise TypeError(
+            "Exception duration must be an integer"
+        )
+
+    if exception_duration_days <= 0:
+        raise DecisionPlanError(
+            "Exception duration must be positive"
+        )
+
+    validation_request = session.get(
+        ValidationRequest,
+        validation_result.request_id,
+    )
+
+    if validation_request is None:
+        raise DecisionPlanError(
+            "Validation request no longer exists"
+        )
+
+    if (
+        validation_request.customer_id
+        != validation_result.customer_id
+    ):
+        raise DecisionPlanError(
+            "Validation result customer does not match request"
+        )
+
+    message = session.get(
+        ReceivedMessage,
+        validated_message_id,
+    )
+
+    if message is None:
+        raise DecisionPlanError(
+            f"Received message does not exist: {validated_message_id}"
+        )
+
+    if message.request_id != validation_result.request_id:
+        raise DecisionPlanError(
+            "Received message does not belong to validation request"
+        )
+
+    if session.get(DecisionPlan, validated_plan_id) is not None:
+        raise DecisionPlanError(
+            f"Decision plan already exists: {validated_plan_id}"
+        )
+
+    operations = _build_operations(
+        validation_result=validation_result,
+        created_at=validated_created_at,
+        exception_duration_days=exception_duration_days,
+    )
+
+    if not operations:
+        raise DecisionPlanError(
+            "Decision plan contains no effective operations"
+        )
+
+    payload = {
+        "plan_id": validated_plan_id,
+        "request_id": validation_result.request_id,
+        "message_id": validated_message_id,
+        "customer_id": validation_result.customer_id,
+        "request_version": validation_request.version,
+        "created_at": validated_created_at.isoformat(),
+        "operations": [
+            _operation_to_payload(operation)
+            for operation in operations
+        ],
+    }
+
+    payload_json = _canonical_json(payload)
+    payload_hash = sha256(
+        payload_json.encode("utf-8")
+    ).hexdigest()
+
+    plan = DecisionPlan(
+        id=validated_plan_id,
+        request_id=validation_result.request_id,
+        message_id=validated_message_id,
+        customer_id=validation_result.customer_id,
+        request_version=validation_request.version,
+        operation_count=len(operations),
+        payload_json=payload_json,
+        payload_hash=payload_hash,
+        status=DecisionPlanStatus.AWAITING_APPROVAL,
+        created_at=validated_created_at,
+    )
+
+    session.add(plan)
+    session.flush()
+
+    return DecisionPlanDetails(
+        plan_id=plan.id,
+        request_id=plan.request_id,
+        message_id=plan.message_id,
+        customer_id=plan.customer_id,
+        request_version=plan.request_version,
+        status=plan.status,
+        operations=operations,
+        payload_json=plan.payload_json,
+        payload_hash=plan.payload_hash,
+        created_at=validated_created_at,
+    )
+
+
+def verify_decision_plan_integrity(
+    plan: DecisionPlan,
+) -> bool:
+    """Return whether the stored payload still matches its hash."""
+    calculated_hash = sha256(
+        plan.payload_json.encode("utf-8")
+    ).hexdigest()
+
+    return calculated_hash == plan.payload_hash
+
+
+def _build_operations(
+    validation_result: DecisionValidationResult,
+    created_at: datetime,
+    exception_duration_days: int,
+) -> tuple[DecisionPlanOperation, ...]:
+    """Build only effective operations from validated decisions."""
+    operations: list[DecisionPlanOperation] = []
+
+    for decision in validation_result.decisions:
+        if (
+            decision.status
+            is not DecisionValidationStatus.VALID
+        ):
+            continue
+
+        normalized_value = _validated_indicator_value(
+            decision.indicator
+        )
+
+        if (
+            decision.action
+            is CustomerDecisionAction.BLOCK
+        ):
+            operations.append(
+                DecisionPlanOperation(
+                    indicator_type=(
+                        decision.indicator.indicator_type.value
+                    ),
+                    normalized_value=normalized_value,
+                    action=(
+                        PlanOperationAction.ADD_TO_BLOCKLIST
+                    ),
+                    reason=None,
+                    valid_until=None,
+                )
+            )
+            continue
+
+        if (
+            decision.action
+            is CustomerDecisionAction.EXCEPTION
+        ):
+            operations.append(
+                DecisionPlanOperation(
+                    indicator_type=(
+                        decision.indicator.indicator_type.value
+                    ),
+                    normalized_value=normalized_value,
+                    action=(
+                        PlanOperationAction.ADD_TO_EXCEPTION_LIST
+                    ),
+                    reason=decision.reason,
+                    valid_until=(
+                        created_at
+                        + timedelta(
+                            days=exception_duration_days
+                        )
+                    ),
+                )
+            )
+
+    return tuple(operations)
+
+
+def _validated_indicator_value(
+    indicator: Indicator,
+) -> str:
+    """Return the validated string value stored in an indicator."""
+    if not isinstance(indicator.value, str):
+        raise DecisionPlanError(
+            "Validated indicator value must be a string"
+        )
+
+    return indicator.value
+
+
+def _operation_to_payload(
+    operation: DecisionPlanOperation,
+) -> dict[str, object]:
+    """Convert one operation to its canonical JSON representation."""
+    return {
+        "indicator_type": operation.indicator_type,
+        "normalized_value": operation.normalized_value,
+        "action": operation.action.value,
+        "reason": operation.reason,
+        "valid_until": (
+            operation.valid_until.isoformat()
+            if operation.valid_until is not None
+            else None
+        ),
+    }
+
+
+def _canonical_json(payload: dict[str, object]) -> str:
+    """Serialize a payload using stable JSON formatting."""
+    return json.dumps(
+        payload,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+
+
+def _require_text(
+    raw_value: object,
+    field_name: str,
+) -> str:
+    """Return non-blank text."""
+    if not isinstance(raw_value, str):
+        raise TypeError(
+            f"{field_name} must be a string"
+        )
+
+    value = raw_value.strip()
+
+    if not value:
+        raise DecisionPlanError(
+            f"{field_name} cannot be blank"
+        )
+
+    return value
+
+
+def _require_aware_datetime(
+    raw_value: object,
+) -> datetime:
+    """Return an aware UTC datetime."""
+    if not isinstance(raw_value, datetime):
+        raise TypeError(
+            "Plan creation timestamp must be a datetime"
+        )
+
+    if raw_value.tzinfo is None:
+        raise DecisionPlanError(
+            "Plan creation timestamp must include timezone information"
+        )
+
+    return raw_value.astimezone(UTC)
