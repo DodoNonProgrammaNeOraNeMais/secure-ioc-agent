@@ -16,6 +16,9 @@ from secure_ioc_agent.backend.database import (
 from secure_ioc_agent.backend.schema import (
     create_database_schema,
 )
+from secure_ioc_agent.cli.console_encoding import (
+    configure_utf8_console,
+)
 from secure_ioc_agent.harness.interactive_confirmation import (
     InteractiveToolConfirmationProvider,
 )
@@ -127,6 +130,8 @@ def parse_arguments() -> argparse.Namespace:
 
 def main() -> None:
     """Run the bounded interactive agent CLI."""
+    configure_utf8_console()
+
     arguments = parse_arguments()
     engine = None
 
@@ -149,7 +154,9 @@ def main() -> None:
             
         )
         create_database_schema(engine)
-        session_factory = create_session_factory(engine)
+        session_factory = create_session_factory(
+            engine
+        )
 
         server = create_unified_server(
             session_factory
@@ -161,7 +168,9 @@ def main() -> None:
             tool_definitions=(
                 create_secure_ioc_tool_definitions()
             ),
-            executor=InProcessMcpToolExecutor(server),
+            executor=InProcessMcpToolExecutor(
+                server
+            ),
             confirmation_provider=(
                 InteractiveToolConfirmationProvider()
             ),
@@ -174,8 +183,12 @@ def main() -> None:
             dispatcher=dispatcher,
             audit_logger=audit_logger,
             configuration=ToolAgentConfiguration(
-                max_iterations=arguments.max_iterations,
-                max_tool_calls=arguments.max_tool_calls,
+                max_iterations=(
+                    arguments.max_iterations
+                ),
+                max_tool_calls=(
+                    arguments.max_tool_calls
+                ),
             ),
         )
 
@@ -188,8 +201,12 @@ def main() -> None:
         print()
         print("=== RISULTATO AGENTE ===")
         print(f"Run ID: {result.run_id}")
-        print(f"Stato: {result.stop_reason.value}")
-        print(f"Iterazioni: {result.iterations}")
+        print(
+            f"Stato: {result.stop_reason.value}"
+        )
+        print(
+            f"Iterazioni: {result.iterations}"
+        )
         print(
             f"Tool call: {result.tool_call_count}"
         )
@@ -261,17 +278,19 @@ def _require_environment_variable(
     variable_name: str,
 ) -> str:
     """Read one required non-blank environment variable."""
-    value = os.environ.get(variable_name)
+    value = os.environ.get(
+        variable_name
+    )
 
     if value is None or not value:
         raise ValueError(
-            f"Required environment variable is missing: "
+            "Required environment variable is missing: "
             f"{variable_name}"
         )
 
     if value != value.strip():
         raise ValueError(
-            f"Environment variable contains surrounding "
+            "Environment variable contains surrounding "
             f"whitespace: {variable_name}"
         )
 
@@ -282,7 +301,9 @@ def _validate_database_path(
     raw_value: str,
 ) -> Path:
     """Validate the local SQLite destination."""
-    path = Path(raw_value).expanduser().resolve()
+    path = Path(
+        raw_value
+    ).expanduser().resolve()
 
     if path.suffix.lower() not in {
         ".db",
@@ -290,7 +311,8 @@ def _validate_database_path(
         ".sqlite3",
     }:
         raise ValueError(
-            "Database path must use .db, .sqlite or .sqlite3"
+            "Database path must use .db, "
+            ".sqlite or .sqlite3"
         )
 
     path.parent.mkdir(
@@ -305,7 +327,9 @@ def _validate_audit_path(
     raw_value: str,
 ) -> Path:
     """Validate one local audit-log destination."""
-    path = Path(raw_value).expanduser().resolve()
+    path = Path(
+        raw_value
+    ).expanduser().resolve()
 
     if path.suffix.lower() not in {
         ".jsonl",
