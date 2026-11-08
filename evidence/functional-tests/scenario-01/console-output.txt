@@ -1,0 +1,31 @@
+﻿
+Step Event               Tool                   Success InputTokens OutputTokens DurationMs
+---- -----               ----                   ------- ----------- ------------ ----------
+   0 RUN_STARTED                                   True                                    
+   1 MODEL_REQUEST                                                                         
+   1 MODEL_RESPONSE                                True 1447        32           793       
+   1 TOOL_CALL_REQUESTED get_validation_request                                            
+   1 TOOL_RESULT         get_validation_request    True                          58        
+   2 MODEL_REQUEST                                                                         
+   2 MODEL_RESPONSE                                True 1765        141          1676      
+   2 STOP_CONDITION                                True                                    
+   2 RUN_COMPLETED                                 True 3212        173                    
+
+
+
+
+=== RISULTATO AGENTE ===
+Run ID: RUN-READ-001
+Stato: COMPLETED
+Iterazioni: 2
+Tool call: 1
+Token input: 3212
+Token output: 173
+Token totali: 3385
+
+Ecco un riassunto degli indicatori di compromissione (IOC) per la richiesta REQ-0001:
+
+- Indicatore 1 (IOC-0001): tipo IPV4, valore 203.0.113.18, azione proposta BLOCK
+- Indicatore 2 (IOC-0002): tipo SHA256, valore aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, azione proposta REVIEW
+
+La richiesta è associata al cliente Resegone Retail S.r.l. (CUS-0001) e ha stato AWAITING_RESPONSE.
