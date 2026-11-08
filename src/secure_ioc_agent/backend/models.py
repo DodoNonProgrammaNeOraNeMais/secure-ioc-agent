@@ -11,6 +11,7 @@ from sqlalchemy import (
     ForeignKey,
     Integer,
     String,
+    Text,
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -48,6 +49,16 @@ class ProposedAction(StrEnum):
 
     BLOCK = "BLOCK"
     REVIEW = "REVIEW"
+
+
+class MessageProcessingStatus(StrEnum):
+    """Supported processing states for received messages."""
+
+    RECEIVED = "RECEIVED"
+    VALIDATING = "VALIDATING"
+    PROCESSED = "PROCESSED"
+    MANUAL_REVIEW = "MANUAL_REVIEW"
+    FAILED = "FAILED"
 
 
 class Customer(Base):
@@ -206,6 +217,10 @@ class ValidationRequest(Base):
         back_populates="validation_request",
         passive_deletes="all",
     )
+    received_messages: Mapped[list["ReceivedMessage"]] = relationship(
+        back_populates="validation_request",
+        passive_deletes="all",
+    )
 
 
 class IndicatorRecord(Base):
@@ -307,4 +322,84 @@ class RequestIndicator(Base):
     )
     indicator: Mapped[IndicatorRecord] = relationship(
         back_populates="request_links",
+    )
+
+
+class ReceivedMessage(Base):
+    """Immutable source message received from a customer."""
+
+    __tablename__ = "received_messages"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "source_hash",
+            name="uq_received_messages_source_hash",
+        ),
+        CheckConstraint(
+            "length(source_hash) = 64",
+            name="ck_received_messages_source_hash_length",
+        ),
+        CheckConstraint(
+            "length(trim(sender)) > 0",
+            name="ck_received_messages_sender_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(subject)) > 0",
+            name="ck_received_messages_subject_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(body_text)) > 0",
+            name="ck_received_messages_body_not_blank",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        String(20),
+        primary_key=True,
+    )
+    request_id: Mapped[str | None] = mapped_column(
+        ForeignKey(
+            "validation_requests.id",
+            ondelete="RESTRICT",
+        ),
+        nullable=True,
+        index=True,
+    )
+    sender: Mapped[str] = mapped_column(
+        String(254),
+        nullable=False,
+    )
+    subject: Mapped[str] = mapped_column(
+        String(500),
+        nullable=False,
+    )
+    body_text: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+    source_hash: Mapped[str] = mapped_column(
+        String(64),
+        nullable=False,
+        index=True,
+    )
+    received_at: Mapped[datetime] = mapped_column(
+        nullable=False,
+    )
+    processing_status: Mapped[MessageProcessingStatus] = mapped_column(
+        Enum(
+            MessageProcessingStatus,
+            native_enum=False,
+            validate_strings=True,
+            name="message_processing_status",
+        ),
+        nullable=False,
+        default=MessageProcessingStatus.RECEIVED,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        nullable=False,
+        default=utc_now,
+    )
+
+    validation_request: Mapped[ValidationRequest | None] = relationship(
+        back_populates="received_messages",
     )
