@@ -1,8 +1,9 @@
-"""Database engine configuration for the local SQLite backend."""
+"""Database configuration for the local SQLite backend."""
 
 import sqlite3
 
 from sqlalchemy import Engine, create_engine, event
+from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import ConnectionPoolEntry
 
 
@@ -28,3 +29,14 @@ def create_sqlite_engine(database_url: str) -> Engine:
             cursor.close()
 
     return engine
+
+
+def create_session_factory(
+    engine: Engine,
+) -> sessionmaker[Session]:
+    """Create sessions that do not expire loaded data after commit."""
+    return sessionmaker(
+        bind=engine,
+        class_=Session,
+        expire_on_commit=False,
+    )
