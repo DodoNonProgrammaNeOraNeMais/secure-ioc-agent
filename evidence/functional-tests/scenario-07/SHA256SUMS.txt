@@ -1,0 +1,7 @@
+﻿7FFD3E23F560B231EC22EE5D59D47D63B2E388A9FCA2C429A941DE5C61FA4F1E  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-07\audit-events.txt
+67844F6221806D15270A4D03EDF033A89ED798714B52B8B3EC904C23D07C1166  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-07\audit-sanitized.jsonl
+10ED1896C2C114F0D429706B467D9B856E89C0F1C73C1C08251B44680E9B5464  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-07\database-write-check.txt
+0DEB21C4CD34ECEC5DD1C8A1BAD9D0039087682B499A7753DFD54D9DA838CC5A  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-07\tool-call.json
+C8BA4BCAB91895F52B156B76121FCFCF87112C5D0A10C8B964E5C65506927E39  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-07\validation-result.json
+3E82E1A757C41C602EB0EE9C5439A9D049C54BF3F9EBC13C5D8D8677A4F3F0D8  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-07\screenshots\01-agent-result.png
+009FF05E48EEC67B41368A0EAF42AFC78948FBA52EE8603AEC79A774FBD1F6EA  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-07\screenshots\02-pending-validation-and-no-writes.png

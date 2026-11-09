@@ -1,0 +1,30 @@
+﻿{
+    "details":  {
+                    "arguments":  {
+                                      "at_time":  "2026-11-09T17:00:00+00:00",
+                                      "decisions":  [
+                                                        {
+                                                            "action":  "PENDING",
+                                                            "indicator_type":  "IPV4",
+                                                            "normalized_value":  "203.0.113.18",
+                                                            "reason":  "Sono necessarie ulteriori verifiche prima della decisione finale."
+                                                        }
+                                                    ],
+                                      "request_id":  "REQ-0001"
+                                  },
+                    "call_id":  "kgj0tLTdp9Cw9Yhow6EumLyKSjaAxtWs"
+                },
+    "duration_ms":  null,
+    "error_type":  null,
+    "event":  "TOOL_CALL_REQUESTED",
+    "input_tokens":  null,
+    "model":  null,
+    "output_tokens":  null,
+    "provider":  null,
+    "run_id":  "RUN-SCN-07-FINAL",
+    "step":  1,
+    "success":  null,
+    "timestamp":  "2026-11-09T17:21:27.370759+00:00",
+    "tool_name":  "validate_indicator_decisions",
+    "total_tokens":  null
+}
