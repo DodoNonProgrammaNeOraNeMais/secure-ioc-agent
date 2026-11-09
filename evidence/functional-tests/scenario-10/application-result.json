@@ -1,0 +1,18 @@
+﻿{
+    "applied_at":  "2026-11-09T18:02:15.126000+00:00",
+    "approval_id":  "APR-SCN-10",
+    "customer_id":  "CUS-0001",
+    "new_request_version":  2,
+    "operation_count":  1,
+    "operations":  [
+                       {
+                           "action":  "ADD_TO_BLOCKLIST",
+                           "entry_id":  "BLK-24e5463861944421",
+                           "indicator_id":  "IOC-0001",
+                           "indicator_type":  "IPV4",
+                           "normalized_value":  "203.0.113.18"
+                       }
+                   ],
+    "plan_id":  "PLAN-SCN-08",
+    "request_id":  "REQ-0001"
+}

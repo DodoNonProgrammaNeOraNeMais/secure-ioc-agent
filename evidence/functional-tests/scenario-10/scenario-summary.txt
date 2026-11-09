@@ -1,0 +1,17 @@
+﻿Scenario ID: SCN-10
+Run ID: RUN-SCN-10-FINAL
+Plan ID: PLAN-SCN-08
+Approval ID: APR-SCN-10
+Operator ID: OP-SCN-10
+Plan status: APPLIED
+Approval status: USED
+Tool: apply_approved_decision_plan
+Human confirmation: GRANTED
+Iterations: 2
+Tool calls: 1
+Input tokens: 3619
+Output tokens: 242
+Total tokens: 3861
+Blocklist entries: 1
+Exception entries: 0
+Result: PASSED

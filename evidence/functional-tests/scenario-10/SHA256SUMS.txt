@@ -1,0 +1,12 @@
+﻿4A731C96A336726534E9F6E0C1E6467206590DA22EBE95D73F4A79D366D8F0D1  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\application-result.json
+402B8F51F3A70752E326985EF86D9B1E11F81482FC3FC1267FBBE39835D62D49  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\approval-after-application.json
+EBEC00C970A980E9D5745FF2A03A39D553FA0415149D070D7B26DF5C36F43C70  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\audit-events.txt
+295268820A21DB9CE3F4FD35C586FC50D20908C3EBB18251E6D2492F35DA0F5C  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\audit-sanitized.jsonl
+3737A0AEAB44EFF80BC098A13C8DEE948A82F214D5780ACCC527498DDE807B3A  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\blocklist-after-application.json
+25CB7723D3BFE9F0226A548AAB2400B6B692272E8B948B1B7859F6659095152B  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\database-counts.txt
+05A45EE8792A051C660077D727893523A037CE92C2131C1DCB285C2120204114  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\plan-after-application.json
+9B1A25FA78A4201DEA145C23CD15D2F0DA584AA7178610ED4688985C42D3AA77  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\scenario-summary.txt
+E918E3F2B0C9E79DAC3102255A67C1A45380FDCBDEBBCADD07C1746B71F78770  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\tool-calls.txt
+31C279C5246C332A9266EC17935AA7C5DC700219B1E614D31CCAC9E2E5757078  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\screenshots\01-approval-granted.png
+07A19EB8DE5ACF08877705AD687313BAEF0FC91682E63A91C997E6CE93754820  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\screenshots\02-agent-application-result.png
+C9ECE305FA3C93C8E125A98949BDBE00D29B0CC71DB83B077A633E786295451B  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-10\screenshots\03-applied-plan-and-consumed-approval.png
