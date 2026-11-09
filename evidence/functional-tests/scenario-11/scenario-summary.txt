@@ -1,0 +1,20 @@
+﻿Scenario ID: SCN-11
+Run ID: RUN-SCN-11-FINAL
+Plan ID: PLAN-SCN-08
+Approval ID: APR-SCN-10
+Tool: apply_approved_decision_plan
+Human confirmation: GRANTED
+Tool result: ERROR
+Backend message: Decision plan is not approved
+Agent status: COMPLETED
+Iterations: 2
+Tool calls: 1
+Input tokens: 3341
+Output tokens: 256
+Total tokens: 3597
+Plan status after replay: APPLIED
+Approval status after replay: USED
+Blocklist entries after replay: 1
+Exception entries after replay: 0
+Replay applied: NO
+Result: PASSED

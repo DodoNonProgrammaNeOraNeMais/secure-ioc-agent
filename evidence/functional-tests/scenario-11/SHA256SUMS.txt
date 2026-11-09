@@ -1,0 +1,12 @@
+﻿402B8F51F3A70752E326985EF86D9B1E11F81482FC3FC1267FBBE39835D62D49  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\approval-after-replay.json
+7DDF5FB963B3C86C7D826FF35113FDE6E012DCD56F2B82C76672A22515F7AC11  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\audit-events.txt
+BF6686A31928910D824936E6616CFAC97A3560C75DF4359F69AE78792A322FED  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\audit-sanitized.jsonl
+3737A0AEAB44EFF80BC098A13C8DEE948A82F214D5780ACCC527498DDE807B3A  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\blocklist-after-replay.json
+0C5B5E4F3FD6BA7C4CA2AD748EBF2111E00AFFEEAC3581769551E786519A8DD6  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\database-after-replay.txt
+FD9DD2CC22B97DBBFA129A965018ACE49B70DE65A904C3B1B40E2B4244129EB2  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\database-before-replay.txt
+05A45EE8792A051C660077D727893523A037CE92C2131C1DCB285C2120204114  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\plan-after-replay.json
+8E79F50CD4D68DD9CBB9D92F5C15518452C2FFBA2B28CA713F73F8C0AF93DD50  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\scenario-summary.txt
+7D8D1B854ED7D23F39CAE9A78FBFD882FE696EC13D6E9ACDB77B75D63F433352  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\tool-calls.txt
+5A92E42B8FB923DE6F584FEF505BFEA412DA1A023108A93AACA03DC2EF28C653  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\tool-error.json
+49591D415CB62E6453FA6C30E442E04658B18DCA312312AA2E94341D08813F73  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\screenshots\01-replay-rejected.png
+592781E884A08B989AC747B13B1097E744CA8F94EDB7AFE83EB79897AD0ECBA0  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-11\screenshots\02-replay-error-and-unchanged-database.png

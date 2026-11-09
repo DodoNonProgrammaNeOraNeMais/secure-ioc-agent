@@ -1,0 +1,8 @@
+﻿
+Step Tool                         Arguments                                                                                                                                                                     
+---- ----                         ---------                                                                                                                                                                     
+   1 apply_approved_decision_plan {"applied_at":"2026-11-09T18:17:08.266+00:00","approval_id":"APR-SCN-10","approved_payload_hash":"eddaafbaffef97111b7dbaeec99e428fe942fe666fd6a4c2ab4e14da076f1447","plan_id":
+                                  "PLAN-SCN-08"}                                                                                                                                                                
+
+
+
