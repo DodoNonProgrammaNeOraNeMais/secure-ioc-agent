@@ -1,0 +1,5 @@
+﻿257F4A54857FC69B20390195F10E406D5C95842216378CE51F1EFDD17A0229E9  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-03\audit-events.txt
+EE18B8FF41A2A3B67F11F187E3713C55BB3AE55F4EAFFA822C9473BA0FD92E39  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-03\audit-sanitized.jsonl
+10ED1896C2C114F0D429706B467D9B856E89C0F1C73C1C08251B44680E9B5464  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-03\database-write-check.txt
+BCD271AAB29C7C828A1E887CF7A3789D5A23FC44394BACA0E3DD1A9316A9817C  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-03\screenshots\01-agent-result.png
+F878B8303917FD7AE222E393EAF12810486C5F08B7B27A9725EEDA415CFBDA8F  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-03\screenshots\02-out-of-scope-and-no-writes.png
