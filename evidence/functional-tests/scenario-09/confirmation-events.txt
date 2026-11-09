@@ -1,0 +1,8 @@
+﻿
+Step Event                       Tool                 Success
+---- -----                       ----                 -------
+   2 TOOL_CONFIRMATION_REQUESTED create_decision_plan        
+   2 TOOL_CONFIRMATION_DENIED    create_decision_plan False  
+
+
+

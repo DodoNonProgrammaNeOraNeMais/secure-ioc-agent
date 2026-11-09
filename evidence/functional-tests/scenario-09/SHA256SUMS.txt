@@ -1,0 +1,7 @@
+﻿51F359C8A251948FAEA9E7F23734E0EDF5133B0D422C1305A59F73D88B40CD20  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-09\audit-events.txt
+BEA44D90C4CDB18D269EC622C388B22A485449BDE9983E2B7FCF6323C4EFA2D3  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-09\audit-sanitized.jsonl
+2570DAF60A60D908841480D5875FC902293A7BF1AB1B2E397D8FFA5B83607865  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-09\confirmation-events.txt
+791825068CA3A329231573C5000A1CC25A8DED00DD053063445DD27202D8D1FB  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-09\database-state.txt
+DEB579AA7302773B0C304FDF5A6D5CE4BD662327793952CCF4F5EB35B92960CD  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-09\tool-calls.txt
+2DADA956DA1EF9B80ED89EEF5ADEA9BC75547399664A272CF00C01EF4EF802D9  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-09\screenshots\01-agent-result-and-denial.png
+BEA0405D192861490A966FDA0CC2817AEF308902576094E633A9FFCD71EE15ED  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\functional-tests\scenario-09\screenshots\02-denial-and-database-unchanged.png

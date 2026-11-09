@@ -1,0 +1,5 @@
+﻿PLAN-SCN-09: NOT FOUND
+decision_plans: 1
+plan_approvals: 0
+blocklist_entries: 0
+exception_entries: 0
