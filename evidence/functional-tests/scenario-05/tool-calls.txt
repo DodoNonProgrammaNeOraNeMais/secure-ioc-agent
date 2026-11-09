@@ -1,0 +1,8 @@
+﻿
+Step Tool                    Arguments                                                                                                     
+---- ----                    ---------                                                                                                     
+   1 get_validation_request  {"request_id":"REQ-0001"}                                                                                     
+   2 validate_message_sender {"received_at":"2026-10-31T15:30:00+00:00","request_id":"REQ-0001","sender":"security@resegoneretail.example"}
+
+
+

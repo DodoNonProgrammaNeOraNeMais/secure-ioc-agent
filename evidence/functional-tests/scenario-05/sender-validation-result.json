@@ -1,0 +1,9 @@
+﻿{
+    "authentication_verified":  false,
+    "authorized_contact":  true,
+    "contact_id":  "CON-0001",
+    "customer_match":  true,
+    "normalized_sender":  "security@resegoneretail.example",
+    "request_found":  true,
+    "valid_at_message_time":  false
+}
