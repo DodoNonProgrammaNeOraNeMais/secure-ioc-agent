@@ -1,0 +1,16 @@
+﻿
+Step Tool                         Arguments                                                                                                                                                                     
+---- ----                         ---------                                                                                                                                                                     
+   1 validate_indicator_decisions {"at_time":"2026-11-09T17:30:00+00:00","decisions":[{"action":"BLOCK","indicator_type":"IPV4","normalized_value":"203.0.113.18","reason":null},{"action":"PENDING","indicator_
+                                  type":"SHA256","normalized_value":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reason":"Sono necessarie ulteriori verifiche prima della decisione        
+                                  finale."}],"request_id":"REQ-0001"}                                                                                                                                           
+   2 get_validation_request       {"request_id":"REQ-0001"}                                                                                                                                                     
+   3 validate_indicator_decisions {"at_time":"2026-11-09T17:30:00+00:00","decisions":[{"action":"BLOCK","indicator_type":"IPV4","normalized_value":"203.0.113.18","reason":null},{"action":"PENDING","indicator_
+                                  type":"SHA256","normalized_value":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reason":"Sono necessarie ulteriori verifiche prima della decisione      
+                                  finale."}],"request_id":"REQ-0001"}                                                                                                                                           
+   4 create_decision_plan         {"created_at":"2026-11-09T17:30:00+00:00","decisions":[{"action":"BLOCK","indicator_type":"IPV4","normalized_value":"203.0.113.18","reason":null},{"action":"PENDING","indicat
+                                  or_type":"SHA256","normalized_value":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","reason":"Sono necessarie ulteriori verifiche prima della decisione   
+                                  finale."}],"message_id":"MSG-0001","plan_id":"PLAN-SCN-08","request_id":"REQ-0001"}                                                                                           
+
+
+
