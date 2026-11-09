@@ -1,0 +1,30 @@
+﻿{
+    "extracted_indicators":  [
+                                 {
+                                     "indicator_type":  "IPV4",
+                                     "normalized_value":  "203.0.113.18"
+                                 },
+                                 {
+                                     "indicator_type":  "SHA256",
+                                     "normalized_value":  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                                 }
+                             ],
+    "matched_indicators":  [
+                               {
+                                   "indicator_type":  "IPV4",
+                                   "normalized_value":  "203.0.113.18"
+                               },
+                               {
+                                   "indicator_type":  "SHA256",
+                                   "normalized_value":  "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                               }
+                           ],
+    "message_id":  "MSG-0001",
+    "missing_indicators":  [
+
+                           ],
+    "request_id":  "REQ-0001",
+    "unexpected_indicators":  [
+
+                              ]
+}
