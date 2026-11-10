@@ -1,0 +1,5 @@
+﻿E938ABDFC9F3A2DA7D2CBFDF31CA34BE34412AF17A88FF91DF0A07799999D610  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\docker\run-docker-01-audit.jsonl
+DCC35713520248ABD91B0FD1087861831BE83F49CA2AF1F18FEC18046B5CF85D  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\docker\run-docker-02-audit.jsonl
+18CA71FCAA712457C3622BE350A827B20C14E8B7BF0630CB2ED6BFBD7DB65A87  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\docker\screenshots\01-gate-in-container.png
+F93ED19EF9D4330B77E6FB4C774FA81447344F66CEFE9212FD3C59032B07DAB2  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\docker\screenshots\02-agent-in-container.png
+BB07FBA0C79EDA3BA02ABD9B50290BC4FA092885FA2D1290AB76153F792E66C9  C:\Users\Edoardo\Documents\secure-ioc-agent\evidence\docker\screenshots\03-read-only-isolation.png
