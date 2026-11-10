@@ -1,0 +1,59 @@
+# Secure IOC Agent: un container per ogni server MCP (privilegio minimo).
+# Il server di lettura monta il database in sola lettura.
+# Il modello linguistico non è incluso: l'agente con Qwen si esegue fuori da Docker.
+
+x-app: &app
+  image: secure-ioc-agent
+  build: .
+
+services:
+  tests:
+    <<: *app
+    command: ["python", "-m", "pytest", "-q"]
+
+  seed:
+    <<: *app
+    profiles: ["tools"]
+    volumes:
+      - ioc-data:/data
+    command: ["python", "-m", "secure_ioc_agent.cli.seed_demo", "--database", "/data/demo.db"]
+
+  approve:
+    <<: *app
+    profiles: ["tools"]
+    stdin_open: true
+    tty: true
+    volumes:
+      - ioc-data:/data
+    entrypoint: ["python", "-m", "secure_ioc_agent.cli.approve_plan", "--database", "/data/demo.db"]
+
+  mcp-read:
+    <<: *app
+    profiles: ["mcp"]
+    stdin_open: true
+    read_only: true
+    volumes:
+      - ioc-data:/data:ro
+    command: ["python", "-m", "secure_ioc_agent.mcp_server.read_stdio", "--database", "/data/demo.db"]
+
+  mcp-plan:
+    <<: *app
+    profiles: ["mcp"]
+    stdin_open: true
+    read_only: true
+    volumes:
+      - ioc-data:/data
+    command: ["python", "-m", "secure_ioc_agent.mcp_server.plan_stdio", "--database", "/data/demo.db"]
+
+  mcp-apply:
+    <<: *app
+    profiles: ["mcp"]
+    stdin_open: true
+    read_only: true
+    volumes:
+      - ioc-data:/data
+    command: ["python", "-m", "secure_ioc_agent.mcp_server.apply_stdio", "--database", "/data/demo.db"]
+
+volumes:
+  ioc-data:
+    name: secure-ioc-agent-data

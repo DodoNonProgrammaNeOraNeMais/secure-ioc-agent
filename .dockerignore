@@ -1,0 +1,25 @@
+# Solo pyproject.toml, src e tests entrano nell'immagine
+.git/
+.gitattributes
+.venv/
+data/
+logs/
+runtime/
+docs/
+evidence/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+*.gguf
+*.safetensors
+README.md
+Dockerfile
+.dockerignore
