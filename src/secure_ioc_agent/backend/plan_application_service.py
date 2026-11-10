@@ -444,6 +444,21 @@ def _persist_operation(
                 "Exception operation is incomplete"
             )
 
+        expired_exception = session.scalar(
+            select(ExceptionEntry).where(
+                ExceptionEntry.customer_id == plan.customer_id,
+                ExceptionEntry.indicator_id == indicator.id,
+                ExceptionEntry.active.is_(True),
+            )
+        )
+
+        if expired_exception is not None:
+            # Validity was checked before any write: an active entry that
+            # reaches this point is expired and is closed before renewal.
+            expired_exception.active = False
+            expired_exception.deactivated_at = applied_at
+            session.flush()
+
         entry_id = _new_entry_id("EXC")
 
         session.add(

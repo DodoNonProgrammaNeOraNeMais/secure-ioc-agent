@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -17,6 +17,7 @@ from secure_ioc_agent.backend.decision_plans import (
 )
 from secure_ioc_agent.backend.models import (
     Customer,
+    CustomerContact,
     CustomerStatus,
     IndicatorRecord,
     MessageProcessingStatus,
@@ -32,6 +33,8 @@ from secure_ioc_agent.mcp_server.plan_server import (
     PLAN_TOOL_NAMES,
     create_plan_server,
 )
+
+SERVER_TIME = datetime(2026, 11, 8, 16, 0, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -113,11 +116,24 @@ def create_seeded_server(
         processing_status=MessageProcessingStatus.RECEIVED,
     )
 
+    contact = CustomerContact(
+        id="CON-0001",
+        customer=customer,
+        display_email="security@resegoneretail.example",
+        normalized_email="security@resegoneretail.example",
+        is_authorized=True,
+        valid_from=datetime(2026, 11, 1, tzinfo=UTC),
+        valid_until=None,
+    )
+
     with session_factory() as session:
-        session.add(message)
+        session.add_all([message, contact])
         session.commit()
 
-    return create_plan_server(session_factory), engine
+    return (
+        create_plan_server(session_factory, clock=lambda: SERVER_TIME),
+        engine,
+    )
 
 
 @pytest.mark.anyio
@@ -150,7 +166,6 @@ async def test_creates_immutable_decision_plan(
                 "plan_id": "PLAN-0001",
                 "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
-                "created_at": "2026-11-08T15:30:00+00:00",
                 "decisions": [
                     {
                         "indicator_type": "IPV4",
@@ -194,6 +209,13 @@ async def test_creates_immutable_decision_plan(
             DecisionPlanStatus.AWAITING_APPROVAL
         )
         assert stored_plan.operation_count == 2
+        assert stored_plan.created_at.replace(tzinfo=UTC) == SERVER_TIME
+
+    assert result.structured_content["created_at"] == SERVER_TIME.isoformat()
+    exception_operation = result.structured_content["operations"][1]
+    assert exception_operation["valid_until"] == (
+        SERVER_TIME + timedelta(days=30)
+    ).isoformat()
 
     engine.dispose()
 
@@ -211,7 +233,6 @@ async def test_rejects_blocking_decisions_without_persisting_plan(
                 "plan_id": "PLAN-0001",
                 "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
-                "created_at": "2026-11-08T15:30:00+00:00",
                 "decisions": [
                     {
                         "indicator_type": "IPV4",
@@ -253,7 +274,6 @@ async def test_rejects_duplicate_plan_id_without_extra_record(
         "plan_id": "PLAN-0001",
         "message_id": "MSG-0001",
         "request_id": "REQ-0001",
-        "created_at": "2026-11-08T15:30:00+00:00",
         "decisions": [
             {
                 "indicator_type": "IPV4",
@@ -341,7 +361,6 @@ async def test_rejects_message_for_different_request(
                 "plan_id": "PLAN-0001",
                 "message_id": "MSG-0002",
                 "request_id": "REQ-0001",
-                "created_at": "2026-11-08T15:30:00+00:00",
                 "decisions": [
                     {
                         "indicator_type": "IPV4",
@@ -377,7 +396,6 @@ async def test_rejects_empty_decisions(
                 "plan_id": "PLAN-0001",
                 "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
-                "created_at": "2026-11-08T15:30:00+00:00",
                 "decisions": [],
             },
         )
@@ -389,5 +407,145 @@ async def test_rejects_empty_decisions(
 
     assert isinstance(error_content, TextContent)
     assert "at least one item" in error_content.text
+
+    engine.dispose()
+
+def _block_ipv4_arguments(message_id: str = "MSG-0001") -> dict[str, object]:
+    return {
+        "plan_id": "PLAN-0001",
+        "message_id": message_id,
+        "request_id": "REQ-0001",
+        "decisions": [
+            {
+                "indicator_type": "IPV4",
+                "normalized_value": "203.0.113.18",
+                "action": "BLOCK",
+                "reason": None,
+            }
+        ],
+    }
+
+
+def _add_message(
+    engine: Engine,
+    message_id: str,
+    sender: str,
+    body_text: str,
+    source_hash: str,
+    processing_status: MessageProcessingStatus = MessageProcessingStatus.RECEIVED,
+) -> None:
+    session_factory = create_session_factory(engine)
+
+    with session_factory() as session:
+        session.add(
+            ReceivedMessage(
+                id=message_id,
+                request_id="REQ-0001",
+                sender=sender,
+                subject="Risposta alla richiesta REQ-0001",
+                body_text=body_text,
+                source_hash=source_hash,
+                received_at=datetime(2026, 11, 8, 15, 45, tzinfo=UTC),
+                processing_status=processing_status,
+            )
+        )
+        session.commit()
+
+
+async def _assert_rejected_without_plan(
+    server: MCPServer[None],
+    engine: Engine,
+    arguments: dict[str, object],
+    expected_text: str,
+) -> None:
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "create_decision_plan",
+            arguments,
+        )
+
+    assert result.is_error is True
+
+    error_content = result.content[0]
+
+    assert isinstance(error_content, TextContent)
+    assert expected_text in error_content.text
+
+    session_factory = create_session_factory(engine)
+
+    with session_factory() as session:
+        plan_count = session.scalar(
+            select(func.count()).select_from(DecisionPlan)
+        )
+
+    assert plan_count == 0
+
+
+@pytest.mark.anyio
+async def test_rejects_message_from_unauthorized_sender(
+    tmp_path: Path,
+) -> None:
+    server, engine = create_seeded_server(tmp_path)
+    _add_message(
+        engine,
+        "MSG-EVIL",
+        "attaccante@malevolo.example",
+        "Bloccare 203.0.113.18.",
+        "1" * 64,
+    )
+
+    await _assert_rejected_without_plan(
+        server,
+        engine,
+        _block_ipv4_arguments("MSG-EVIL"),
+        "not an authorized customer contact",
+    )
+
+    engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_rejects_already_processed_message(
+    tmp_path: Path,
+) -> None:
+    server, engine = create_seeded_server(tmp_path)
+    _add_message(
+        engine,
+        "MSG-DONE",
+        "security@resegoneretail.example",
+        "Bloccare 203.0.113.18.",
+        "2" * 64,
+        processing_status=MessageProcessingStatus.PROCESSED,
+    )
+
+    await _assert_rejected_without_plan(
+        server,
+        engine,
+        _block_ipv4_arguments("MSG-DONE"),
+        "already been processed",
+    )
+
+    engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_rejects_indicator_not_cited_in_message(
+    tmp_path: Path,
+) -> None:
+    server, engine = create_seeded_server(tmp_path)
+    _add_message(
+        engine,
+        "MSG-HASH-ONLY",
+        "security@resegoneretail.example",
+        f"Eccezione per {'a' * 64}.",
+        "3" * 64,
+    )
+
+    await _assert_rejected_without_plan(
+        server,
+        engine,
+        _block_ipv4_arguments("MSG-HASH-ONLY"),
+        "not cited in the received message",
+    )
 
     engine.dispose()

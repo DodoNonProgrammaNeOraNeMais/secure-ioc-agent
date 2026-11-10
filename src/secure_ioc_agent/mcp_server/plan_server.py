@@ -1,7 +1,5 @@
 """MCP server for validated decision-plan creation."""
 
-from datetime import datetime
-
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict
@@ -21,10 +19,18 @@ from secure_ioc_agent.backend.decision_validation import (
     DecisionValidationError,
     validate_indicator_decisions,
 )
+from secure_ioc_agent.backend.message_eligibility import (
+    MessageEligibilityError,
+    require_message_eligible_for_plan,
+)
+from secure_ioc_agent.backend.sender_validation import (
+    MessageSenderValidationError,
+)
 from secure_ioc_agent.ingestion.indicator import Indicator
 from secure_ioc_agent.ingestion.indicator_validator import (
     IndicatorValidationError,
 )
+from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 
 PLAN_TOOL_NAMES = (
     "create_decision_plan",
@@ -77,8 +83,13 @@ class DecisionPlanToolOutput(BaseModel):
 def create_plan_server(
     session_factory: sessionmaker[Session],
     server: MCPServer[None] | None = None,
+    clock: Clock = system_clock,
 ) -> MCPServer:
-    """Create or extend an MCP server with decision-plan creation."""
+    """Create or extend an MCP server with decision-plan creation.
+
+    The creation timestamp, and therefore the expiry of exceptions, comes
+    from the server clock and is never accepted from the caller.
+    """
     if server is None:
         server = MCPServer(
             "secure-ioc-agent-plan",
@@ -99,7 +110,6 @@ def create_plan_server(
         plan_id: str,
         message_id: str,
         request_id: str,
-        created_at: str,
         decisions: list[PlanDecisionToolInput],
     ) -> DecisionPlanToolOutput:
         """Validate decisions and persist one immutable approval plan."""
@@ -115,11 +125,6 @@ def create_plan_server(
             request_id,
             field_name="request_id",
         )
-        parsed_created_at = _parse_iso_datetime(
-            created_at,
-            field_name="created_at",
-        )
-
         if not decisions:
             raise ToolError(
                 "decisions must contain at least one item"
@@ -132,6 +137,8 @@ def create_plan_server(
 
         with session_factory() as session:
             try:
+                parsed_created_at = read_clock(clock)
+
                 validation_result = validate_indicator_decisions(
                     session=session,
                     request_id=validated_request_id,
@@ -147,10 +154,23 @@ def create_plan_server(
                     created_at=parsed_created_at,
                 )
 
+                # Checked before commit: a rejected message leaves no plan.
+                require_message_eligible_for_plan(
+                    session=session,
+                    message_id=validated_message_id,
+                    request_id=validated_request_id,
+                    indicators=(
+                        decision.indicator
+                        for decision in domain_decisions
+                    ),
+                )
+
                 session.commit()
             except (
                 DecisionPlanError,
                 DecisionValidationError,
+                MessageEligibilityError,
+                MessageSenderValidationError,
             ) as exc:
                 session.rollback()
                 raise ToolError(str(exc)) from exc
@@ -221,31 +241,6 @@ def _require_non_blank_text(
         )
 
     return value
-
-
-def _parse_iso_datetime(
-    raw_value: str,
-    field_name: str,
-) -> datetime:
-    """Parse an ISO timestamp containing timezone information."""
-    value = _require_non_blank_text(
-        raw_value,
-        field_name=field_name,
-    )
-
-    try:
-        parsed_value = datetime.fromisoformat(value)
-    except ValueError as exc:
-        raise ToolError(
-            f"{field_name} must be a valid ISO timestamp"
-        ) from exc
-
-    if parsed_value.tzinfo is None:
-        raise ToolError(
-            f"{field_name} must include timezone information"
-        )
-
-    return parsed_value
 
 
 def _operation_to_tool_output(

@@ -57,12 +57,22 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
+class FakeClock:
+    """Controllable server clock for application tests."""
+
+    def __init__(self, now: datetime) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
 def create_test_context(
     tmp_path: Path,
 ) -> tuple[
     MCPServer[None],
     Engine,
-    datetime,
+    FakeClock,
     str,
 ]:
     """Create one approved two-operation decision plan."""
@@ -181,10 +191,12 @@ def create_test_context(
         )
         session.commit()
 
+    clock = FakeClock(current_time + timedelta(seconds=30))
+
     return (
-        create_apply_server(session_factory),
+        create_apply_server(session_factory, clock=clock),
         engine,
-        current_time,
+        clock,
         details.payload_hash,
     )
 
@@ -210,7 +222,7 @@ async def test_apply_server_exposes_only_apply_tool(
 async def test_atomically_applies_approved_plan(
     tmp_path: Path,
 ) -> None:
-    server, engine, current_time, payload_hash = (
+    server, engine, clock, payload_hash = (
         create_test_context(tmp_path)
     )
 
@@ -221,14 +233,12 @@ async def test_atomically_applies_approved_plan(
                 "plan_id": "PLAN-0001",
                 "approval_id": "APR-0001",
                 "approved_payload_hash": payload_hash,
-                "applied_at": (
-                    current_time
-                    + timedelta(seconds=30)
-                ).isoformat(),
             },
         )
 
     assert result.is_error is False
+    assert result.structured_content is not None
+    assert result.structured_content["applied_at"] == clock.now.isoformat()
     assert result.structured_content is not None
     assert result.structured_content["plan_id"] == "PLAN-0001"
     assert result.structured_content["approval_id"] == "APR-0001"
@@ -273,9 +283,10 @@ async def test_atomically_applies_approved_plan(
 async def test_rejects_expired_approval_without_writes(
     tmp_path: Path,
 ) -> None:
-    server, engine, current_time, payload_hash = (
+    server, engine, clock, payload_hash = (
         create_test_context(tmp_path)
     )
+    clock.now += timedelta(seconds=270)
 
     async with Client(server) as client:
         result = await client.call_tool(
@@ -284,10 +295,6 @@ async def test_rejects_expired_approval_without_writes(
                 "plan_id": "PLAN-0001",
                 "approval_id": "APR-0001",
                 "approved_payload_hash": payload_hash,
-                "applied_at": (
-                    current_time
-                    + timedelta(seconds=300)
-                ).isoformat(),
             },
         )
 
@@ -311,8 +318,12 @@ async def test_rejects_expired_approval_without_writes(
             select(func.count()).select_from(ExceptionEntry)
         )
 
+        plan = session.get(DecisionPlan, "PLAN-0001")
+
         assert approval is not None
-        assert approval.status is PlanApprovalStatus.GRANTED
+        assert plan is not None
+        assert approval.status is PlanApprovalStatus.EXPIRED
+        assert plan.status is DecisionPlanStatus.EXPIRED
         assert approval.used_at is None
         assert block_count == 0
         assert exception_count == 0
@@ -324,7 +335,7 @@ async def test_rejects_expired_approval_without_writes(
 async def test_rejects_wrong_hash_without_writes(
     tmp_path: Path,
 ) -> None:
-    server, engine, current_time, _ = create_test_context(
+    server, engine, _, _ = create_test_context(
         tmp_path
     )
 
@@ -335,10 +346,6 @@ async def test_rejects_wrong_hash_without_writes(
                 "plan_id": "PLAN-0001",
                 "approval_id": "APR-0001",
                 "approved_payload_hash": "0" * 64,
-                "applied_at": (
-                    current_time
-                    + timedelta(seconds=30)
-                ).isoformat(),
             },
         )
 
@@ -367,7 +374,7 @@ async def test_rejects_wrong_hash_without_writes(
 async def test_rejects_reuse_of_applied_plan(
     tmp_path: Path,
 ) -> None:
-    server, engine, current_time, payload_hash = (
+    server, engine, clock, payload_hash = (
         create_test_context(tmp_path)
     )
 
@@ -375,9 +382,6 @@ async def test_rejects_reuse_of_applied_plan(
         "plan_id": "PLAN-0001",
         "approval_id": "APR-0001",
         "approved_payload_hash": payload_hash,
-        "applied_at": (
-            current_time + timedelta(seconds=30)
-        ).isoformat(),
     }
 
     async with Client(server) as client:
@@ -385,14 +389,10 @@ async def test_rejects_reuse_of_applied_plan(
             "apply_approved_decision_plan",
             arguments,
         )
+        clock.now += timedelta(seconds=30)
         second_result = await client.call_tool(
             "apply_approved_decision_plan",
-            {
-                **arguments,
-                "applied_at": (
-                    current_time + timedelta(seconds=60)
-                ).isoformat(),
-            },
+            arguments,
         )
 
     assert first_result.is_error is False
@@ -418,30 +418,36 @@ async def test_rejects_reuse_of_applied_plan(
 
 
 @pytest.mark.anyio
-async def test_rejects_naive_application_timestamp(
+async def test_expired_plan_cannot_be_retried(
     tmp_path: Path,
 ) -> None:
-    server, engine, _, payload_hash = create_test_context(
+    server, engine, clock, payload_hash = create_test_context(
         tmp_path
     )
+    clock.now += timedelta(hours=1)
+
+    arguments = {
+        "plan_id": "PLAN-0001",
+        "approval_id": "APR-0001",
+        "approved_payload_hash": payload_hash,
+    }
 
     async with Client(server) as client:
-        result = await client.call_tool(
+        first_result = await client.call_tool(
             "apply_approved_decision_plan",
-            {
-                "plan_id": "PLAN-0001",
-                "approval_id": "APR-0001",
-                "approved_payload_hash": payload_hash,
-                "applied_at": "2026-11-08T16:30:30",
-            },
+            arguments,
+        )
+        second_result = await client.call_tool(
+            "apply_approved_decision_plan",
+            arguments,
         )
 
-    assert result.is_error is True
-    assert result.structured_content is None
+    assert first_result.is_error is True
+    assert second_result.is_error is True
 
-    error_content = result.content[0]
+    error_content = second_result.content[0]
 
     assert isinstance(error_content, TextContent)
-    assert "timezone information" in error_content.text
+    assert "not approved" in error_content.text
 
     engine.dispose()

@@ -52,3 +52,17 @@ def test_all_tool_schemas_forbid_extra_properties() -> None:
             ]
             is False
         )
+
+def test_no_tool_accepts_business_timestamps_from_the_model() -> None:
+    timestamp_arguments = {
+        "at_time",
+        "created_at",
+        "applied_at",
+        "received_at",
+    }
+
+    for definition in create_secure_ioc_tool_definitions():
+        properties = definition.input_schema["properties"]
+
+        assert isinstance(properties, dict)
+        assert timestamp_arguments.isdisjoint(properties)

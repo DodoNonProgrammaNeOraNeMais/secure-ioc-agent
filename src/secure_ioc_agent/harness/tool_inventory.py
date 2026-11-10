@@ -33,31 +33,22 @@ def create_secure_ioc_tool_definitions(
         ModelToolDefinition(
             name="validate_message_sender",
             description=(
-                "Validate whether a declared email sender belongs "
-                "to the customer and was authorized when the "
-                "message was received. This does not verify SPF, "
-                "DKIM or DMARC."
+                "Validate the sender recorded for one received "
+                "message: whether it belongs to the customer and was "
+                "an authorized contact at the recorded reception "
+                "time. Sender and time are read from the stored "
+                "message. This does not verify SPF, DKIM or DMARC."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
-                    "request_id": {
-                        "type": "string",
-                        "minLength": 1,
-                    },
-                    "sender": {
-                        "type": "string",
-                        "minLength": 1,
-                    },
-                    "received_at": {
+                    "message_id": {
                         "type": "string",
                         "minLength": 1,
                     },
                 },
                 "required": [
-                    "request_id",
-                    "sender",
-                    "received_at",
+                    "message_id",
                 ],
                 "additionalProperties": False,
             },
@@ -66,8 +57,9 @@ def create_secure_ioc_tool_definitions(
         ModelToolDefinition(
             name="get_customer_security_lists",
             description=(
-                "Read active blocklist and exception entries for "
-                "one customer at a timezone-aware timestamp."
+                "Read blocklist and exception entries active now "
+                "for one customer. The evaluation time is the "
+                "server clock."
             ),
             input_schema={
                 "type": "object",
@@ -76,14 +68,9 @@ def create_secure_ioc_tool_definitions(
                         "type": "string",
                         "minLength": 1,
                     },
-                    "at_time": {
-                        "type": "string",
-                        "minLength": 1,
-                    },
                 },
                 "required": [
                     "customer_id",
-                    "at_time",
                 ],
                 "additionalProperties": False,
             },
@@ -114,16 +101,13 @@ def create_secure_ioc_tool_definitions(
             name="validate_indicator_decisions",
             description=(
                 "Validate candidate BLOCK, EXCEPTION or PENDING "
-                "decisions without writing data."
+                "decisions against the security lists active now, "
+                "without writing data."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
                     "request_id": {
-                        "type": "string",
-                        "minLength": 1,
-                    },
-                    "at_time": {
                         "type": "string",
                         "minLength": 1,
                     },
@@ -172,7 +156,6 @@ def create_secure_ioc_tool_definitions(
                 },
                 "required": [
                     "request_id",
-                    "at_time",
                     "decisions",
                 ],
                 "additionalProperties": False,
@@ -183,7 +166,10 @@ def create_secure_ioc_tool_definitions(
             name="create_decision_plan",
             description=(
                 "Persist an immutable decision plan awaiting "
-                "separate human approval. This writes a plan record "
+                "separate human approval. The message must come from "
+                "an authorized contact, must not be already processed "
+                "and must cite every decided indicator. The creation "
+                "time is the server clock. This writes a plan record "
                 "but does not modify security lists."
             ),
             input_schema={
@@ -198,10 +184,6 @@ def create_secure_ioc_tool_definitions(
                         "minLength": 1,
                     },
                     "request_id": {
-                        "type": "string",
-                        "minLength": 1,
-                    },
-                    "created_at": {
                         "type": "string",
                         "minLength": 1,
                     },
@@ -252,7 +234,6 @@ def create_secure_ioc_tool_definitions(
                     "plan_id",
                     "message_id",
                     "request_id",
-                    "created_at",
                     "decisions",
                 ],
                 "additionalProperties": False,
@@ -263,7 +244,8 @@ def create_secure_ioc_tool_definitions(
             name="apply_approved_decision_plan",
             description=(
                 "Atomically apply a plan that already has a valid, "
-                "unexpired and unused human approval. This modifies "
+                "unexpired and unused human approval. The "
+                "application time is the server clock. This modifies "
                 "security lists and workflow state."
             ),
             input_schema={
@@ -281,16 +263,11 @@ def create_secure_ioc_tool_definitions(
                         "type": "string",
                         "pattern": "^[0-9a-f]{64}$",
                     },
-                    "applied_at": {
-                        "type": "string",
-                        "minLength": 1,
-                    },
                 },
                 "required": [
                     "plan_id",
                     "approval_id",
                     "approved_payload_hash",
-                    "applied_at",
                 ],
                 "additionalProperties": False,
             },

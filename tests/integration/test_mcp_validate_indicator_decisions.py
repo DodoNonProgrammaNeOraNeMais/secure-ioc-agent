@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -89,7 +90,13 @@ def create_seeded_server(
         session.add(validation_request)
         session.commit()
 
-    return create_read_server(session_factory), engine
+    return (
+        create_read_server(
+            session_factory,
+            clock=lambda: datetime(2026, 11, 8, 15, 0, tzinfo=UTC),
+        ),
+        engine,
+    )
 
 
 @pytest.mark.anyio
@@ -118,7 +125,6 @@ async def test_validates_block_and_exception_decisions(
             "validate_indicator_decisions",
             {
                 "request_id": "REQ-0001",
-                "at_time": "2026-11-08T15:00:00+00:00",
                 "decisions": [
                     {
                         "indicator_type": "IPV4",
@@ -179,7 +185,6 @@ async def test_marks_unexpected_indicator_as_blocking(
             "validate_indicator_decisions",
             {
                 "request_id": "REQ-0001",
-                "at_time": "2026-11-08T15:00:00+00:00",
                 "decisions": [
                     {
                         "indicator_type": "IPV4",
@@ -217,7 +222,6 @@ async def test_rejects_invalid_indicator_type(
             "validate_indicator_decisions",
             {
                 "request_id": "REQ-0001",
-                "at_time": "2026-11-08T15:00:00+00:00",
                 "decisions": [
                     {
                         "indicator_type": "DOMAIN",
@@ -251,7 +255,6 @@ async def test_rejects_invalid_action(
             "validate_indicator_decisions",
             {
                 "request_id": "REQ-0001",
-                "at_time": "2026-11-08T15:00:00+00:00",
                 "decisions": [
                     {
                         "indicator_type": "IPV4",
@@ -285,7 +288,6 @@ async def test_rejects_empty_decision_collection(
             "validate_indicator_decisions",
             {
                 "request_id": "REQ-0001",
-                "at_time": "2026-11-08T15:00:00+00:00",
                 "decisions": [],
             },
         )
@@ -297,40 +299,6 @@ async def test_rejects_empty_decision_collection(
 
     assert isinstance(error_content, TextContent)
     assert "at least one item" in error_content.text
-
-    engine.dispose()
-
-
-@pytest.mark.anyio
-async def test_rejects_naive_validation_timestamp(
-    tmp_path: Path,
-) -> None:
-    server, engine = create_seeded_server(tmp_path)
-
-    async with Client(server) as client:
-        result = await client.call_tool(
-            "validate_indicator_decisions",
-            {
-                "request_id": "REQ-0001",
-                "at_time": "2026-11-08T15:00:00",
-                "decisions": [
-                    {
-                        "indicator_type": "IPV4",
-                        "normalized_value": "203.0.113.18",
-                        "action": "PENDING",
-                        "reason": None,
-                    }
-                ],
-            },
-        )
-
-    assert result.is_error is True
-    assert result.structured_content is None
-
-    error_content = result.content[0]
-
-    assert isinstance(error_content, TextContent)
-    assert "timezone information" in error_content.text
 
     engine.dispose()
 

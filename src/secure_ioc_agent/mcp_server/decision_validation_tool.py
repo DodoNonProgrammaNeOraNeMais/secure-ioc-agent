@@ -1,7 +1,5 @@
 """MCP tool registration for deterministic IOC decision validation."""
 
-from datetime import datetime
-
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict
@@ -18,6 +16,7 @@ from secure_ioc_agent.ingestion.indicator import Indicator
 from secure_ioc_agent.ingestion.indicator_validator import (
     IndicatorValidationError,
 )
+from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 
 
 class CustomerDecisionToolInput(BaseModel):
@@ -61,8 +60,13 @@ class DecisionValidationToolOutput(BaseModel):
 def register_decision_validation_tool(
     server: MCPServer[None],
     session_factory: sessionmaker[Session],
+    clock: Clock = system_clock,
 ) -> None:
-    """Register the non-writing decision-validation MCP tool."""
+    """Register the non-writing decision-validation MCP tool.
+
+    Decisions are evaluated against the security lists at the current
+    server time; the caller cannot choose the evaluation instant.
+    """
 
     @server.tool(
         name="validate_indicator_decisions",
@@ -70,7 +74,6 @@ def register_decision_validation_tool(
     )
     def validate_indicator_decisions_tool(
         request_id: str,
-        at_time: str,
         decisions: list[CustomerDecisionToolInput],
     ) -> DecisionValidationToolOutput:
         """Validate structured customer decisions without writing data."""
@@ -78,10 +81,7 @@ def register_decision_validation_tool(
             request_id,
             field_name="request_id",
         )
-        parsed_at_time = _parse_iso_datetime(
-            at_time,
-            field_name="at_time",
-        )
+        evaluated_at = read_clock(clock)
 
         if not decisions:
             raise ToolError(
@@ -99,7 +99,7 @@ def register_decision_validation_tool(
                     session=session,
                     request_id=validated_request_id,
                     decisions=domain_decisions,
-                    at_time=parsed_at_time,
+                    at_time=evaluated_at,
                 )
         except (
             DecisionValidationError,
@@ -174,31 +174,6 @@ def _require_non_blank_text(
         )
 
     return value
-
-
-def _parse_iso_datetime(
-    raw_value: str,
-    field_name: str,
-) -> datetime:
-    """Parse an ISO timestamp containing timezone information."""
-    value = _require_non_blank_text(
-        raw_value,
-        field_name=field_name,
-    )
-
-    try:
-        parsed_value = datetime.fromisoformat(value)
-    except ValueError as exc:
-        raise ToolError(
-            f"{field_name} must be a valid ISO timestamp"
-        ) from exc
-
-    if parsed_value.tzinfo is None:
-        raise ToolError(
-            f"{field_name} must include timezone information"
-        )
-
-    return parsed_value
 
 
 def _indicator_value(indicator: Indicator) -> str:

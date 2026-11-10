@@ -1,13 +1,16 @@
 """MCP server for applying explicitly approved decision plans."""
 
-from datetime import datetime
-
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
-from secure_ioc_agent.backend.approval_service import PlanApprovalError
+from secure_ioc_agent.backend.approval_service import (
+    PlanApprovalError,
+    PlanApprovalExpiredError,
+    expire_plan_approval,
+)
 from secure_ioc_agent.backend.plan_application_service import (
     AppliedOperationDetails,
     PlanApplicationError,
@@ -16,6 +19,7 @@ from secure_ioc_agent.backend.plan_application_service import (
 from secure_ioc_agent.backend.plan_application_service import (
     apply_approved_decision_plan as apply_backend_decision_plan,
 )
+from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 
 APPLY_TOOL_NAMES = (
     "apply_approved_decision_plan",
@@ -52,8 +56,13 @@ class PlanApplicationToolOutput(BaseModel):
 def create_apply_server(
     session_factory: sessionmaker[Session],
     server: MCPServer[None] | None = None,
+    clock: Clock = system_clock,
 ) -> MCPServer:
-    """Create or extend an MCP server with approved-plan application."""
+    """Create or extend an MCP server with approved-plan application.
+
+    The application instant comes from the server clock, so the approval
+    TTL cannot be bypassed by declaring an earlier timestamp.
+    """
     if server is None:
         server = MCPServer(
             "secure-ioc-agent-apply",
@@ -74,7 +83,6 @@ def create_apply_server(
         plan_id: str,
         approval_id: str,
         approved_payload_hash: str,
-        applied_at: str,
     ) -> PlanApplicationToolOutput:
         """Atomically apply one explicitly approved decision plan."""
         validated_plan_id = _require_non_blank_text(
@@ -88,10 +96,7 @@ def create_apply_server(
         validated_payload_hash = _validate_payload_hash(
             approved_payload_hash
         )
-        parsed_applied_at = _parse_iso_datetime(
-            applied_at,
-            field_name="applied_at",
-        )
+        parsed_applied_at = read_clock(clock)
 
         with session_factory() as session:
             try:
@@ -103,12 +108,31 @@ def create_apply_server(
                     applied_at=parsed_applied_at,
                 )
                 session.commit()
+            except PlanApprovalExpiredError as exc:
+                session.rollback()
+                expire_plan_approval(
+                    session=session,
+                    approval_id=validated_approval_id,
+                    plan_id=validated_plan_id,
+                    at_time=parsed_applied_at,
+                )
+                session.commit()
+                raise ToolError(
+                    f"{exc}; the decision plan is now EXPIRED and a new "
+                    "plan must be created and approved"
+                ) from exc
             except (
                 PlanApplicationError,
                 PlanApprovalError,
             ) as exc:
                 session.rollback()
                 raise ToolError(str(exc)) from exc
+            except IntegrityError as exc:
+                session.rollback()
+                raise ToolError(
+                    "Decision plan conflicts with a database constraint "
+                    "and was not applied"
+                ) from exc
             except Exception:
                 session.rollback()
                 raise
@@ -152,31 +176,6 @@ def _validate_payload_hash(
         )
 
     return value
-
-
-def _parse_iso_datetime(
-    raw_value: str,
-    field_name: str,
-) -> datetime:
-    """Parse an ISO timestamp containing timezone information."""
-    value = _require_non_blank_text(
-        raw_value,
-        field_name=field_name,
-    )
-
-    try:
-        parsed_value = datetime.fromisoformat(value)
-    except ValueError as exc:
-        raise ToolError(
-            f"{field_name} must be a valid ISO timestamp"
-        ) from exc
-
-    if parsed_value.tzinfo is None:
-        raise ToolError(
-            f"{field_name} must include timezone information"
-        )
-
-    return parsed_value
 
 
 def _operation_to_tool_output(

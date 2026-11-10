@@ -12,6 +12,7 @@ from secure_ioc_agent.backend.database import (
 )
 from secure_ioc_agent.backend.models import (
     Customer,
+    CustomerContact,
     CustomerStatus,
     IndicatorRecord,
     MessageProcessingStatus,
@@ -86,8 +87,18 @@ def create_seeded_database(
         processing_status=MessageProcessingStatus.RECEIVED,
     )
 
+    contact = CustomerContact(
+        id="CON-0001",
+        customer=customer,
+        display_email="security@resegoneretail.example",
+        normalized_email="security@resegoneretail.example",
+        is_authorized=True,
+        valid_from=datetime(2026, 11, 1, tzinfo=UTC),
+        valid_until=None,
+    )
+
     with session_factory() as session:
-        session.add(message)
+        session.add_all([message, contact])
         session.commit()
 
     engine.dispose()
@@ -137,7 +148,6 @@ async def test_real_plan_stdio_subprocess_creates_plan(
                 "plan_id": "PLAN-0001",
                 "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
-                "created_at": "2026-11-08T15:30:00+00:00",
                 "decisions": [
                     {
                         "indicator_type": "IPV4",

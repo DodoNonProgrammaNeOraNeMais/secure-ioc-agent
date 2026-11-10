@@ -33,6 +33,10 @@ class PlanApprovalError(ValueError):
     """Raised when approval cannot be safely recorded or consumed."""
 
 
+class PlanApprovalExpiredError(PlanApprovalError):
+    """Raised when a granted approval is used after its expiry."""
+
+
 @dataclass(frozen=True, slots=True)
 class PlanApprovalDetails:
     """Immutable result of an explicit human decision."""
@@ -230,7 +234,7 @@ def consume_plan_approval(
         )
 
     if approval.status is PlanApprovalStatus.EXPIRED:
-        raise PlanApprovalError(
+        raise PlanApprovalExpiredError(
             "Approval has expired"
         )
 
@@ -250,7 +254,7 @@ def consume_plan_approval(
         approval.status = PlanApprovalStatus.EXPIRED
         session.flush()
 
-        raise PlanApprovalError(
+        raise PlanApprovalExpiredError(
             "Approval has expired"
         )
 
@@ -365,3 +369,46 @@ def _to_details(
             else None
         ),
     )
+
+
+def expire_plan_approval(
+    session: Session,
+    approval_id: str,
+    plan_id: str,
+    at_time: datetime,
+) -> bool:
+    """Persist the expiry of a granted approval and of its approved plan.
+
+    Called after a failed application so that the plan leaves the APPROVED
+    state and the analyst can prepare a new plan for the same message.
+    Returns whether anything was changed.
+    """
+    approval = session.get(
+        PlanApproval,
+        approval_id,
+    )
+
+    if (
+        approval is None
+        or approval.plan_id != plan_id
+        or approval.status is not PlanApprovalStatus.GRANTED
+        or at_time < _as_utc(approval.expires_at)
+    ):
+        return False
+
+    approval.status = PlanApprovalStatus.EXPIRED
+
+    plan = session.get(
+        DecisionPlan,
+        plan_id,
+    )
+
+    if (
+        plan is not None
+        and plan.status is DecisionPlanStatus.APPROVED
+    ):
+        plan.status = DecisionPlanStatus.EXPIRED
+
+    session.flush()
+
+    return True

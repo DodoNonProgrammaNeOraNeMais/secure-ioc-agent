@@ -1,5 +1,5 @@
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -51,14 +51,9 @@ def create_seeded_database(
     create_database_schema(engine)
     session_factory = create_session_factory(engine)
 
-    current_time = datetime(
-        2026,
-        11,
-        8,
-        17,
-        0,
-        tzinfo=UTC,
-    )
+    # The subprocess applies with the real server clock, so the approval
+    # is recorded now to fall inside its 300-second validity window.
+    current_time = datetime.now(UTC)
 
     customer = Customer(
         id="CUS-0001",
@@ -164,7 +159,7 @@ async def test_real_apply_stdio_subprocess_applies_plan(
     tmp_path: Path,
 ) -> None:
     database_path = tmp_path / "apply-subprocess.db"
-    current_time, payload_hash = create_seeded_database(
+    _, payload_hash = create_seeded_database(
         database_path
     )
     server_parameters = create_server_parameters(
@@ -184,10 +179,6 @@ async def test_real_apply_stdio_subprocess_applies_plan(
                 "plan_id": "PLAN-0001",
                 "approval_id": "APR-0001",
                 "approved_payload_hash": payload_hash,
-                "applied_at": (
-                    current_time
-                    + timedelta(seconds=30)
-                ).isoformat(),
             },
         )
 

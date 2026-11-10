@@ -9,6 +9,7 @@ from secure_ioc_agent.mcp_server.apply_server import (
     APPLY_TOOL_NAMES,
     create_apply_server,
 )
+from secure_ioc_agent.mcp_server.clock import Clock, system_clock
 from secure_ioc_agent.mcp_server.plan_server import (
     PLAN_TOOL_NAMES,
     create_plan_server,
@@ -57,6 +58,7 @@ def create_segregated_servers(
     read_session_factory: sessionmaker[Session],
     plan_session_factory: sessionmaker[Session] | None = None,
     apply_session_factory: sessionmaker[Session] | None = None,
+    clock: Clock = system_clock,
 ) -> SegregatedMcpServers:
     """Create the three least-privilege MCP servers.
 
@@ -64,11 +66,13 @@ def create_segregated_servers(
     connection for the read server. When omitted, the read factory is used.
     """
     return SegregatedMcpServers(
-        read=create_read_server(read_session_factory),
+        read=create_read_server(read_session_factory, clock=clock),
         plan=create_plan_server(
-            plan_session_factory or read_session_factory
+            plan_session_factory or read_session_factory,
+            clock=clock,
         ),
         apply=create_apply_server(
-            apply_session_factory or read_session_factory
+            apply_session_factory or read_session_factory,
+            clock=clock,
         ),
     )

@@ -12,8 +12,13 @@ from secure_ioc_agent.backend.email_address import (
 )
 from secure_ioc_agent.backend.models import (
     CustomerContact,
+    ReceivedMessage,
     ValidationRequest,
 )
+
+
+class MessageSenderValidationError(ValueError):
+    """Raised when a stored message cannot be checked."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,6 +32,55 @@ class SenderValidationResult:
     valid_at_message_time: bool
     authentication_verified: bool
     contact_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class StoredMessageSenderValidation:
+    """Sender validation computed from a stored received message."""
+
+    message_id: str
+    request_id: str
+    received_at: datetime
+    result: SenderValidationResult
+
+
+def validate_stored_message_sender(
+    session: Session,
+    message_id: str,
+) -> StoredMessageSenderValidation:
+    """Validate the sender and reception time recorded for one message.
+
+    Sender and reception time are read from the database, never from the
+    caller, so the result cannot be influenced by declared values.
+    """
+    message = session.get(
+        ReceivedMessage,
+        message_id,
+    )
+
+    if message is None:
+        raise MessageSenderValidationError(
+            f"Received message does not exist: {message_id}"
+        )
+
+    if message.request_id is None:
+        raise MessageSenderValidationError(
+            "Received message is not linked to a validation request"
+        )
+
+    received_at = _as_utc(message.received_at)
+
+    return StoredMessageSenderValidation(
+        message_id=message.id,
+        request_id=message.request_id,
+        received_at=received_at,
+        result=validate_message_sender(
+            session=session,
+            request_id=message.request_id,
+            sender=message.sender,
+            received_at=received_at,
+        ),
+    )
 
 
 def validate_message_sender(

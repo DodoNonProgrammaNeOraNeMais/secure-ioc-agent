@@ -162,7 +162,6 @@ def test_read_server_cannot_execute_write_tools(
             "plan_id": "PLAN-X",
             "message_id": "MSG-0001",
             "request_id": "REQ-0001",
-            "created_at": "2026-11-09T17:30:00+00:00",
             "decisions": [],
         },
     )

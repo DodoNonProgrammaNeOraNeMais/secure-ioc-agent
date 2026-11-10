@@ -21,10 +21,12 @@ from secure_ioc_agent.backend.security_list_repository import (
     get_customer_security_lists,
 )
 from secure_ioc_agent.backend.sender_validation import (
-    SenderValidationResult,
-    validate_message_sender,
+    MessageSenderValidationError,
+    StoredMessageSenderValidation,
+    validate_stored_message_sender,
 )
 from secure_ioc_agent.ingestion.indicator import Indicator
+from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.decision_validation_tool import (
     register_decision_validation_tool,
 )
@@ -59,6 +61,9 @@ class SenderValidationToolOutput(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    message_id: str
+    request_id: str
+    received_at: str
     request_found: bool
     normalized_sender: str | None
     customer_match: bool
@@ -154,8 +159,13 @@ READ_TOOL_NAMES = (
 def create_read_server(
     session_factory: sessionmaker[Session],
     server: MCPServer[None] | None = None,
+    clock: Clock = system_clock,
 ) -> MCPServer:
-    """Create or extend an MCP server with read and validation tools."""
+    """Create or extend an MCP server with read and validation tools.
+
+    Every evaluation instant comes from the server clock, never from the
+    caller.
+    """
     if server is None:
         server = MCPServer(
             "secure-ioc-agent-read",
@@ -200,33 +210,24 @@ def create_read_server(
         title="Validate message sender",
     )
     def validate_message_sender_tool(
-        request_id: str,
-        sender: str,
-        received_at: str,
+        message_id: str,
     ) -> SenderValidationToolOutput:
-        """Validate sender coherence for one validation request."""
-        validated_request_id = _require_non_blank_text(
-            request_id,
-            field_name="request_id",
-        )
-        validated_sender = _require_non_blank_text(
-            sender,
-            field_name="sender",
-        )
-        parsed_received_at = _parse_iso_datetime(
-            received_at,
-            field_name="received_at",
+        """Validate the stored sender of one received message."""
+        validated_message_id = _require_non_blank_text(
+            message_id,
+            field_name="message_id",
         )
 
-        with session_factory() as session:
-            result = validate_message_sender(
-                session=session,
-                request_id=validated_request_id,
-                sender=validated_sender,
-                received_at=parsed_received_at,
-            )
+        try:
+            with session_factory() as session:
+                validation = validate_stored_message_sender(
+                    session=session,
+                    message_id=validated_message_id,
+                )
+        except MessageSenderValidationError as exc:
+            raise ToolError(str(exc)) from exc
 
-        return _to_sender_tool_output(result)
+        return _to_sender_tool_output(validation)
 
     @server.tool(
         name="get_customer_security_lists",
@@ -234,17 +235,13 @@ def create_read_server(
     )
     def get_customer_security_lists_tool(
         customer_id: str,
-        at_time: str,
     ) -> CustomerSecurityListsToolOutput:
-        """Return active blocklist and exception entries for one customer."""
+        """Return blocklist and exception entries active now for one customer."""
         validated_customer_id = _require_non_blank_text(
             customer_id,
             field_name="customer_id",
         )
-        parsed_at_time = _parse_iso_datetime(
-            at_time,
-            field_name="at_time",
-        )
+        parsed_at_time = read_clock(clock)
 
         with session_factory() as session:
             result = get_customer_security_lists(
@@ -285,6 +282,7 @@ def create_read_server(
     register_decision_validation_tool(
         server=server,
         session_factory=session_factory,
+        clock=clock,
     )
 
     return server
@@ -303,31 +301,6 @@ def _require_non_blank_text(
         )
 
     return value
-
-
-def _parse_iso_datetime(
-    raw_value: str,
-    field_name: str,
-) -> datetime:
-    """Parse an ISO timestamp containing timezone information."""
-    value = _require_non_blank_text(
-        raw_value,
-        field_name=field_name,
-    )
-
-    try:
-        parsed_value = datetime.fromisoformat(value)
-    except ValueError as exc:
-        raise ToolError(
-            f"{field_name} must be a valid ISO timestamp"
-        ) from exc
-
-    if parsed_value.tzinfo is None:
-        raise ToolError(
-            f"{field_name} must include timezone information"
-        )
-
-    return parsed_value
 
 
 def _indicator_value(indicator: Indicator) -> str:
@@ -373,10 +346,15 @@ def _to_request_tool_output(
 
 
 def _to_sender_tool_output(
-    result: SenderValidationResult,
+    validation: StoredMessageSenderValidation,
 ) -> SenderValidationToolOutput:
     """Convert sender validation to structured MCP output."""
+    result = validation.result
+
     return SenderValidationToolOutput(
+        message_id=validation.message_id,
+        request_id=validation.request_id,
+        received_at=validation.received_at.isoformat(),
         request_found=result.request_found,
         normalized_sender=result.normalized_sender,
         customer_match=result.customer_match,

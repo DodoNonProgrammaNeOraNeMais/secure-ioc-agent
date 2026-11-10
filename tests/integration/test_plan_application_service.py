@@ -415,3 +415,51 @@ def test_rejects_tampered_payload_without_writes() -> None:
     ) == 0
 
     close_test_context(session, engine)
+
+def test_renews_expired_exception_and_closes_previous_entry() -> None:
+    session, engine, current_time, plan = create_test_context()
+
+    session.add(
+        ExceptionEntry(
+            id="EXC-EXPIRED",
+            customer_id="CUS-0001",
+            indicator_id="IOC-0002",
+            reason="Eccezione precedente scaduta",
+            valid_from=current_time - timedelta(days=60),
+            valid_until=current_time - timedelta(days=30),
+            active=True,
+            source_request_id="REQ-0001",
+            created_at=current_time - timedelta(days=60),
+        )
+    )
+    session.commit()
+
+    applied_at = current_time + timedelta(seconds=30)
+
+    apply_approved_decision_plan(
+        session=session,
+        plan_id=plan.id,
+        approval_id="APR-0001",
+        approved_payload_hash=plan.payload_hash,
+        applied_at=applied_at,
+    )
+    session.commit()
+
+    previous_entry = session.get(
+        ExceptionEntry,
+        "EXC-EXPIRED",
+    )
+    assert previous_entry is not None
+    assert previous_entry.active is False
+    assert previous_entry.deactivated_at is not None
+
+    active_entries = session.scalars(
+        select(ExceptionEntry).where(
+            ExceptionEntry.indicator_id == "IOC-0002",
+            ExceptionEntry.active.is_(True),
+        )
+    ).all()
+    assert len(active_entries) == 1
+    assert active_entries[0].id != "EXC-EXPIRED"
+
+    close_test_context(session, engine)
