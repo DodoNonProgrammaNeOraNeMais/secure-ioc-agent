@@ -24,8 +24,8 @@ from secure_ioc_agent.harness.tool_agent_loop import (
 from secure_ioc_agent.harness.tool_dispatcher import (
     ToolDispatcher,
 )
-from secure_ioc_agent.mcp_server.unified_server import (
-    create_unified_server,
+from secure_ioc_agent.mcp_server.read_server import (
+    create_read_server,
 )
 from secure_ioc_agent.providers.models import ModelUsage
 from secure_ioc_agent.providers.tool_models import (
@@ -152,7 +152,7 @@ def test_agent_calls_real_in_process_mcp_tool(
             ),
         ),
         executor=InProcessMcpToolExecutor(
-            create_unified_server(session_factory)
+            create_read_server(session_factory)
         ),
         confirmation_provider=RejectConfirmation(),
         audit_logger=JsonlAuditLogger(

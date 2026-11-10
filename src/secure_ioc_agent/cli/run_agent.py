@@ -22,8 +22,9 @@ from secure_ioc_agent.cli.console_encoding import (
 from secure_ioc_agent.harness.interactive_confirmation import (
     InteractiveToolConfirmationProvider,
 )
-from secure_ioc_agent.harness.mcp_executor import (
-    InProcessMcpToolExecutor,
+from secure_ioc_agent.harness.routing_mcp_executor import (
+    create_routing_executor,
+    require_matching_inventory,
 )
 from secure_ioc_agent.harness.tool_agent_loop import (
     ToolAgentConfiguration,
@@ -36,8 +37,8 @@ from secure_ioc_agent.harness.tool_dispatcher import (
 from secure_ioc_agent.harness.tool_inventory import (
     create_secure_ioc_tool_definitions,
 )
-from secure_ioc_agent.mcp_server.unified_server import (
-    create_unified_server,
+from secure_ioc_agent.mcp_server.segregated_servers import (
+    create_segregated_servers,
 )
 from secure_ioc_agent.providers.models import (
     ModelProviderError,
@@ -77,7 +78,7 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
             "Run the bounded Secure IOC agent against local Qwen "
-            "and the unified in-process MCP server."
+            "and the three segregated in-process MCP servers."
         )
     )
     parser.add_argument(
@@ -158,18 +159,27 @@ def main() -> None:
             engine
         )
 
-        server = create_unified_server(
+        servers = create_segregated_servers(
             session_factory
+        )
+        server_routes = servers.tool_routes()
+        tool_definitions = (
+            create_secure_ioc_tool_definitions()
+        )
+        require_matching_inventory(
+            inventory_names=(
+                definition.name
+                for definition in tool_definitions
+            ),
+            routed_names=server_routes,
         )
         audit_logger = JsonlAuditLogger(
             audit_path
         )
         dispatcher = ToolDispatcher(
-            tool_definitions=(
-                create_secure_ioc_tool_definitions()
-            ),
-            executor=InProcessMcpToolExecutor(
-                server
+            tool_definitions=tool_definitions,
+            executor=create_routing_executor(
+                server_routes
             ),
             confirmation_provider=(
                 InteractiveToolConfirmationProvider()

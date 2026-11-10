@@ -14,15 +14,15 @@ from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.harness.mcp_executor import (
     InProcessMcpToolExecutor,
 )
-from secure_ioc_agent.mcp_server.unified_server import (
-    create_unified_server,
+from secure_ioc_agent.mcp_server.read_server import (
+    create_read_server,
 )
 
 
 def create_executor(
     tmp_path: Path,
 ) -> InProcessMcpToolExecutor:
-    """Create an executor backed by one temporary unified server."""
+    """Create an executor backed by one temporary read server."""
     database_path = tmp_path / "executor-test.db"
     database_url = (
         f"sqlite+pysqlite:///{database_path.as_posix()}"
@@ -48,7 +48,7 @@ def create_executor(
         session.commit()
 
     return InProcessMcpToolExecutor(
-        create_unified_server(session_factory)
+        create_read_server(session_factory)
     )
 
 

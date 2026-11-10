@@ -22,8 +22,8 @@ from secure_ioc_agent.harness.tool_dispatcher import (
     ToolDispatcher,
     ToolDispatchStatus,
 )
-from secure_ioc_agent.mcp_server.unified_server import (
-    create_unified_server,
+from secure_ioc_agent.mcp_server.read_server import (
+    create_read_server,
 )
 from secure_ioc_agent.providers.tool_models import (
     ModelToolCall,
@@ -69,7 +69,7 @@ def test_dispatches_read_call_to_real_mcp_server(
         session.add(validation_request)
         session.commit()
 
-    server = create_unified_server(
+    server = create_read_server(
         session_factory
     )
     executor = InProcessMcpToolExecutor(server)
