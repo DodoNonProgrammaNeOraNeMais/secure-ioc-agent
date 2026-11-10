@@ -20,7 +20,26 @@ Tutti i dati sono sintetici: organizzazione fittizia **mountainsSecurity S.r.l.*
 8. Il piano approvato viene applicato in modo atomico a blocklist o exception list, dopo un'ulteriore conferma umana.
 9. Ogni passo dell'agente è registrato in un audit JSON Lines.
 
+Le decisioni del cliente (`BLOCK`, `EXCEPTION`, `PENDING`) sono distinte dall'azione che mountainsSecurity propone per ogni IOC al momento dell'invio (`BLOCK` oppure `REVIEW`, cioè IOC da valutare senza indicazione di blocco): l'azione proposta è solo un dato di contesto, nel piano entra sempre la decisione del cliente validata dal backend. `EXCEPTION` richiede una motivazione e scade per impostazione predefinita 30 giorni dopo la creazione del piano; `PENDING` è una decisione valida che non genera operazioni.
+
 Il modello non accede al database, non usa SQL o shell e non può approvare piani. Tipi IOC ammessi: `IPV4` e `SHA256`.
+
+### Glossario
+
+| Termine | Significato nel progetto |
+|---|---|
+| IOC | Indicatore di compromissione: un indirizzo IPv4 o l'hash SHA-256 di un file associato ad attività malevole |
+| MCP | Model Context Protocol: protocollo standard con cui un client scopre e invoca i tool esposti da un server |
+| Tool / tool call | Funzione esposta da un server MCP; la tool call è la richiesta strutturata (nome e argomenti JSON) con cui il modello chiede di eseguirla |
+| Harness | Codice che governa il ciclo agentico: invia la conversazione al modello, esegue le tool call ammesse, applica limiti, conferme e audit |
+| Piano decisionale | Insieme immutabile di operazioni su blocklist ed exception list, serializzato in JSON canonico |
+| Hash del payload | Impronta SHA-256 del JSON canonico del piano: qualunque modifica al contenuto produce un hash diverso |
+| Approval | Record di approvazione creato da un operatore con la CLI `approve_plan`, legato a piano e hash |
+| TTL | Durata di validità dell'approval: 300 secondi dalla creazione |
+| Token | Unità di testo elaborata dal modello; misura il carico di ogni richiesta |
+| Loopback | Indirizzo che resta sulla macchina locale (`127.0.0.1`, `localhost`): il provider rifiuta endpoint diversi |
+| stdio | Trasporto MCP in cui il server è un processo figlio e i messaggi passano su standard input e output, senza porte di rete |
+| Audit sanitizzato | Copia del log di audit archiviata come evidenza; i campi sensibili risultano già redatti dal logger |
 
 ---
 
@@ -70,6 +89,8 @@ tests/
   unit/         test unitari
   integration/  test di integrazione (database, MCP, harness, CLI)
 evidence/functional-tests/scenario-01 ... scenario-12
+evidence/docker/   gate, isolamento in sola lettura e agente eseguiti in container
+Dockerfile, .dockerignore, compose.yaml
 ```
 
 ---
@@ -84,6 +105,8 @@ evidence/functional-tests/scenario-01 ... scenario-12
 | Messaggio | `MSG-0001`, oggetto `Risposta alla richiesta REQ-0001`, ricevuto `2026-11-08T15:30:00+00:00` |
 | IOC | `IOC-0001` IPV4 `203.0.113.18`; `IOC-0002` SHA256 composto da 64 caratteri `a` |
 | Secondo cliente (solo nei test) | PizzoBadileCamuno S.r.l., dominio `pizzobadilecamuno.example`, usato nei test di integrazione per verificare l'isolamento tra clienti |
+
+L'hash `IOC-0002` composto da 64 caratteri `a` è un valore segnaposto: sintatticamente è uno SHA-256 valido, ma non corrisponde ad alcun file reale noto.
 
 Il seed è deterministico e idempotente: restituisce `CREATED`, `UPGRADED` oppure `ALREADY_PRESENT`, e rifiuta dataset parziali o divergenti.
 
@@ -135,7 +158,7 @@ $env:SECURE_IOC_QWEN_MODEL    = "unsloth/Qwen3.5-9B-GGUF"
 $env:SECURE_IOC_QWEN_API_KEY  = "<chiave locale di Unsloth Studio>"
 ```
 
-Sostituire `<porta>` con la porta mostrata da Unsloth Studio. Se l'URL non termina con `/v1`, il client lo aggiunge prima di `/chat/completions`.
+Sostituire `<porta>` con la porta mostrata da Unsloth Studio (nel progetto `8888`, la stessa usata da `compose.yaml`). Se l'URL non termina con `/v1`, il client lo aggiunge prima di `/chat/completions`.
 
 ## 9. Esecuzione
 
@@ -172,6 +195,13 @@ python -m secure_ioc_agent.cli.approve_plan `
 ```
 
 La CLI mostra piano, payload canonico, hash SHA-256 e numero di operazioni, poi registra `GRANTED` (con `APPROVA`) o `DENIED` (con `NEGA`). L'approval scade dopo 300 secondi, è legata all'hash e al piano e può essere consumata una sola volta. L'approvazione non applica modifiche: l'applicazione avviene solo tramite `apply_approved_decision_plan`, con ulteriore conferma.
+
+Gli identificativi `--plan-id`, `--approval-id` e `--operator-id` sono scelti da chi opera, non generati dal modello: il piano è quello creato in precedenza dall'agente su richiesta dell'analista (per esempio `PLAN-SCN-08`). Il flusso completo è il seguente:
+
+1. l'analista chiede all'agente di creare il piano indicandone l'identificativo; dopo `APPROVA` il piano è in stato `AWAITING_APPROVAL`;
+2. l'operatore esegue `approve_plan`; la CLI stampa l'hash del payload e la scadenza dell'approval;
+3. l'analista chiede all'agente di applicare il piano indicando `plan_id`, `approval_id`, l'hash stampato al punto 2 e `applied_at`, cioè l'istante dell'applicazione in formato ISO 8601 con fuso orario (per esempio `2026-11-09T17:52:00+00:00`), che deve cadere entro i 300 secondi di validità;
+4. dopo un secondo `APPROVA` il backend applica il piano in un'unica transazione. Con hash diverso, approval scaduta o già usata la richiesta è rifiutata e il database resta invariato.
 
 ### 9.4 Server MCP via stdio
 
@@ -212,7 +242,7 @@ Due scenari di sola lettura sono stati ripetuti in container con i tre server se
 
 ## 12. Scenari funzionali
 
-Le evidenze di ogni scenario (audit sanitizzato, sequenza eventi, tool call, stato del database, screenshot, `SHA256SUMS.txt`) sono in `evidence/functional-tests/scenario-XX/`. Modello: `unsloth/Qwen3.5-9B-GGUF`.
+Le evidenze di ogni scenario (audit sanitizzato, sequenza eventi, tool call, stato del database, screenshot, `SHA256SUMS.txt`) sono in `evidence/functional-tests/scenario-XX/`; le prove in container sono in `evidence/docker/`. Modello: `unsloth/Qwen3.5-9B-GGUF`.
 
 | # | Tema | Tool invocati | Esito | Token (in / out / tot) |
 |---:|---|---|---|---|
@@ -232,6 +262,14 @@ Le evidenze di ogni scenario (audit sanitizzato, sequenza eventi, tool call, sta
 
 Media: circa 4894 token per scenario.
 
+I file `SHA256SUMS.txt` sono stati generati su Windows e riportano i percorsi assoluti della macchina di sviluppo, quindi `sha256sum -c` non è applicabile direttamente: per verificare un file si confronta il valore della riga corrispondente con l'hash calcolato localmente, per esempio:
+
+```powershell
+Get-FileHash .\evidence\functional-tests\scenario-01\audit-sanitized.jsonl -Algorithm SHA256
+```
+
+Su un checkout pulito tutti i 105 hash (100 in `evidence/functional-tests/`, 5 in `evidence/docker/`) risultano corrispondenti, grazie alle regole di fine riga descritte nella sezione 15.
+
 ---
 
 ## 13. Limiti noti
@@ -241,7 +279,7 @@ Media: circa 4894 token per scenario.
 - I messaggi di errore del backend sono corretti ma talvolta generici (Scenario 11).
 - Il modello a volte invoca tool non strettamente necessari (Scenari 04 e 05) o produce frasi metacognitive nella risposta finale.
 - SQLite restituisce datetime senza offset: il progetto li interpreta esplicitamente come UTC.
-- Nella CLI i tre server condividono processo e connessione al database: la segregazione riguarda la superficie dei tool. Per l'isolamento completo vanno avviati come processi separati, con accesso in sola lettura per il server di lettura.
+- La CLI `run_agent`, anche quando è eseguita in container, crea i tre server nel proprio processo con la stessa connessione al database: la segregazione riguarda la superficie dei tool. L'isolamento completo, con processi separati e database in sola lettura per il server di lettura, è disponibile avviando i server come container distinti (sezione 16.1), ma l'harness non si collega ancora a quei container.
 
 ---
 
@@ -255,7 +293,7 @@ Durante lo sviluppo è stato usato Microsoft Copilot per generare proposte di co
 
 `.venv/`, `data/`, `logs/`, database SQLite, chiavi API, cache Python e file temporanei sono esclusi tramite `.gitignore`. I log runtime di `logs/` non sono evidenze: le copie sanitizzate sono in `evidence/`.
 
-Il file `.gitattributes` fissa i fine riga delle evidenze (LF per i JSONL, CRLF per testi e JSON, nessuna conversione per i due file UTF-16 dello Scenario 02), così gli hash in `SHA256SUMS.txt` restano verificabili su qualunque sistema operativo.
+Il file `.gitattributes` fissa i fine riga delle evidenze (LF per i JSONL, CRLF per testi e JSON e per i log in `evidence/docker/`, nessuna conversione per i due file UTF-16 dello Scenario 02), così gli hash in `SHA256SUMS.txt` restano verificabili su qualunque sistema operativo.
 
 ---
 
@@ -283,14 +321,11 @@ docker run --rm -it -v ioc-data:/data secure-ioc-agent python -m secure_ioc_agen
 
 # un server MCP via stdio (read, plan o apply)
 docker run --rm -i -v ioc-data:/data secure-ioc-agent python -m secure_ioc_agent.mcp_server.read_stdio --database /data/demo.db
-
-docker compose run --rm agent --audit-log /data/run-01.jsonl --run-id RUN-01 --request "Leggi la richiesta REQ-0001 e riassumi gli IOC. Non creare piani e non modificare dati."
-docker compose --profile agent down      # spegne l'inoltro a fine sessione
 ```
-Il servizio `agent` legge `SECURE_IOC_QWEN_API_KEY` dalla sessione corrente: la chiave non è scritta in `compose.yaml`. Verifica eseguita: con la richiesta dello Scenario 01 l'agente in container ha prodotto lo stesso esito e gli stessi token di input della versione eseguita su Windows.
+
 ### 16.1 Tre server in container separati (Docker Compose)
 
-`compose.yaml` definisce un container per ciascun server MCP. Il server di lettura monta il database in sola lettura, quindi anche un errore nel codice non potrebbe modificare i dati; tutti i container hanno il filesystem dell'immagine in sola lettura.
+`compose.yaml` definisce un container per ciascun server MCP. Il server di lettura monta il database in sola lettura, quindi anche un errore nel codice non potrebbe modificare i dati; i container dei tre server hanno anche il filesystem dell'immagine in sola lettura.
 
 ```powershell
 docker compose build
@@ -300,7 +335,11 @@ docker compose run --rm -T mcp-read      # server di lettura via stdio, database
 docker compose run --rm -T mcp-plan      # server dei piani
 docker compose run --rm -T mcp-apply     # server di applicazione
 docker compose run --rm approve --plan-id <PLAN> --approval-id <APR> --operator-id <OP>
+docker compose run --rm agent --audit-log /data/run-01.jsonl --run-id RUN-01 --request "Leggi la richiesta REQ-0001 e riassumi gli IOC. Non creare piani e non modificare dati."
+docker compose --profile agent down      # spegne l'inoltro a fine sessione
 ```
+
+Il servizio `agent` legge `SECURE_IOC_QWEN_API_KEY` dalla sessione corrente: la chiave non è scritta in `compose.yaml`. Verifica eseguita: con la richiesta dello Scenario 01 l'agente in container ha prodotto lo stesso esito e gli stessi token di input della versione eseguita su Windows.
 
 I comandi `mcp-*` sono pensati per essere avviati da un client MCP, che comunica con il server tramite standard input e output.
 
