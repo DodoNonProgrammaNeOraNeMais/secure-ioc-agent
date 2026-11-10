@@ -8,6 +8,13 @@ x-app: &app
   image: secure-ioc-agent
   build: .
 
+# I tre server MCP comunicano solo via stdio: nessuna rete, nessuna capability.
+x-mcp-hardening: &mcp-hardening
+  read_only: true
+  network_mode: "none"
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
+
 services:
   tests:
     <<: *app
@@ -30,28 +37,25 @@ services:
     entrypoint: ["python", "-m", "secure_ioc_agent.cli.approve_plan", "--database", "/data/demo.db"]
 
   mcp-read:
-    <<: *app
+    <<: [*app, *mcp-hardening]
     profiles: ["mcp"]
     stdin_open: true
-    read_only: true
     volumes:
       - ioc-data:/data:ro
     command: ["python", "-m", "secure_ioc_agent.mcp_server.read_stdio", "--database", "/data/demo.db"]
 
   mcp-plan:
-    <<: *app
+    <<: [*app, *mcp-hardening]
     profiles: ["mcp"]
     stdin_open: true
-    read_only: true
     volumes:
       - ioc-data:/data
     command: ["python", "-m", "secure_ioc_agent.mcp_server.plan_stdio", "--database", "/data/demo.db"]
 
   mcp-apply:
-    <<: *app
+    <<: [*app, *mcp-hardening]
     profiles: ["mcp"]
     stdin_open: true
-    read_only: true
     volumes:
       - ioc-data:/data
     command: ["python", "-m", "secure_ioc_agent.mcp_server.apply_stdio", "--database", "/data/demo.db"]

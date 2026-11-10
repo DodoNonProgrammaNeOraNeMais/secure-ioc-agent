@@ -30,6 +30,9 @@ from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.decision_validation_tool import (
     register_decision_validation_tool,
 )
+from secure_ioc_agent.mcp_server.input_limits import (
+    require_lookup_text,
+)
 
 
 class IndicatorToolOutput(BaseModel):
@@ -292,16 +295,11 @@ def _require_non_blank_text(
     raw_value: str,
     field_name: str,
 ) -> str:
-    """Return stripped non-blank tool input."""
-    value = raw_value.strip()
-
-    if not value:
-        raise ToolError(
-            f"{field_name} must be a non-blank string"
-        )
-
-    return value
-
+    """Return stripped, printable and bounded MCP input."""
+    return require_lookup_text(
+        raw_value,
+        field_name=field_name,
+    )
 
 def _indicator_value(indicator: Indicator) -> str:
     """Return a validated string value from a domain indicator."""

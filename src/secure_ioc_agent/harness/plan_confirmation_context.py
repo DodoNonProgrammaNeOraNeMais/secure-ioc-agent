@@ -1,0 +1,88 @@
+"""Plan details shown to the analyst before applying an approved plan."""
+
+import json
+from collections.abc import Callable, Sequence
+
+from sqlalchemy.orm import Session, sessionmaker
+
+from secure_ioc_agent.audit.models import JsonValue
+from secure_ioc_agent.backend.decision_plans import DecisionPlan
+
+ConfirmationContextProvider = Callable[
+    [str, dict[str, JsonValue]],
+    Sequence[str],
+]
+
+APPLY_TOOL_NAME = "apply_approved_decision_plan"
+
+
+def create_plan_confirmation_context(
+    session_factory: sessionmaker[Session],
+) -> ConfirmationContextProvider:
+    """Return a provider that reads the plan to be applied from the database.
+
+    The application tool receives only identifiers and a hash, so the
+    analyst would otherwise confirm without seeing which indicators reach
+    which list. The details come from the stored plan, not from the model.
+    """
+
+    def describe(
+        tool_name: str,
+        arguments: dict[str, JsonValue],
+    ) -> Sequence[str]:
+        if tool_name != APPLY_TOOL_NAME:
+            return ()
+
+        plan_id = arguments.get("plan_id")
+
+        if not isinstance(plan_id, str):
+            return ("ATTENZIONE: il piano da applicare non è indicato.",)
+
+        with session_factory() as session:
+            plan = session.get(DecisionPlan, plan_id.strip())
+
+            if plan is None:
+                return (f"ATTENZIONE: il piano {plan_id} non esiste.",)
+
+            payload = json.loads(plan.payload_json)
+            lines = [
+                "Dettagli del piano letti dal database:",
+                (
+                    f"Piano {plan.id}, stato {plan.status.value}, "
+                    f"cliente {plan.customer_id}, richiesta {plan.request_id}, "
+                    f"messaggio {plan.message_id}"
+                ),
+                f"Hash registrato: {plan.payload_hash}",
+            ]
+
+            if arguments.get("approved_payload_hash") != plan.payload_hash:
+                lines.append(
+                    "ATTENZIONE: l'hash indicato non coincide con quello "
+                    "registrato; il backend rifiuterà l'applicazione."
+                )
+
+            lines.append("Operazioni che verranno applicate:")
+
+        operations = payload.get("operations", [])
+
+        for operation in operations if isinstance(operations, list) else []:
+            if not isinstance(operation, dict):
+                continue
+
+            line = (
+                f"- {operation.get('action')} "
+                f"{operation.get('indicator_type')} "
+                f"{operation.get('normalized_value')}"
+            )
+
+            if operation.get("valid_until"):
+                line += f", scadenza {operation.get('valid_until')}"
+
+            if operation.get("reason"):
+                line += f", motivo: {operation.get('reason')}"
+
+            lines.append(line)
+
+        return tuple(lines)
+
+    return describe

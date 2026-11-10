@@ -3,8 +3,10 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from typing import Any, cast
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.orm import Session
 
 from secure_ioc_agent.backend.decision_plan_service import (
@@ -14,6 +16,7 @@ from secure_ioc_agent.backend.decision_plans import (
     DecisionPlan,
     DecisionPlanStatus,
 )
+from secure_ioc_agent.backend.models import ValidationRequest
 from secure_ioc_agent.backend.plan_approvals import (
     PlanApproval,
     PlanApprovalStatus,
@@ -100,6 +103,19 @@ def record_plan_approval(
     if not verify_decision_plan_integrity(plan):
         raise PlanApprovalError(
             "Decision plan payload integrity check failed"
+        )
+
+    validation_request = session.get(
+        ValidationRequest,
+        plan.request_id,
+    )
+
+    if (
+        validation_request is None
+        or validation_request.version != plan.request_version
+    ):
+        raise PlanApprovalError(
+            "Validation request version has changed; the plan is stale"
         )
 
     if validated_payload_hash != plan.payload_hash:
@@ -258,9 +274,30 @@ def consume_plan_approval(
             "Approval has expired"
         )
 
-    approval.status = PlanApprovalStatus.USED
-    approval.used_at = validated_consumed_at
-    session.flush()
+    # Conditional update: only one transaction can move GRANTED to USED,
+    # even if two applications read the approval at the same time.
+    update_result = cast(
+        CursorResult[Any],
+        session.execute(
+            update(PlanApproval)
+            .where(
+                PlanApproval.id == validated_approval_id,
+                PlanApproval.status == PlanApprovalStatus.GRANTED,
+            )
+            .values(
+                status=PlanApprovalStatus.USED,
+                used_at=validated_consumed_at,
+            )
+            .execution_options(synchronize_session="fetch")
+        ),
+    )
+
+    if update_result.rowcount != 1:
+        raise PlanApprovalError(
+            "Approval was already used"
+        )
+
+    session.refresh(approval)
 
     return _to_details(approval)
 

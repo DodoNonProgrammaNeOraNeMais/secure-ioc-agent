@@ -3,10 +3,19 @@
 import json
 import socket
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from email.message import Message
+from http.client import HTTPResponse
+from typing import IO
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
-from urllib.request import Request, urlopen
+from urllib.request import (
+    HTTPRedirectHandler,
+    OpenerDirector,
+    ProxyHandler,
+    Request,
+    build_opener,
+)
 
 from secure_ioc_agent.providers.models import (
     ModelMessage,
@@ -31,11 +40,65 @@ class QwenClientConfiguration:
     """Validated configuration for the local Qwen endpoint."""
 
     base_url: str
-    api_key: str
+    api_key: str = field(repr=False)
     model: str
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     max_output_tokens: int = DEFAULT_MAX_OUTPUT_TOKENS
     temperature: float = 0.0
+
+
+class _RejectRedirects(HTTPRedirectHandler):
+    """Refuse every HTTP redirect from the local model endpoint."""
+
+    def redirect_request(
+        self,
+        req: Request,
+        fp: IO[bytes],
+        code: int,
+        msg: str,
+        headers: Message,
+        newurl: str,
+    ) -> Request | None:
+        raise HTTPError(
+            req.full_url,
+            code,
+            "Redirects from the local model endpoint are not allowed",
+            headers,
+            fp,
+        )
+
+
+def _create_loopback_opener() -> OpenerDirector:
+    """Return an opener without proxies and without redirect handling.
+
+    The loopback check on the configured URL is meaningful only if the
+    request cannot be forwarded elsewhere by a proxy or by a redirect.
+    """
+    return build_opener(
+        ProxyHandler({}),
+        _RejectRedirects(),
+    )
+
+
+_LOOPBACK_OPENER = _create_loopback_opener()
+
+
+def open_loopback_endpoint(
+    request: Request,
+    timeout: float,
+) -> HTTPResponse:
+    """Send one request to the validated loopback endpoint."""
+    response = _LOOPBACK_OPENER.open(  # nosec B310 - validated loopback URL
+        request,
+        timeout=timeout,
+    )
+
+    if not isinstance(response, HTTPResponse):
+        raise ModelProviderConnectionError(
+            "Unexpected response type from the local model endpoint"
+        )
+
+    return response
 
 
 class QwenOpenAICompatibleProvider:
@@ -95,7 +158,7 @@ class QwenOpenAICompatibleProvider:
         started_at = time.perf_counter()
 
         try:
-            with urlopen(  # nosec B310
+            with open_loopback_endpoint(
                 request,
                 timeout=self._configuration.timeout_seconds,
             ) as response:

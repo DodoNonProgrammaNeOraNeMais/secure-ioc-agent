@@ -3,7 +3,7 @@
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.backend.approval_service import (
@@ -15,11 +15,15 @@ from secure_ioc_agent.backend.plan_application_service import (
     AppliedOperationDetails,
     PlanApplicationError,
     PlanApplicationResult,
+    retire_stale_plan,
 )
 from secure_ioc_agent.backend.plan_application_service import (
     apply_approved_decision_plan as apply_backend_decision_plan,
 )
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
+from secure_ioc_agent.mcp_server.input_limits import (
+    require_lookup_text,
+)
 
 APPLY_TOOL_NAMES = (
     "apply_approved_decision_plan",
@@ -126,7 +130,23 @@ def create_apply_server(
                 PlanApprovalError,
             ) as exc:
                 session.rollback()
+
+                if retire_stale_plan(
+                    session=session,
+                    plan_id=validated_plan_id,
+                ):
+                    session.commit()
+                    raise ToolError(
+                        f"{exc}; the decision plan is now FAILED and a new "
+                        "plan must be created for the current request"
+                    ) from exc
+
                 raise ToolError(str(exc)) from exc
+            except OperationalError as exc:
+                session.rollback()
+                raise ToolError(
+                    "Database is busy; the plan was not applied, retry later"
+                ) from exc
             except IntegrityError as exc:
                 session.rollback()
                 raise ToolError(
@@ -146,16 +166,11 @@ def _require_non_blank_text(
     raw_value: str,
     field_name: str,
 ) -> str:
-    """Return stripped non-blank MCP input."""
-    value = raw_value.strip()
-
-    if not value:
-        raise ToolError(
-            f"{field_name} must be a non-blank string"
-        )
-
-    return value
-
+    """Return stripped, printable and bounded MCP input."""
+    return require_lookup_text(
+        raw_value,
+        field_name=field_name,
+    )
 
 def _validate_payload_hash(
     raw_value: str,

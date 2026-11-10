@@ -549,3 +549,69 @@ async def test_rejects_indicator_not_cited_in_message(
     )
 
     engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_accepts_defanged_indicator_in_message(
+    tmp_path: Path,
+) -> None:
+    server, engine = create_seeded_server(tmp_path)
+    _add_message(
+        engine,
+        "MSG-DEFANGED",
+        "security@resegoneretail.example",
+        "Confermiamo il blocco di 203[.]0[.]113[.]18.",
+        "4" * 64,
+    )
+
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "create_decision_plan",
+            _block_ipv4_arguments("MSG-DEFANGED"),
+        )
+
+    assert result.is_error is False
+
+    engine.dispose()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("plan_id", "decision_reason", "decision_count", "expected_text"),
+    [
+        ("P" * 21, None, 1, "plan_id must use uppercase"),
+        ("PLAN-\x1b[2J", None, 1, "plan_id must use uppercase"),
+        ("plan-lower", None, 1, "plan_id must use uppercase"),
+        ("PLAN-0001", "x" * 501, 1, "reason must be printable"),
+        ("PLAN-0001", "fattura\u202egnp.exe", 1, "reason must be printable"),
+        ("PLAN-0001", None, 129, "at most 128 items"),
+    ],
+)
+async def test_rejects_inputs_outside_server_limits(
+    tmp_path: Path,
+    plan_id: str,
+    decision_reason: str | None,
+    decision_count: int,
+    expected_text: str,
+) -> None:
+    server, engine = create_seeded_server(tmp_path)
+    decision = {
+        "indicator_type": "SHA256",
+        "normalized_value": "a" * 64,
+        "action": "EXCEPTION",
+        "reason": decision_reason or "Servizio autorizzato",
+    }
+
+    await _assert_rejected_without_plan(
+        server,
+        engine,
+        {
+            "plan_id": plan_id,
+            "message_id": "MSG-0001",
+            "request_id": "REQ-0001",
+            "decisions": [decision] * decision_count,
+        },
+        expected_text,
+    )
+
+    engine.dispose()

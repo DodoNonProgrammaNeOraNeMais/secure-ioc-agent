@@ -17,6 +17,11 @@ from secure_ioc_agent.ingestion.indicator_validator import (
     IndicatorValidationError,
 )
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
+from secure_ioc_agent.mcp_server.input_limits import (
+    normalize_reason,
+    require_decision_count,
+    require_lookup_text,
+)
 
 
 class CustomerDecisionToolInput(BaseModel):
@@ -83,10 +88,7 @@ def register_decision_validation_tool(
         )
         evaluated_at = read_clock(clock)
 
-        if not decisions:
-            raise ToolError(
-                "decisions must contain at least one item"
-            )
+        require_decision_count(decisions)
 
         try:
             domain_decisions = tuple(
@@ -149,32 +151,18 @@ def _to_domain_decision(
 def _normalize_reason(
     raw_value: str | None,
 ) -> str | None:
-    """Normalize an optional customer decision reason."""
-    if raw_value is None:
-        return None
-
-    value = raw_value.strip()
-
-    if not value:
-        return None
-
-    return value
-
+    """Normalize an optional reason within the server-side limits."""
+    return normalize_reason(raw_value)
 
 def _require_non_blank_text(
     raw_value: str,
     field_name: str,
 ) -> str:
-    """Return stripped non-blank tool input."""
-    value = raw_value.strip()
-
-    if not value:
-        raise ToolError(
-            f"{field_name} must be a non-blank string"
-        )
-
-    return value
-
+    """Return stripped, printable and bounded MCP input."""
+    return require_lookup_text(
+        raw_value,
+        field_name=field_name,
+    )
 
 def _indicator_value(indicator: Indicator) -> str:
     """Return the validated string value of an IOC."""

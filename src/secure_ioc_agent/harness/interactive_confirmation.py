@@ -1,9 +1,10 @@
 """Exact interactive confirmation for write-capable tools."""
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from secure_ioc_agent.audit.models import JsonValue
+from secure_ioc_agent.harness.console_text import printable_for_console
 
 
 class InteractiveToolConfirmationProvider:
@@ -13,9 +14,13 @@ class InteractiveToolConfirmationProvider:
         self,
         input_function: Callable[[str], str] = input,
         output_function: Callable[[str], None] = print,
+        context_provider: (
+            Callable[[str, dict[str, JsonValue]], Sequence[str]] | None
+        ) = None,
     ) -> None:
         self._input_function = input_function
         self._output_function = output_function
+        self._context_provider = context_provider
 
     def confirm(
         self,
@@ -38,7 +43,14 @@ class InteractiveToolConfirmationProvider:
             f"Tool: {tool_name}"
         )
         self._output_function("Parametri:")
-        self._output_function(canonical_arguments)
+        self._output_function(
+            printable_for_console(canonical_arguments)
+        )
+
+        if self._context_provider is not None:
+            for line in self._context_provider(tool_name, arguments):
+                self._output_function(printable_for_console(line))
+
         self._output_function("")
         self._output_function(
             "APPROVA consente l'esecuzione del tool."

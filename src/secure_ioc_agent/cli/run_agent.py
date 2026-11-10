@@ -19,8 +19,14 @@ from secure_ioc_agent.backend.schema import (
 from secure_ioc_agent.cli.console_encoding import (
     configure_utf8_console,
 )
+from secure_ioc_agent.harness.console_text import (
+    printable_for_console,
+)
 from secure_ioc_agent.harness.interactive_confirmation import (
     InteractiveToolConfirmationProvider,
+)
+from secure_ioc_agent.harness.plan_confirmation_context import (
+    create_plan_confirmation_context,
 )
 from secure_ioc_agent.harness.routing_mcp_executor import (
     create_routing_executor,
@@ -186,7 +192,11 @@ def main() -> None:
                 server_routes
             ),
             confirmation_provider=(
-                InteractiveToolConfirmationProvider()
+                InteractiveToolConfirmationProvider(
+                    context_provider=create_plan_confirmation_context(
+                        session_factory
+                    ),
+                )
             ),
             audit_logger=audit_logger,
         )
@@ -234,7 +244,7 @@ def main() -> None:
 
         if result.final_content is not None:
             print()
-            print(result.final_content)
+            print(printable_for_console(result.final_content))
 
         if result.completed:
             raise SystemExit(0)

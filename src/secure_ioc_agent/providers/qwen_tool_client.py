@@ -3,7 +3,7 @@
 import json
 import time
 from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
 from secure_ioc_agent.audit.models import JsonValue
 from secure_ioc_agent.providers.models import (
@@ -18,6 +18,7 @@ from secure_ioc_agent.providers.qwen_client import (
     QwenClientConfiguration,
     _chat_completions_url,
     _validate_configuration,
+    open_loopback_endpoint,
 )
 from secure_ioc_agent.providers.tool_models import (
     ModelToolCall,
@@ -99,7 +100,7 @@ class QwenToolCallingProvider:
         started_at = time.perf_counter()
 
         try:
-            with urlopen(  # nosec B310 - validated loopback URL
+            with open_loopback_endpoint(
                 request,
                 timeout=self._configuration.timeout_seconds,
             ) as response:

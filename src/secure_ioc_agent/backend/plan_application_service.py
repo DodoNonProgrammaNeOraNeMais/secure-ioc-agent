@@ -426,6 +426,8 @@ def _persist_operation(
 ) -> AppliedOperationDetails:
     """Persist one prevalidated list operation."""
     if operation.action is PlanOperationAction.ADD_TO_BLOCKLIST:
+        _close_expired_exception(session, plan, indicator, applied_at)
+
         entry_id = _new_entry_id("BLK")
 
         session.add(
@@ -444,20 +446,7 @@ def _persist_operation(
                 "Exception operation is incomplete"
             )
 
-        expired_exception = session.scalar(
-            select(ExceptionEntry).where(
-                ExceptionEntry.customer_id == plan.customer_id,
-                ExceptionEntry.indicator_id == indicator.id,
-                ExceptionEntry.active.is_(True),
-            )
-        )
-
-        if expired_exception is not None:
-            # Validity was checked before any write: an active entry that
-            # reaches this point is expired and is closed before renewal.
-            expired_exception.active = False
-            expired_exception.deactivated_at = applied_at
-            session.flush()
+        _close_expired_exception(session, plan, indicator, applied_at)
 
         entry_id = _new_entry_id("EXC")
 
@@ -577,3 +566,63 @@ def _as_utc(value: datetime) -> datetime:
         return value.replace(tzinfo=UTC)
 
     return value.astimezone(UTC)
+
+
+def _close_expired_exception(
+    session: Session,
+    plan: DecisionPlan,
+    indicator: IndicatorRecord,
+    applied_at: datetime,
+) -> None:
+    """Deactivate the active exception of an indicator before a new entry.
+
+    Validity was checked before any write: an active exception that reaches
+    this point is already expired, so it is closed instead of being left
+    active next to the new blocklist or exception entry.
+    """
+    expired_exception = session.scalar(
+        select(ExceptionEntry).where(
+            ExceptionEntry.customer_id == plan.customer_id,
+            ExceptionEntry.indicator_id == indicator.id,
+            ExceptionEntry.active.is_(True),
+        )
+    )
+
+    if expired_exception is not None:
+        expired_exception.active = False
+        expired_exception.deactivated_at = applied_at
+        session.flush()
+
+
+def retire_stale_plan(
+    session: Session,
+    plan_id: str,
+) -> bool:
+    """Mark an approved plan FAILED when its request version has changed.
+
+    Such a plan can never be applied; leaving it APPROVED would only keep
+    an unusable plan in the approval queue.
+    """
+    plan = session.get(
+        DecisionPlan,
+        plan_id,
+    )
+
+    if plan is None or plan.status is not DecisionPlanStatus.APPROVED:
+        return False
+
+    validation_request = session.get(
+        ValidationRequest,
+        plan.request_id,
+    )
+
+    if (
+        validation_request is not None
+        and validation_request.version == plan.request_version
+    ):
+        return False
+
+    plan.status = DecisionPlanStatus.FAILED
+    session.flush()
+
+    return True

@@ -437,3 +437,30 @@ def test_rejects_second_decision_for_same_plan() -> None:
         )
 
     close_test_context(session, engine)
+
+def test_rejects_approval_of_stale_plan() -> None:
+    session, engine, current_time, plan = create_test_context()
+
+    validation_request = session.get(
+        ValidationRequest,
+        plan.request_id,
+    )
+    assert validation_request is not None
+    validation_request.version += 1
+    session.commit()
+
+    with pytest.raises(
+        PlanApprovalError,
+        match="version has changed",
+    ):
+        record_plan_approval(
+            session=session,
+            approval_id="APR-0001",
+            plan_id=plan.id,
+            approved_payload_hash=plan.payload_hash,
+            operator_id="OP-0001",
+            decision="APPROVA",
+            decided_at=current_time,
+        )
+
+    close_test_context(session, engine)

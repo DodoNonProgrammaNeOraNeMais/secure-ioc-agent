@@ -162,11 +162,16 @@ def run_interactive_approval(
     plan_id: object,
     approval_id: object,
     operator_id: object,
-    decided_at: datetime,
+    decided_at: datetime | None = None,
     input_function: Callable[[str], str] = input,
     output_function: Callable[[str], None] = print,
 ) -> PlanApprovalDetails:
-    """Display one plan and record the exact human response."""
+    """Display one plan and record the exact human response.
+
+    Without an explicit timestamp the decision time is read after the
+    operator answers, so the 300-second validity starts from the decision
+    and not from the start of the CLI.
+    """
     with session_factory() as session:
         try:
             summary = load_plan_for_approval(
@@ -194,7 +199,11 @@ def run_interactive_approval(
                 approval_id=approval_id,
                 operator_id=operator_id,
                 decision=decision,
-                decided_at=decided_at,
+                decided_at=(
+                    decided_at
+                    if decided_at is not None
+                    else datetime.now(UTC)
+                ),
             )
 
             session.commit()
@@ -347,7 +356,6 @@ def main() -> None:
                 plan_id=arguments.plan_id,
                 approval_id=arguments.approval_id,
                 operator_id=arguments.operator_id,
-                decided_at=datetime.now(UTC),
             )
         finally:
             engine.dispose()

@@ -31,6 +31,12 @@ from secure_ioc_agent.ingestion.indicator_validator import (
     IndicatorValidationError,
 )
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
+from secure_ioc_agent.mcp_server.input_limits import (
+    normalize_reason,
+    require_decision_count,
+    require_lookup_text,
+    require_new_identifier,
+)
 
 PLAN_TOOL_NAMES = (
     "create_decision_plan",
@@ -113,7 +119,7 @@ def create_plan_server(
         decisions: list[PlanDecisionToolInput],
     ) -> DecisionPlanToolOutput:
         """Validate decisions and persist one immutable approval plan."""
-        validated_plan_id = _require_non_blank_text(
+        validated_plan_id = require_new_identifier(
             plan_id,
             field_name="plan_id",
         )
@@ -125,10 +131,7 @@ def create_plan_server(
             request_id,
             field_name="request_id",
         )
-        if not decisions:
-            raise ToolError(
-                "decisions must contain at least one item"
-            )
+        require_decision_count(decisions)
 
         domain_decisions = tuple(
             _to_domain_decision(decision)
@@ -216,32 +219,18 @@ def _to_domain_decision(
 def _normalize_reason(
     raw_value: str | None,
 ) -> str | None:
-    """Normalize an optional customer decision reason."""
-    if raw_value is None:
-        return None
-
-    value = raw_value.strip()
-
-    if not value:
-        return None
-
-    return value
-
+    """Normalize an optional reason within the server-side limits."""
+    return normalize_reason(raw_value)
 
 def _require_non_blank_text(
     raw_value: str,
     field_name: str,
 ) -> str:
-    """Return stripped non-blank MCP input."""
-    value = raw_value.strip()
-
-    if not value:
-        raise ToolError(
-            f"{field_name} must be a non-blank string"
-        )
-
-    return value
-
+    """Return stripped, printable and bounded MCP input."""
+    return require_lookup_text(
+        raw_value,
+        field_name=field_name,
+    )
 
 def _operation_to_tool_output(
     operation: DecisionPlanOperation,

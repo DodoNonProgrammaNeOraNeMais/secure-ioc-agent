@@ -65,7 +65,7 @@ def require_message_eligible_for_plan(
         )
 
     cited_indicators = set(
-        extract_indicators(message.body_text)
+        extract_indicators(_refang(message.body_text))
     )
 
     for indicator in indicators:
@@ -75,3 +75,18 @@ def require_message_eligible_for_plan(
                 f"received message: {indicator.indicator_type.value} "
                 f"{indicator.value}"
             )
+
+
+_DEFANGED_DOTS = ("[.]", "(.)", "{.}", "[dot]", "(dot)")
+
+
+def _refang(text: str) -> str:
+    """Restore dots in indicators written in the common defanged form.
+
+    Analysts and customers often write 203[.]0[.]113[.]18 so that an
+    address cannot be clicked; the citation check must still recognize it.
+    """
+    for defanged_dot in _DEFANGED_DOTS:
+        text = text.replace(defanged_dot, ".")
+
+    return text

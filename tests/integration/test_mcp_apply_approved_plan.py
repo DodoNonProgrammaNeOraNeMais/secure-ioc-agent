@@ -451,3 +451,98 @@ async def test_expired_plan_cannot_be_retried(
     assert "not approved" in error_content.text
 
     engine.dispose()
+
+
+def _create_second_approved_plan(
+    engine: Engine,
+    approved_at: datetime,
+) -> str:
+    """Create and approve a second plan on the same request version."""
+    session_factory = create_session_factory(engine)
+
+    with session_factory() as session:
+        validation_result = validate_indicator_decisions(
+            session=session,
+            request_id="REQ-0001",
+            decisions=[
+                CustomerIndicatorDecision(
+                    indicator=Indicator(
+                        indicator_type=IndicatorType.SHA256,
+                        value="a" * 64,
+                    ),
+                    action=CustomerDecisionAction.EXCEPTION,
+                    reason="Seconda decisione",
+                ),
+            ],
+            at_time=approved_at,
+        )
+        details = create_decision_plan(
+            session=session,
+            plan_id="PLAN-0002",
+            message_id="MSG-0001",
+            validation_result=validation_result,
+            created_at=approved_at,
+        )
+        session.commit()
+
+        record_plan_approval(
+            session=session,
+            approval_id="APR-0002",
+            plan_id="PLAN-0002",
+            approved_payload_hash=details.payload_hash,
+            operator_id="OP-0001",
+            decision="APPROVA",
+            decided_at=approved_at,
+        )
+        session.commit()
+
+    return details.payload_hash
+
+
+@pytest.mark.anyio
+async def test_stale_approved_plan_becomes_failed(
+    tmp_path: Path,
+) -> None:
+    server, engine, clock, payload_hash = create_test_context(
+        tmp_path
+    )
+    second_hash = _create_second_approved_plan(
+        engine,
+        clock.now - timedelta(seconds=10),
+    )
+
+    async with Client(server) as client:
+        first_result = await client.call_tool(
+            "apply_approved_decision_plan",
+            {
+                "plan_id": "PLAN-0001",
+                "approval_id": "APR-0001",
+                "approved_payload_hash": payload_hash,
+            },
+        )
+        second_result = await client.call_tool(
+            "apply_approved_decision_plan",
+            {
+                "plan_id": "PLAN-0002",
+                "approval_id": "APR-0002",
+                "approved_payload_hash": second_hash,
+            },
+        )
+
+    assert first_result.is_error is False
+    assert second_result.is_error is True
+
+    error_content = second_result.content[0]
+
+    assert isinstance(error_content, TextContent)
+    assert "version has changed" in error_content.text
+
+    session_factory = create_session_factory(engine)
+
+    with session_factory() as session:
+        second_plan = session.get(DecisionPlan, "PLAN-0002")
+
+        assert second_plan is not None
+        assert second_plan.status is DecisionPlanStatus.FAILED
+
+    engine.dispose()
