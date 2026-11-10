@@ -1,0 +1,9 @@
+# Gli hash in evidence/**/SHA256SUMS.txt sono calcolati sui file prodotti su Windows:
+# JSONL con fine riga LF, testi e JSON con fine riga CRLF.
+evidence/**/*.jsonl text eol=lf
+evidence/**/*.txt   text eol=crlf
+evidence/**/*.json  text eol=crlf
+# File UTF-16 (Scenario 02): nessuna conversione
+evidence/functional-tests/scenario-02/console-output.txt -text
+evidence/functional-tests/scenario-02/stderr.txt -text
+*.png binary
