@@ -1,6 +1,8 @@
 # Secure IOC Agent: un container per ogni server MCP (privilegio minimo).
 # Il server di lettura monta il database in sola lettura.
-# Il modello linguistico non è incluso: l'agente con Qwen si esegue fuori da Docker.
+# Il modello linguistico non è incluso: gira sul computer ospite (Unsloth Studio, porta 8888).
+# Il servizio "agent" lo raggiunge tramite un inoltro locale: per il codice l'endpoint resta
+# http://127.0.0.1:8888/v1, quindi la regola "solo loopback" del provider non viene modificata.
 
 x-app: &app
   image: secure-ioc-agent
@@ -53,6 +55,26 @@ services:
     volumes:
       - ioc-data:/data
     command: ["python", "-m", "secure_ioc_agent.mcp_server.apply_stdio", "--database", "/data/demo.db"]
+
+  qwen-forwarder:
+    image: alpine/socat
+    profiles: ["agent"]
+    command: ["tcp-listen:8888,fork,reuseaddr,bind=127.0.0.1", "tcp:host.docker.internal:8888"]
+
+  agent:
+    <<: *app
+    profiles: ["agent"]
+    network_mode: "service:qwen-forwarder"
+    depends_on: ["qwen-forwarder"]
+    stdin_open: true
+    tty: true
+    volumes:
+      - ioc-data:/data
+    environment:
+      - SECURE_IOC_QWEN_BASE_URL=http://127.0.0.1:8888/v1
+      - SECURE_IOC_QWEN_MODEL=unsloth/Qwen3.5-9B-GGUF
+      - SECURE_IOC_QWEN_API_KEY   # senza valore: presa dalla sessione, mai scritta nel file
+    entrypoint: ["python", "-m", "secure_ioc_agent.cli.run_agent", "--database", "/data/demo.db"]
 
 volumes:
   ioc-data:
