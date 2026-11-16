@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Richiesta {{ detail.row.request_id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+<h1>Richiesta {{ detail.row.request_id }}</h1>
+<p>Indicatori inviati al cliente, risposta ricevuta e piani generati.</p>
+</div>
+<div class="card"><div class="card-body"><div class="facts">
+<div><div class="fact-label">Cliente</div><div>{{ detail.row.customer_name }}</div></div>
+<div><div class="fact-label">ID cliente</div><div class="mono">{{ detail.row.customer_id }}</div></div>
+<div><div class="fact-label">Stato richiesta</div><div><span class="{{ detail.row.status | badge }}">{{ detail.row.status }}</span></div></div>
+<div><div class="fact-label">Versione</div><div>{{ detail.row.version }}</div></div>
+<div><div class="fact-label">Creata</div><div class="mono">{{ detail.row.created_at | dt }}</div></div>
+</div></div></div>
+<section class="card">
+<div class="card-head"><h2>Indicatori</h2></div>
+{% if detail.indicators %}
+<div class="table-scroll">
+<table>
+<caption>Indicatori della richiesta</caption>
+<thead><tr>
+<th scope="col">Indicatore</th>
+<th scope="col">Tipo</th>
+<th scope="col">Azione proposta</th>
+<th scope="col">Nel messaggio</th>
+<th scope="col">Piano</th>
+</tr></thead>
+<tbody>
+{% for indicator in detail.indicators %}
+<tr>
+<td class="mono">{{ indicator.value }}</td>
+<td>{{ indicator.type_label }}</td>
+<td><span class="{{ indicator.proposed_action | badge }}">{{ indicator.proposed_action }}</span></td>
+<td>{% if indicator.cited %}<span class="{{ 'citato' | badge }}">citato</span>{% else %}<span class="{{ 'in attesa' | badge }}">non citato</span>{% endif %}</td>
+<td class="mono">{% for reference in indicator.plan_references %}{{ reference }}{% if not loop.last %}<br>{% endif %}{% else %}nessuna decisione{% endfor %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">Nessun indicatore associato alla richiesta.</div>
+{% endif %}
+</section>
+<section class="card">
+<div class="card-head"><h2>Risposta del cliente</h2></div>
+{% for message in detail.messages %}
+<div class="card-body">
+<div class="facts">
+<div><div class="fact-label">Messaggio</div><div class="mono">{{ message.message_id }}</div></div>
+<div><div class="fact-label">Mittente</div><div class="mono">{{ message.sender }}</div></div>
+<div><div class="fact-label">Ricevuto</div><div class="mono">{{ message.received_at | dt }}</div></div>
+<div><div class="fact-label">Mittente al momento della ricezione</div><div>{% if message.sender_authorized %}<span class="{{ 'autorizzato' | badge }}">autorizzato</span>{% else %}<span class="{{ 'non autorizzato' | badge }}">non autorizzato</span>{% endif %}</div></div>
+<div><div class="fact-label">Stato elaborazione</div><div><span class="{{ message.processing_status | badge }}">{{ message.processing_status }}</span></div></div>
+</div>
+<div><span class="fact-label">Oggetto</span><pre class="stored-text">{{ message.subject }}</pre></div>
+<div><span class="fact-label">Testo</span><pre class="stored-text">{{ message.body_text }}</pre></div>
+<p class="hint">Testo mostrato come dato: caratteri di controllo e bidirezionali neutralizzati, nessun HTML interpretato.</p>
+</div>
+{% else %}
+<div class="empty">Nessun messaggio ricevuto per questa richiesta.</div>
+{% endfor %}
+</section>
+<section class="card">
+<div class="card-head"><h2>Piani</h2></div>
+{% if detail.plans %}
+<div class="table-scroll">
+<table>
+<caption>Piani della richiesta</caption>
+<thead><tr>
+<th scope="col">Piano</th>
+<th scope="col">Stato</th>
+<th scope="col">Operazioni</th>
+<th scope="col">Hash SHA-256 del payload</th>
+<th scope="col">Creato</th>
+</tr></thead>
+<tbody>
+{% for plan in detail.plans %}
+<tr>
+<td class="mono">{{ plan.plan_id }}</td>
+<td><span class="{{ plan.status | badge }}">{{ plan.status }}</span></td>
+<td>{{ plan.operation_count }}</td>
+<td class="mono">{{ plan.payload_hash }}</td>
+<td class="mono">{{ plan.created_at | dt }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<p class="hint card-body">L'approvazione o il diniego di un piano avviene nella console operatore, mai da qui.</p>
+{% else %}
+<div class="empty">Nessun piano generato per questa richiesta.</div>
+{% endif %}
+</section>
+{% endblock %}

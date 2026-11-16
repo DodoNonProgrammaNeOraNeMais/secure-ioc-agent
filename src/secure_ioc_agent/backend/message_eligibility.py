@@ -64,9 +64,7 @@ def require_message_eligible_for_plan(
             "at the recorded reception time"
         )
 
-    cited_indicators = set(
-        extract_indicators(_refang(message.body_text))
-    )
+    cited_indicators = indicators_cited_in(message.body_text)
 
     for indicator in indicators:
         if indicator not in cited_indicators:
@@ -75,6 +73,11 @@ def require_message_eligible_for_plan(
                 f"received message: {indicator.indicator_type.value} "
                 f"{indicator.value}"
             )
+
+
+def indicators_cited_in(body_text: str) -> set[Indicator]:
+    """Return the indicators cited in a message, defanged forms included."""
+    return set(extract_indicators(_refang(body_text)))
 
 
 _DEFANGED_DOTS = ("[.]", "(.)", "{.}", "[dot]", "(dot)")

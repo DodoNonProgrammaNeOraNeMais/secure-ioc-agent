@@ -2,6 +2,7 @@
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated
 
@@ -68,6 +69,7 @@ class NavigationItem:
 
     label: str
     path: str
+    outlined: bool = False
 
 
 def _neutralize_text(value: object) -> object:
@@ -83,14 +85,68 @@ def _neutralize_text(value: object) -> object:
     return value
 
 
+_OK_STATES = frozenset(
+    {
+        "COMPLETED",
+        "RUN_COMPLETED",
+        "APPLIED",
+        "APPROVED",
+        "GRANTED",
+        "USED",
+        "PROCESSED",
+        "ACTIVE",
+        "CLOSED",
+        "EXCEPTION",
+        "attiva",
+        "autorizzato",
+        "citato",
+    }
+)
+_BAD_STATES = frozenset(
+    {
+        "FAILED",
+        "RUN_FAILED",
+        "DENIED",
+        "BLOCK",
+        "AUDIT_ERROR",
+        "PROVIDER_ERROR",
+        "non autorizzato",
+        "non citato",
+    }
+)
+
+
+def _badge_class(state: object) -> str:
+    """Return the CSS class of a status label; unknown states are amber."""
+    if state in _OK_STATES:
+        return "badge badge-ok"
+
+    if state in _BAD_STATES:
+        return "badge badge-bad"
+
+    return "badge badge-warn"
+
+
+def _format_datetime(value: object) -> str:
+    """Format a timestamp as day/month/year hour:minute in UTC."""
+    if not isinstance(value, datetime):
+        return "nessuna"
+
+    return value.astimezone(UTC).strftime("%d/%m/%Y %H:%M UTC")
+
+
 def create_template_environment() -> Environment:
     """Create the Jinja2 environment used by every console page."""
-    return Environment(
+    environment = Environment(
         loader=FileSystemLoader(_WEB_DIRECTORY / "templates"),
         autoescape=True,
         undefined=StrictUndefined,
         finalize=_neutralize_text,
     )
+    environment.filters["badge"] = _badge_class
+    environment.filters["dt"] = _format_datetime
+
+    return environment
 
 
 class ConsoleCore:
@@ -185,7 +241,7 @@ class ConsoleCore:
             "console_title": CONSOLE_TITLES[self.settings.kind],
             "console_kind": self.settings.kind.value,
             "navigation": self._navigation,
-            "current_path": request.url.path,
+            "current_section": self._current_section(request.url.path),
             "user_id": None,
             "role_label": None,
             "csrf_value": None,
@@ -205,6 +261,34 @@ class ConsoleCore:
             values,
             status_code=status_code,
         )
+
+    def not_found(
+        self,
+        request: Request,
+        session_context: SessionContext,
+    ) -> Response:
+        """Render the page shown when a record does not exist."""
+        return self.render(
+            request,
+            "error.html",
+            {
+                "heading": "Elemento non trovato",
+                "message": "L'elemento richiesto non esiste.",
+            },
+            session_context=session_context,
+            status_code=404,
+        )
+
+    def _current_section(self, path: str) -> str | None:
+        """Return the navigation path that contains the requested page."""
+        for item in self._navigation:
+            if path == item.path or (
+                item.path != HOME_PATH
+                and path.startswith(item.path + "/")
+            ):
+                return item.path
+
+        return None
 
     def _register_handlers(self) -> None:
         """Register the handlers of authentication and audit failures."""

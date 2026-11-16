@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Liste{% endblock %}
+{% block content %}
+<div class="page-head">
+<h1>Liste di sicurezza</h1>
+<p>Blocklist ed exception list per cliente, aggiornate solo da piani approvati e applicati.</p>
+</div>
+{% if lists.customers %}
+<form method="get" action="/lists" class="filters">
+<div class="field">
+<label for="customer">Cliente</label>
+<select id="customer" name="customer">
+{% for customer in lists.customers %}
+<option value="{{ customer.customer_id }}"{% if customer.customer_id == lists.selected_customer_id %} selected{% endif %}>{{ customer.customer_id }} · {{ customer.name }}</option>
+{% endfor %}
+</select>
+</div>
+<div class="field">
+<label for="q">Cerca indicatore</label>
+<input id="q" name="q" type="search" class="input mono" maxlength="64" placeholder="IPv4 o SHA-256" value="{{ search }}">
+</div>
+<button type="submit" class="button">Mostra</button>
+</form>
+<section class="card">
+<div class="card-head"><h2>Blocklist · {{ lists.active_blocklist_count }} {{ "voce attiva" if lists.active_blocklist_count == 1 else "voci attive" }}</h2></div>
+{% if lists.blocklist %}
+<div class="table-scroll">
+<table>
+<caption>Blocklist</caption>
+<thead><tr>
+<th scope="col">Indicatore</th>
+<th scope="col">Tipo</th>
+<th scope="col">Origine</th>
+<th scope="col">Attiva dal</th>
+<th scope="col">Stato</th>
+</tr></thead>
+<tbody>
+{% for entry in lists.blocklist %}
+<tr>
+<td class="mono">{{ entry.value }}</td>
+<td>{{ entry.type_label }}</td>
+<td class="mono"><a href="/requests/{{ entry.source_request_id | urlencode }}">{{ entry.source_request_id }}</a></td>
+<td class="mono">{{ entry.created_at | dt }}</td>
+<td>{% if entry.active %}<span class="{{ 'attiva' | badge }}">attiva</span>{% else %}<span class="{{ 'chiusa' | badge }}">chiusa</span>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">Nessuna voce in blocklist per questo cliente.</div>
+{% endif %}
+</section>
+{% for title, entries, empty_text in [
+  ("Eccezioni attive", lists.active_exceptions, "Nessuna eccezione attiva per questo cliente."),
+  ("Storico eccezioni", lists.exception_history, "Nessuna eccezione scaduta o chiusa."),
+] %}
+<section class="card">
+<div class="card-head"><h2>{{ title }}</h2></div>
+{% if entries %}
+<div class="table-scroll">
+<table>
+<caption>{{ title }}</caption>
+<thead><tr>
+<th scope="col">Indicatore</th>
+<th scope="col">Tipo</th>
+<th scope="col">Motivazione</th>
+<th scope="col">Valida dal</th>
+<th scope="col">Valida fino al</th>
+<th scope="col">Stato</th>
+</tr></thead>
+<tbody>
+{% for entry in entries %}
+<tr>
+<td class="mono">{{ entry.value }}</td>
+<td>{{ entry.type_label }}</td>
+<td>{{ entry.reason }}</td>
+<td class="mono">{{ entry.valid_from | dt }}</td>
+<td class="mono">{{ entry.valid_until | dt }}</td>
+<td><span class="{{ entry.state | badge }}">{{ entry.state }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">{{ empty_text }}</div>
+{% endif %}
+</section>
+{% endfor %}
+{% else %}
+<div class="card"><div class="empty">Nessun cliente nel database.</div></div>
+{% endif %}
+{% endblock %}

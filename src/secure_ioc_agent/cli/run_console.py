@@ -18,6 +18,7 @@ from secure_ioc_agent.audit.console_audit import (
     ConsoleAuditLog,
 )
 from secure_ioc_agent.backend.database import (
+    create_readonly_sqlite_engine,
     create_session_factory,
     create_sqlite_engine,
 )
@@ -51,19 +52,33 @@ _AUDIT_RUN_IDS: dict[ConsoleKind, str] = {
 
 def build_console_app(
     kind: ConsoleKind,
+    database: str,
     auth_database: str,
     log_directory: str,
     port: int,
     host: str = LOOPBACK_HOST,
+    operator_port: int = DEFAULT_PORTS[ConsoleKind.OPERATOR],
 ) -> tuple[FastAPI, ConsoleSettings]:
-    """Validate the settings and create the application of one console."""
+    """Validate the settings and create the application of one console.
+
+    The analyst console opens the IOC database read-only; accounts and
+    sessions live in the separate authentication database.
+    """
     settings = ConsoleSettings(kind=kind, port=port, host=host)
+    ConsoleSettings(kind=ConsoleKind.OPERATOR, port=operator_port)
     log_path = Path(log_directory).expanduser().resolve()
 
     if not log_path.is_dir():
         raise ConsoleSettingsError(
             "Log directory does not exist"
         )
+
+    data_session_factory = (
+        create_session_factory(create_readonly_sqlite_engine(database))
+        if kind is ConsoleKind.ANALYST
+        else None
+    )
+    build_database_url(database)
 
     auth_engine = create_sqlite_engine(build_database_url(auth_database))
     create_auth_schema(auth_engine)
@@ -73,12 +88,15 @@ def build_console_app(
         run_id=_AUDIT_RUN_IDS[kind],
     )
 
-    if kind is ConsoleKind.ANALYST:
+    if data_session_factory is not None:
         return (
             create_analyst_app(
                 settings=settings,
                 auth_session_factory=auth_session_factory,
+                data_session_factory=data_session_factory,
+                log_directory=log_path,
                 audit_log=audit_log,
+                operator_port=operator_port,
             ),
             settings,
         )
@@ -104,6 +122,17 @@ def parse_arguments(
         "console",
         choices=sorted(_CONSOLE_CHOICES),
         help="Console to start: analyst (read-only) or operator.",
+    )
+    parser.add_argument(
+        "--database",
+        required=True,
+        help="Path to the SQLite IOC database file.",
+    )
+    parser.add_argument(
+        "--operator-port",
+        type=int,
+        default=DEFAULT_PORTS[ConsoleKind.OPERATOR],
+        help="Port of the operator console, linked from the analyst one.",
     )
     parser.add_argument(
         "--auth-database",
@@ -138,6 +167,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     try:
         app, settings = build_console_app(
             kind=kind,
+            database=arguments.database,
+            operator_port=arguments.operator_port,
             auth_database=arguments.auth_database,
             log_directory=arguments.log_dir,
             port=(

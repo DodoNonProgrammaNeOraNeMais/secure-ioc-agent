@@ -1,0 +1,31 @@
+{% if requests %}
+<div class="table-scroll">
+<table>
+<caption>Richieste di validazione</caption>
+<thead><tr>
+<th scope="col">Richiesta</th>
+<th scope="col">Cliente</th>
+<th scope="col">Stato</th>
+<th scope="col">IOC</th>
+<th scope="col">Versione</th>
+<th scope="col">Creata</th>
+<th scope="col">Messaggi</th>
+</tr></thead>
+<tbody>
+{% for row in requests %}
+<tr>
+<td class="mono"><a href="/requests/{{ row.request_id | urlencode }}">{{ row.request_id }}</a></td>
+<td>{{ row.customer_name }}<br><span class="small">{{ row.customer_id }}</span></td>
+<td><span class="{{ row.status | badge }}">{{ row.status }}</span></td>
+<td>{{ row.indicator_count }}{% if row.indicator_types %} ({{ row.indicator_types }}){% endif %}</td>
+<td>{{ row.version }}</td>
+<td class="mono">{{ row.created_at | dt }}</td>
+<td>{{ row.message_count }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">Nessuna richiesta di validazione.</div>
+{% endif %}

@@ -19,6 +19,7 @@ from secure_ioc_agent.audit.console_audit import (
 )
 from secure_ioc_agent.backend.account_service import create_account
 from secure_ioc_agent.backend.database import (
+    create_readonly_sqlite_engine,
     create_session_factory,
     create_sqlite_engine,
 )
@@ -27,6 +28,7 @@ from secure_ioc_agent.backend.operator_accounts import (
     ConsoleKind,
     create_auth_schema,
 )
+from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.web.analyst_app import create_analyst_app
 from secure_ioc_agent.web.operator_app import create_operator_app
 from secure_ioc_agent.web.settings import ConsoleSettings
@@ -72,6 +74,8 @@ class ConsoleEnvironment:
     auth_engine: Engine
     auth_session_factory: sessionmaker[Session]
     log_directory: Path
+    database_path: Path
+    data_session_factory: sessionmaker[Session]
     clock: FakeClock = field(default_factory=FakeClock)
 
     def audit_path(self, kind: ConsoleKind) -> Path:
@@ -131,6 +135,10 @@ class ConsoleEnvironment:
                 port=ANALYST_PORT,
             ),
             auth_session_factory=self.auth_session_factory,
+            data_session_factory=create_session_factory(
+                create_readonly_sqlite_engine(str(self.database_path))
+            ),
+            log_directory=self.log_directory,
             audit_log=self.audit_log(ConsoleKind.ANALYST),
             clock=self.clock,
         )
@@ -155,12 +163,19 @@ def create_console_environment(tmp_path: Path) -> ConsoleEnvironment:
     create_auth_schema(engine)
     log_directory = tmp_path / "logs"
     log_directory.mkdir()
+    database_path = tmp_path / "ioc.db"
+    data_engine = create_sqlite_engine(
+        f"sqlite+pysqlite:///{database_path.as_posix()}"
+    )
+    create_database_schema(data_engine)
 
     environment = ConsoleEnvironment(
         tmp_path=tmp_path,
         auth_engine=engine,
         auth_session_factory=create_session_factory(engine),
         log_directory=log_directory,
+        database_path=database_path,
+        data_session_factory=create_session_factory(data_engine),
     )
     environment.add_account(
         ANALYST_ID,

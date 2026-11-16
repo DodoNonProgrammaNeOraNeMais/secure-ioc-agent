@@ -27,11 +27,13 @@ from secure_ioc_agent.backend.account_service import (
     disable_account,
     hash_session_token,
 )
+from secure_ioc_agent.backend.database import create_sqlite_engine
 from secure_ioc_agent.backend.operator_accounts import (
     AccountRole,
     ConsoleKind,
     ConsoleSession,
 )
+from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.cli.run_console import build_console_app
 from secure_ioc_agent.web.core import LOGIN_ERROR_MESSAGE
 from secure_ioc_agent.web.settings import (
@@ -81,6 +83,7 @@ def test_startup_refuses_other_hosts_before_creating_anything(
     with pytest.raises(ConsoleSettingsError):
         build_console_app(
             kind=ConsoleKind.OPERATOR,
+            database=str(tmp_path / "ioc.db"),
             auth_database=str(tmp_path / "auth.db"),
             log_directory=str(tmp_path / "logs"),
             port=8802,
@@ -92,6 +95,12 @@ def test_startup_refuses_other_hosts_before_creating_anything(
 
 def test_startup_builds_each_console_on_loopback(tmp_path: Path) -> None:
     (tmp_path / "logs").mkdir()
+    database_path = tmp_path / "ioc.db"
+    engine = create_sqlite_engine(
+        f"sqlite+pysqlite:///{database_path.as_posix()}"
+    )
+    create_database_schema(engine)
+    engine.dispose()
 
     for kind, port in (
         (ConsoleKind.ANALYST, 8801),
@@ -99,6 +108,7 @@ def test_startup_builds_each_console_on_loopback(tmp_path: Path) -> None:
     ):
         app, settings = build_console_app(
             kind=kind,
+            database=str(database_path),
             auth_database=str(tmp_path / "auth.db"),
             log_directory=str(tmp_path / "logs"),
             port=port,

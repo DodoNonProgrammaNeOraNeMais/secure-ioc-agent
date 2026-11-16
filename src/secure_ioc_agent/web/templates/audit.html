@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Audit{% endblock %}
+{% block content %}
+<div class="page-head">
+<h1>Audit delle esecuzioni</h1>
+<p>Eventi JSON Lines registrati dall'harness e dalle console, uno per riga. I file si leggono dalla cartella di audit configurata all'avvio.</p>
+</div>
+{% if selected %}
+<form method="get" action="/audit" class="filters">
+<div class="field">
+<label for="run">Esecuzione</label>
+<select id="run" name="run">
+{% for item in summaries %}
+<option value="{{ item.run_id }}"{% if item.run_id == selected %} selected{% endif %}>{{ item.run_id }} · {{ item.outcome }}</option>
+{% endfor %}
+</select>
+</div>
+<div class="field">
+<label for="tipo">Tipo di evento</label>
+<select id="tipo" name="tipo">
+{% for key, label in filters.items() %}
+<option value="{{ key }}"{% if key == event_filter %} selected{% endif %}>{{ label }}</option>
+{% endfor %}
+</select>
+</div>
+<button type="submit" class="button">Mostra</button>
+<a class="button" href="/audit/download?run={{ selected | urlencode }}">Scarica JSONL</a>
+</form>
+<div class="tiles">
+<div class="tile"><span class="tile-label">Esito</span><span><span class="{{ summary.outcome | badge }}">{{ summary.outcome }}</span></span></div>
+<div class="tile"><span class="tile-label">Iterazioni</span><span class="tile-value">{{ summary.iterations if summary.iterations is not none else "—" }}</span>{% if summary.max_iterations is not none %}<span class="tile-note">di {{ summary.max_iterations }}</span>{% endif %}</div>
+<div class="tile"><span class="tile-label">Tool call</span><span class="tile-value">{{ summary.tool_calls if summary.tool_calls is not none else "—" }}</span>{% if summary.max_tool_calls is not none %}<span class="tile-note">di {{ summary.max_tool_calls }}</span>{% endif %}</div>
+<div class="tile"><span class="tile-label">Token</span><span class="tile-value">{{ summary.total_tokens if summary.total_tokens is not none else "—" }}</span>{% if summary.max_total_tokens is not none %}<span class="tile-note">di {{ summary.max_total_tokens }}</span>{% endif %}</div>
+<div class="tile"><span class="tile-label">Risposte respinte</span><span class="tile-value">{{ summary.rejected_responses }}</span></div>
+</div>
+<section class="card">
+<div class="card-head"><h2>Eventi · {{ selected }}</h2><span class="small">{{ record_count }} eventi, pagina {{ page }} di {{ page_count }}</span></div>
+{% if records %}
+<ol class="events">
+{% for record in records %}
+<li>
+<span class="mono">#{{ record.step if record.step is not none else "—" }}</span>
+<span><span class="{% if record.is_problem %}badge badge-bad{% elif record.success %}badge badge-ok{% else %}badge{% endif %}">{{ record.event }}</span><br><span class="small mono">{{ record.timestamp | dt }}</span></span>
+<span class="mono">{{ record.summary }}</span>
+</li>
+{% endfor %}
+</ol>
+{% else %}
+<div class="empty">Nessun evento per il filtro scelto.</div>
+{% endif %}
+{% if page_count > 1 %}
+<nav aria-label="Pagine" class="pager">
+{% if page > 1 %}<a class="button" href="/audit?run={{ selected | urlencode }}&amp;tipo={{ event_filter | urlencode }}&amp;page={{ page - 1 }}">Precedente</a>{% endif %}
+{% if page < page_count %}<a class="button" href="/audit?run={{ selected | urlencode }}&amp;tipo={{ event_filter | urlencode }}&amp;page={{ page + 1 }}">Successiva</a>{% endif %}
+</nav>
+{% endif %}
+</section>
+{% else %}
+<div class="card"><div class="empty">Nessun file di audit nella cartella configurata.</div></div>
+{% endif %}
+{% if invalid_lines or skipped_files %}
+<p class="hint">Righe non valide ignorate: {{ invalid_lines }}. File non letti perché troppo grandi o non leggibili: {{ skipped_files }}.</p>
+{% endif %}
+{% endblock %}

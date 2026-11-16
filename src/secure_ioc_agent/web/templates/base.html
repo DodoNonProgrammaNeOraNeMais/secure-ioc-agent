@@ -19,7 +19,7 @@
 </div>
 <nav aria-label="Sezioni" class="nav">
 {% for item in navigation %}
-<a href="{{ item.path }}" class="nav-link{% if item.path == current_path %} nav-link-current{% endif %}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ item.label }}</a>
+<a href="{{ item.path }}" class="nav-link{% if item.outlined %} nav-link-outline{% endif %}{% if item.path == current_section %} nav-link-current{% endif %}"{% if item.path == current_section %} aria-current="page"{% endif %}>{{ item.label }}</a>
 {% endfor %}
 </nav>
 {% if user_id %}

@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Panoramica{% endblock %}
+{% block content %}
+<div class="page-head">
+<h1>Panoramica</h1>
+<p>Stato delle richieste di validazione, dei piani e delle ultime esecuzioni dell'agente.</p>
+</div>
+<div class="notice">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#174A94" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5"></path><path d="M12 16h.01"></path></svg>
+<span>Questa console è in sola lettura: l'agente si avvia da riga di comando (<code>run_agent</code>) e ogni scrittura chiede la conferma <code>APPROVA</code> nel terminale. I dati arrivano dal database locale, nessuna chiamata al modello parte da qui.</span>
+</div>
+<div class="tiles">
+<div class="tile"><span class="tile-label">Richieste in attesa di risposta</span><span class="tile-value">{{ counters.awaiting_requests }}</span></div>
+<div class="tile"><span class="tile-label">Messaggi da elaborare</span><span class="tile-value">{{ counters.received_messages }}</span></div>
+<div class="tile"><span class="tile-label">Piani in attesa di approvazione</span><span class="tile-value">{{ counters.awaiting_plans }}</span></div>
+<div class="tile"><span class="tile-label">Voci attive (blocco / eccezione)</span><span class="tile-value">{{ counters.active_blocklist }} / {{ counters.active_exceptions }}</span></div>
+</div>
+<section class="card">
+<div class="card-head"><h2>Richieste di validazione</h2><a href="/requests">Tutte le richieste</a></div>
+{% include "_requests_table.html" %}
+</section>
+<section class="card">
+<div class="card-head"><h2>Ultime esecuzioni dell'agente</h2><a href="/audit">Tutto l'audit</a></div>
+{% if runs %}
+<div class="table-scroll">
+<table>
+<caption>Ultime esecuzioni dell'agente</caption>
+<thead><tr>
+<th scope="col">Esecuzione</th>
+<th scope="col">Esito</th>
+<th scope="col">Iterazioni</th>
+<th scope="col">Tool call</th>
+<th scope="col">Token</th>
+<th scope="col">Avvio</th>
+</tr></thead>
+<tbody>
+{% for run in runs %}
+<tr>
+<td class="mono"><a href="/audit?run={{ run.run_id | urlencode }}">{{ run.run_id }}</a></td>
+<td><span class="{{ run.outcome | badge }}">{{ run.outcome }}</span></td>
+<td>{{ run.iterations if run.iterations is not none else "—" }}</td>
+<td>{{ run.tool_calls if run.tool_calls is not none else "—" }}</td>
+<td>{{ run.total_tokens if run.total_tokens is not none else "—" }}</td>
+<td class="mono">{{ run.started_at | dt }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">Nessuna esecuzione registrata nella cartella di audit.</div>
+{% endif %}
+</section>
+{% endblock %}
