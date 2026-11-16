@@ -37,14 +37,21 @@ _INVALID_ARGUMENTS_CORRECTION = (
     "chiamata con argomenti JSON validi."
 )
 _TOO_MANY_CALLS_CORRECTION = (
-    "La risposta precedente richiedeva troppe chiamate a tool "
-    "(massimo {limit} per risposta): nessuna azione è stata eseguita. "
-    "Ripeti con al massimo {limit} chiamate a tool per risposta."
+    "La risposta precedente richiedeva troppe chiamate a tool: "
+    "nessuna azione è stata eseguita. Nella prossima risposta puoi "
+    "richiedere al massimo {limit} chiamate a tool."
 )
-_TOO_MANY_CALLS_CORRECTION_NO_LIMIT = (
-    "La risposta precedente richiedeva troppe chiamate a tool: nessuna "
-    "azione è stata eseguita. Ripeti con meno chiamate a tool per "
-    "risposta."
+_TOOL_BUDGET_EXHAUSTED_CORRECTION = (
+    "La risposta precedente richiedeva chiamate a tool, ma il limite "
+    "di chiamate per questa esecuzione è esaurito: nessuna azione è "
+    "stata eseguita. Rispondi senza chiamare tool."
+)
+# Fixed assistant turn written by the harness in place of a rejected
+# response. It keeps user/assistant alternation valid for chat
+# templates that reject two consecutive "user" messages (for example
+# Mistral models served by llama.cpp) and never contains model output.
+_REJECTED_RESPONSE_PLACEHOLDER = (
+    "Risposta non valida: nessuna azione eseguita."
 )
 
 
@@ -270,8 +277,20 @@ class ToolAwareAgentHarness:
 
                 conversation.append(
                     ToolConversationMessage(
+                        role="assistant",
+                        content=_REJECTED_RESPONSE_PLACEHOLDER,
+                    )
+                )
+                conversation.append(
+                    ToolConversationMessage(
                         role="user",
-                        content=_correction_message(exc),
+                        content=_correction_message(
+                            exc,
+                            remaining_tool_calls=(
+                                self._configuration.max_tool_calls
+                                - tool_call_count
+                            ),
+                        ),
                     )
                 )
                 continue
@@ -573,26 +592,34 @@ class ToolAwareAgentHarness:
 
 def _correction_message(
     error: RecoverableToolCallError,
+    remaining_tool_calls: int,
 ) -> str:
-    """Return a fixed correction text that never echoes model output."""
+    """Return a fixed correction text that never echoes model output.
+
+    For too many calls, the stated limit is computed by the harness as
+    the lower of the provider per-response limit and the tool calls
+    still available in this run.
+    """
     if (
         error.reason
-        is RecoverableToolCallReason.TOO_MANY_TOOL_CALLS
+        is not RecoverableToolCallReason.TOO_MANY_TOOL_CALLS
     ):
-        limit = error.limit
+        return _INVALID_ARGUMENTS_CORRECTION
 
-        if (
-            isinstance(limit, int)
-            and not isinstance(limit, bool)
-            and limit > 0
-        ):
-            return _TOO_MANY_CALLS_CORRECTION.format(
-                limit=limit
-            )
+    if remaining_tool_calls <= 0:
+        return _TOOL_BUDGET_EXHAUSTED_CORRECTION
 
-        return _TOO_MANY_CALLS_CORRECTION_NO_LIMIT
+    limit = remaining_tool_calls
+    per_response_limit = error.limit
 
-    return _INVALID_ARGUMENTS_CORRECTION
+    if (
+        isinstance(per_response_limit, int)
+        and not isinstance(per_response_limit, bool)
+        and per_response_limit > 0
+    ):
+        limit = min(limit, per_response_limit)
+
+    return _TOO_MANY_CALLS_CORRECTION.format(limit=limit)
 
 
 def _serialize_tool_result(

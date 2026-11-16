@@ -1,6 +1,7 @@
 """Bounded recovery from malformed tool calls in one model response."""
 
 import json
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -24,7 +25,9 @@ from secure_ioc_agent.providers.models import (
 )
 from secure_ioc_agent.providers.qwen_tool_client import (
     MAX_TOOL_CALLS_PER_RESPONSE,
+    _message_to_openai_schema,
     _parse_tool_response,
+    _validate_messages,
 )
 from secure_ioc_agent.providers.tool_models import (
     ModelToolDefinition,
@@ -37,6 +40,7 @@ from secure_ioc_agent.providers.tool_models import (
 
 TOOL_NAME = "get_validation_request"
 SECRET_MARKER = "MARKER-DO-NOT-ECHO"
+REJECTED_PLACEHOLDER = "Risposta non valida: nessuna azione eseguita."
 
 
 class RawResponseProvider:
@@ -340,10 +344,11 @@ def test_invalid_arguments_then_valid_response_completes(
     assert correction.content is not None
     assert "nessuna azione" in correction.content
     assert SECRET_MARKER not in correction.content
-    assert all(
-        message.role != "assistant"
+    assert [
+        message.content
         for message in second_request
-    )
+        if message.role == "assistant"
+    ] == [REJECTED_PLACEHOLDER]
 
     events = read_events(tmp_path)
     rejected = [
@@ -435,9 +440,17 @@ def test_too_many_tool_calls_executes_none_and_retries(
 
     correction = provider.calls[1][-1]
 
+    expected_limit = min(
+        MAX_TOOL_CALLS_PER_RESPONSE,
+        ToolAgentConfiguration().max_tool_calls,
+    )
+
     assert correction.role == "user"
     assert correction.content is not None
-    assert str(MAX_TOOL_CALLS_PER_RESPONSE) in correction.content
+    assert (
+        f"al massimo {expected_limit} chiamate"
+        in correction.content
+    )
     assert "nessuna azione" in correction.content
 
     rejected = [
@@ -640,3 +653,201 @@ def test_final_rejection_tokens_are_recorded_on_failure(
     )
 
     assert model_error["total_tokens"] == 5
+
+
+# Conversation validity after a rejected response
+
+
+def assert_no_consecutive_user_messages(
+    messages: tuple[ToolConversationMessage, ...],
+) -> None:
+    """Fail when two adjacent messages both have role "user"."""
+    for previous, current in pairwise(messages):
+        assert not (
+            previous.role == current.role == "user"
+        )
+
+
+def assert_placeholder_then_correction(
+    messages: tuple[ToolConversationMessage, ...],
+) -> None:
+    """Check the fixed assistant + user pair added by the harness."""
+    placeholder, correction = messages[-2], messages[-1]
+
+    assert placeholder.role == "assistant"
+    assert placeholder.content == REJECTED_PLACEHOLDER
+    assert placeholder.tool_calls == ()
+    assert correction.role == "user"
+    assert correction.content is not None
+    assert "nessuna azione" in correction.content
+    assert SECRET_MARKER not in (
+        placeholder.content + correction.content
+    )
+
+    # The real client must accept and serialize the conversation,
+    # with the placeholder as a plain-text assistant message.
+    _validate_messages(messages)
+
+    assert _message_to_openai_schema(placeholder) == {
+        "role": "assistant",
+        "content": REJECTED_PLACEHOLDER,
+    }
+
+
+def test_retry_keeps_user_assistant_alternation(
+    tmp_path: Path,
+) -> None:
+    provider = RawResponseProvider(
+        [
+            raw_tool_calls([INVALID_ARGUMENTS]),
+            raw_text("Fine."),
+        ]
+    )
+    harness = create_harness(
+        tmp_path,
+        provider,
+        RecordingExecutor(),
+    )
+
+    result = harness.run(
+        run_id="RUN-0008",
+        user_request="Leggi la richiesta.",
+        system_prompt="Usa gli strumenti.",
+    )
+
+    assert result.completed is True
+
+    retried_request = provider.calls[1]
+
+    assert [message.role for message in retried_request] == [
+        "system",
+        "user",
+        "assistant",
+        "user",
+    ]
+    assert_no_consecutive_user_messages(retried_request)
+    assert_placeholder_then_correction(retried_request)
+
+
+def test_retry_after_tool_results_keeps_valid_sequence(
+    tmp_path: Path,
+) -> None:
+    provider = RawResponseProvider(
+        [
+            raw_tool_calls(
+                [VALID_ARGUMENTS, VALID_ARGUMENTS]
+            ),
+            raw_tool_calls(
+                [VALID_ARGUMENTS] * 9,
+                call_ids=[
+                    f"CALL-B{index}" for index in range(9)
+                ],
+            ),
+            raw_text("Fine."),
+        ]
+    )
+    executor = RecordingExecutor()
+    harness = create_harness(tmp_path, provider, executor)
+
+    result = harness.run(
+        run_id="RUN-0009",
+        user_request="Leggi la richiesta.",
+        system_prompt="Usa gli strumenti.",
+    )
+
+    assert result.completed is True
+    assert executor.executed == [TOOL_NAME, TOOL_NAME]
+
+    retried_request = provider.calls[2]
+
+    assert [message.role for message in retried_request] == [
+        "system",
+        "user",
+        "assistant",
+        "tool",
+        "tool",
+        "assistant",
+        "user",
+    ]
+    assert retried_request[2].tool_calls != ()
+    assert_no_consecutive_user_messages(retried_request)
+    assert_placeholder_then_correction(retried_request)
+
+
+def test_correction_states_remaining_run_budget(
+    tmp_path: Path,
+) -> None:
+    provider = RawResponseProvider(
+        [
+            raw_tool_calls(
+                [VALID_ARGUMENTS, VALID_ARGUMENTS]
+            ),
+            raw_tool_calls(
+                [VALID_ARGUMENTS] * 9,
+                call_ids=[
+                    f"CALL-B{index}" for index in range(9)
+                ],
+            ),
+            raw_text("Fine."),
+        ]
+    )
+    harness = create_harness(
+        tmp_path,
+        provider,
+        RecordingExecutor(),
+        configuration=ToolAgentConfiguration(
+            max_tool_calls=6,
+        ),
+    )
+
+    harness.run(
+        run_id="RUN-0010",
+        user_request="Leggi la richiesta.",
+        system_prompt="Usa gli strumenti.",
+    )
+
+    correction = provider.calls[2][-1].content
+
+    assert correction is not None
+    assert "al massimo 4 chiamate" in correction
+    assert str(MAX_TOOL_CALLS_PER_RESPONSE) not in correction
+
+
+def test_correction_when_run_budget_is_exhausted(
+    tmp_path: Path,
+) -> None:
+    provider = RawResponseProvider(
+        [
+            raw_tool_calls(
+                [VALID_ARGUMENTS, VALID_ARGUMENTS]
+            ),
+            raw_tool_calls(
+                [VALID_ARGUMENTS] * 9,
+                call_ids=[
+                    f"CALL-B{index}" for index in range(9)
+                ],
+            ),
+            raw_text("Fine."),
+        ]
+    )
+    harness = create_harness(
+        tmp_path,
+        provider,
+        RecordingExecutor(),
+        configuration=ToolAgentConfiguration(
+            max_tool_calls=2,
+        ),
+    )
+
+    result = harness.run(
+        run_id="RUN-0011",
+        user_request="Leggi la richiesta.",
+        system_prompt="Usa gli strumenti.",
+    )
+
+    correction = provider.calls[2][-1].content
+
+    assert result.completed is True
+    assert correction is not None
+    assert "esaurito" in correction
+    assert "al massimo" not in correction
