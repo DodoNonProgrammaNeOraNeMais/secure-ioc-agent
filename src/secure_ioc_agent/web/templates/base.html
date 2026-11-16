@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ console_title }}{% endblock %} · Secure IOC Agent</title>
+<link rel="stylesheet" href="/static/console.css">
+</head>
+<body class="{% block body_class %}{% endblock %}">
+{% block page %}
+<header class="topbar">
+<div class="topbar-inner">
+<div class="brand">
+<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#7FB0FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-12 4 7 3-5 5 10z"></path></svg>
+<div class="brand-text">
+<span class="brand-name">Secure IOC Agent</span>
+<span class="brand-sub">{{ console_title }} · locale 127.0.0.1</span>
+</div>
+</div>
+<nav aria-label="Sezioni" class="nav">
+{% for item in navigation %}
+<a href="{{ item.path }}" class="nav-link{% if item.path == current_path %} nav-link-current{% endif %}"{% if item.path == current_path %} aria-current="page"{% endif %}>{{ item.label }}</a>
+{% endfor %}
+</nav>
+{% if user_id %}
+<div class="who">
+<span class="who-badge">{{ user_id }} · {{ role_label }}</span>
+<form method="post" action="/logout" class="logout-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_value }}">
+<button type="submit" class="logout-button">Esci</button>
+</form>
+</div>
+{% endif %}
+</div>
+</header>
+<main class="main">
+{% block content %}{% endblock %}
+</main>
+{% endblock %}
+</body>
+</html>

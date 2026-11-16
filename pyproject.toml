@@ -8,8 +8,12 @@ version = "0.1.0"
 description = "Secure AI agent for processing customer IOC decisions through MCP"
 requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.163.1,<0.164",
+    "jinja2>=3.1.6,<3.2",
     "mcp==2.3.0",
+    "python-multipart>=0.0.33,<0.1",
     "sqlalchemy>=2.0.57,<2.1",
+    "uvicorn>=0.54,<0.55",
 ]
 
 [project.optional-dependencies]
@@ -23,6 +27,9 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+secure_ioc_agent = ["web/templates/*.html", "web/static/*.css"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

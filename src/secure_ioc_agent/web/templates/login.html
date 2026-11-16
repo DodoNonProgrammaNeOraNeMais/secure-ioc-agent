@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Accesso{% endblock %}
+{% block body_class %}login-body{% endblock %}
+{% block page %}
+<div class="login-wrap">
+<div class="login-brand">
+<svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1F5FBF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-12 4 7 3-5 5 10z"></path></svg>
+<div class="brand-text">
+<span class="login-brand-name">Secure IOC Agent</span>
+<span class="login-brand-sub">{{ console_title }} · 127.0.0.1</span>
+</div>
+</div>
+<form method="post" action="/login" class="card login-card" autocomplete="off">
+<h1 class="login-heading">Accesso</h1>
+<input type="hidden" name="csrf_token" value="{{ csrf_value }}">
+<div class="field">
+<label for="user_id">Identificativo</label>
+<input id="user_id" name="user_id" class="input mono" autocomplete="username" maxlength="20" required>
+</div>
+<div class="field">
+<label for="password">Password</label>
+<input id="password" name="password" type="password" class="input" autocomplete="current-password" maxlength="256" required>
+</div>
+{% if error %}
+<div role="alert" class="alert alert-error">{{ error }}</div>
+{% endif %}
+<button type="submit" class="button button-primary">Accedi</button>
+</form>
+<p class="hint">Account locali creati da riga di comando. Ruolo analista: consultazione; ruolo operatore: approvazione dei piani. La sessione scade dopo 15 minuti di inattività.</p>
+</div>
+{% endblock %}
