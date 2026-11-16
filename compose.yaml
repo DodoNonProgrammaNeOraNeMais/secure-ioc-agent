@@ -40,7 +40,7 @@ services:
     tty: true
     volumes:
       - ioc-data:/data
-    entrypoint: ["python", "-m", "secure_ioc_agent.cli.approve_plan", "--database", "/data/demo.db"]
+    entrypoint: ["python", "-m", "secure_ioc_agent.cli.approve_plan", "--database", "/data/demo.db", "--audit-log", "/data/logs/approve-plan.jsonl"]
 
   mcp-read:
     <<: [*app, *mcp-hardening]

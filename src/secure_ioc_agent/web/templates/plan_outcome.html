@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Esito {{ approval.plan_id }}{% endblock %}
+{% block content %}
+<div class="page-head">
+<h1>Esito della decisione</h1>
+<p>Registrata nel database e nell'audit dell'operatore.</p>
+</div>
+<section class="card">
+<div class="card-head"><h2>{{ approval.plan_id }}</h2><span class="{{ approval.status | badge }}">{{ approval.status }}</span></div>
+<div class="card-body">
+<p><strong>{% if approval.status == "DENIED" %}Diniego registrato{% elif approval.status == "USED" %}Approvazione già usata{% elif approval.status == "EXPIRED" or (granted and expired) %}Approvazione scaduta{% else %}Approvazione registrata{% endif %}</strong></p>
+<div class="facts">
+<div><div class="fact-label">Approval</div><div class="mono">{{ approval.approval_id }}</div></div>
+<div><div class="fact-label">Piano</div><div class="mono">{{ approval.plan_id }}</div></div>
+<div><div class="fact-label">Operatore</div><div class="mono">{{ approval.operator_id }}</div></div>
+<div><div class="fact-label">Decisa</div><div class="mono">{{ approval.created_at | dt }}</div></div>
+{% if approval.status != "DENIED" %}
+<div><div class="fact-label">Scade</div><div class="mono">{{ approval.expires_at.strftime("%H:%M:%S") }} UTC{% if granted and remaining %} · tra {{ remaining }}{% endif %}</div></div>
+{% endif %}
+</div>
+<div><div class="fact-label">Hash SHA-256 approvato</div><div class="hash">{{ approval.payload_hash }}</div></div>
+{% if granted and not expired %}
+<div>
+<div class="fact-label">Prossimo passo, nel terminale dell'analista (sostituire i valori tra parentesi angolari)</div>
+<pre class="terminal">python -m secure_ioc_agent.cli.run_agent `
+  --database &lt;database&gt; --audit-log &lt;file.jsonl&gt; --run-id &lt;RUN-ID&gt; `
+  --request "Applica il piano {{ approval.plan_id }} con l'approval {{ approval.approval_id }} e hash {{ approval.payload_hash }}"</pre>
+</div>
+<p class="hint">L'agente chiamerà <code>apply_approved_decision_plan</code>: il server verifica hash, scadenza e uso singolo, e il terminale chiede ancora <code>APPROVA</code> prima di modificare le liste. Il tempo residuo è calcolato al caricamento della pagina.</p>
+{% elif approval.status == "DENIED" %}
+<p class="hint">Il piano è stato negato: nessuna modifica alle liste è possibile con questo piano.</p>
+{% else %}
+<p class="hint">Questa approvazione non è più utilizzabile.</p>
+{% endif %}
+<div class="actions"><a class="button" href="/">Torna ai piani in attesa</a><a class="button" href="{{ analyst_url }}/">Console analista</a></div>
+</div>
+</section>
+{% endblock %}

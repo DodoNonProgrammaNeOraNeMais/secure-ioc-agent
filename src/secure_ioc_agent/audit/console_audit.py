@@ -9,10 +9,15 @@ from secure_ioc_agent.audit.models import (
     AuditEventType,
     JsonValue,
 )
+from secure_ioc_agent.backend.approval_service import PlanApprovalDetails
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 
 ANALYST_CONSOLE_RUN_ID = "CONSOLE-ANALYST"
 OPERATOR_CONSOLE_RUN_ID = "CONSOLE-OPERATOR"
+APPROVAL_CLI_RUN_ID = "CLI-APPROVE-PLAN"
+
+CHANNEL_CONSOLE = "CONSOLE"
+CHANNEL_CLI = "CLI"
 
 
 class ConsoleAuditLog:
@@ -57,3 +62,30 @@ class ConsoleAuditLog:
 
         with self._lock:
             self._logger.write(event)
+
+
+def record_plan_decision(
+    audit_log: ConsoleAuditLog,
+    approval: PlanApprovalDetails,
+    channel: str,
+) -> None:
+    """Write the audit event of one operator decision on a plan.
+
+    The same event is written by the approval CLI and by the operator
+    console. It must be called before the database commit: when it
+    raises, the caller rolls the decision back.
+    """
+    audit_log.record(
+        AuditEventType.PLAN_DECISION_RECORDED,
+        success=True,
+        details={
+            "channel": channel,
+            "operator_id": approval.operator_id,
+            "plan_id": approval.plan_id,
+            "approval_id": approval.approval_id,
+            "payload_hash": approval.payload_hash,
+            "decision": approval.status.value,
+            "decided_at": approval.created_at.isoformat(),
+            "expires_at": approval.expires_at.isoformat(),
+        },
+    )

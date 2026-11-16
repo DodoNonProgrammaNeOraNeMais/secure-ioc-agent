@@ -9,6 +9,13 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session, sessionmaker
 
+from secure_ioc_agent.audit.console_audit import (
+    APPROVAL_CLI_RUN_ID,
+    CHANNEL_CLI,
+    ConsoleAuditLog,
+    record_plan_decision,
+)
+from secure_ioc_agent.audit.jsonl_logger import AuditLoggingError
 from secure_ioc_agent.backend.approval_service import (
     APPROVAL_TTL_SECONDS,
     PlanApprovalDetails,
@@ -36,6 +43,8 @@ from secure_ioc_agent.mcp_server.input_limits import (
     NEW_IDENTIFIER_PATTERN,
 )
 from secure_ioc_agent.mcp_server.read_stdio import build_database_url
+
+DEFAULT_AUDIT_LOG = "logs/approve-plan.jsonl"
 
 
 class ApprovalCliError(ValueError):
@@ -173,12 +182,16 @@ def run_interactive_approval(
     decided_at: datetime | None = None,
     input_function: Callable[[str], str] = input,
     output_function: Callable[[str], None] = print,
+    audit_log: ConsoleAuditLog | None = None,
 ) -> PlanApprovalDetails:
     """Display one plan and record the exact human response.
 
     Without an explicit timestamp the decision time is read after the
     operator answers, so the 300-second validity starts from the decision
     and not from the start of the CLI.
+
+    With an audit log the decision is written there before the commit:
+    when the event cannot be written the decision is rolled back.
     """
     # Identifiers typed by the operator are checked before the plan is
     # shown and before the prompt, with the same limits as the servers.
@@ -219,6 +232,13 @@ def run_interactive_approval(
                     else datetime.now(UTC)
                 ),
             )
+
+            if audit_log is not None:
+                record_plan_decision(
+                    audit_log,
+                    details,
+                    channel=CHANNEL_CLI,
+                )
 
             session.commit()
         except Exception:
@@ -400,6 +420,14 @@ def parse_arguments() -> argparse.Namespace:
         required=True,
         help="Technical ID of the human operator.",
     )
+    parser.add_argument(
+        "--audit-log",
+        default=DEFAULT_AUDIT_LOG,
+        help=(
+            "JSONL file that records the decision "
+            f"(default: {DEFAULT_AUDIT_LOG})."
+        ),
+    )
 
     return parser.parse_args()
 
@@ -422,10 +450,19 @@ def main() -> None:
                 plan_id=arguments.plan_id,
                 approval_id=arguments.approval_id,
                 operator_id=arguments.operator_id,
+                audit_log=ConsoleAuditLog(
+                    arguments.audit_log,
+                    run_id=APPROVAL_CLI_RUN_ID,
+                ),
             )
         finally:
             engine.dispose()
-    except (ApprovalCliError, TypeError, ValueError) as exc:
+    except (
+        ApprovalCliError,
+        AuditLoggingError,
+        TypeError,
+        ValueError,
+    ) as exc:
         print(
             f"Errore: {exc}",
             file=sys.stderr,

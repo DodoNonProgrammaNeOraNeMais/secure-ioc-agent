@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Piani in attesa{% endblock %}
+{% block content %}
+<div class="page-head">
+<h1>Approvazione dei piani</h1>
+<p>Console dell'operatore: separata dall'agente, nessun tool MCP passa da qui.</p>
+</div>
+<section class="card">
+<div class="card-head"><h2>Piani in attesa · {{ plans | length }}</h2></div>
+{% if plans %}
+<div class="table-scroll">
+<table>
+<caption>Piani in attesa</caption>
+<thead><tr>
+<th scope="col">Piano</th>
+<th scope="col">Cliente</th>
+<th scope="col">Operazioni</th>
+<th scope="col">Creato</th>
+<th scope="col">Stato</th>
+</tr></thead>
+<tbody>
+{% for plan in plans %}
+<tr>
+<td class="mono"><a href="/plans/{{ plan.plan_id | urlencode }}">{{ plan.plan_id }}</a></td>
+<td>{{ plan.customer_name }}<br><span class="small">{{ plan.customer_id }}</span></td>
+<td>{{ plan.operation_count }}</td>
+<td class="mono">{{ plan.created_at | dt }}</td>
+<td><span class="{{ plan.status | badge }}">{{ plan.status }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">Nessun piano in attesa di approvazione.</div>
+{% endif %}
+</section>
+{% endblock %}

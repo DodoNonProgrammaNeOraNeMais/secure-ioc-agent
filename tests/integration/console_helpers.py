@@ -150,6 +150,7 @@ class ConsoleEnvironment:
                 port=OPERATOR_PORT,
             ),
             auth_session_factory=self.auth_session_factory,
+            data_session_factory=self.data_session_factory,
             audit_log=self.audit_log(ConsoleKind.OPERATOR),
             clock=self.clock,
         )
