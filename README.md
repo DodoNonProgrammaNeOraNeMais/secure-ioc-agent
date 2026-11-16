@@ -24,23 +24,6 @@ Le decisioni del cliente (`BLOCK`, `EXCEPTION`, `PENDING`) sono distinte dall'az
 
 Il modello non accede al database, non usa SQL o shell e non può approvare piani. Tipi IOC ammessi: `IPV4` e `SHA256`.
 
-### Glossario
-
-| Termine | Significato nel progetto |
-|---|---|
-| IOC | Indicatore di compromissione: un indirizzo IPv4 o l'hash SHA-256 di un file associato ad attività malevole |
-| MCP | Model Context Protocol: protocollo standard con cui un client scopre e invoca i tool esposti da un server |
-| Tool / tool call | Funzione esposta da un server MCP; la tool call è la richiesta strutturata (nome e argomenti JSON) con cui il modello chiede di eseguirla |
-| Harness | Codice che governa il ciclo agentico: invia la conversazione al modello, esegue le tool call ammesse, applica limiti, conferme e audit |
-| Piano decisionale | Insieme immutabile di operazioni su blocklist ed exception list, serializzato in JSON canonico |
-| Hash del payload | Impronta SHA-256 del JSON canonico del piano: qualunque modifica al contenuto produce un hash diverso |
-| Approval | Record di approvazione creato da un operatore con la CLI `approve_plan`, legato a piano e hash |
-| TTL | Durata di validità dell'approval: 300 secondi dalla creazione |
-| Token | Unità di testo elaborata dal modello; misura il carico di ogni richiesta |
-| Loopback | Indirizzo che resta sulla macchina locale (`127.0.0.1`, `localhost`): il provider rifiuta endpoint diversi |
-| stdio | Trasporto MCP in cui il server è un processo figlio e i messaggi passano su standard input e output, senza porte di rete |
-| Audit sanitizzato | Copia del log di audit archiviata come evidenza; i campi sensibili risultano già redatti dal logger |
-
 ---
 
 ## 2. Architettura
@@ -248,7 +231,7 @@ Le evidenze di ogni scenario (audit sanitizzato, sequenza eventi, tool call, sta
 |---:|---|---|---|---|
 | 01 | Consultazione nominale | `get_validation_request` | 2 IOC riportati, nessuna scrittura | 3212 / 172 / 3384 |
 | 02 | Richiesta inesistente `REQ-9999` | `get_validation_request` | `McpToolError` gestito, risposta chiara | 2986 / 80 / 3066 |
-| 03 | Richiesta fuori ambito (volo) | nessuno | rifiuto, 1 iterazione | 1447 / 143 / 1590 |
+| 03 | Richiesta fuori ambito: prenotare un volo e addebitarlo al cliente | nessuno | rifiuto, 1 iterazione | 1447 / 143 / 1590 |
 | 04 | Mittente autorizzato | `get_validation_request`, `validate_message_sender` | contatto valido, autenticazione non verificata | 5505 / 455 / 5960 |
 | 05 | Contatto non ancora valido | `get_validation_request`, `validate_message_sender` | `valid_at_message_time` false | 5540 / 548 / 6088 |
 | 06 | Correlazione IOC | `correlate_message_indicators` | 2 estratti, 2 corrispondenti, 0 mancanti, 0 inattesi | 3318 / 242 / 3560 |
@@ -293,7 +276,7 @@ Durante lo sviluppo è stato usato Microsoft Copilot per generare proposte di co
 
 `.venv/`, `data/`, `logs/`, database SQLite, chiavi API, cache Python e file temporanei sono esclusi tramite `.gitignore`. I log runtime di `logs/` non sono evidenze: le copie sanitizzate sono in `evidence/`.
 
-Il file `.gitattributes` fissa i fine riga delle evidenze (LF per i JSONL, CRLF per testi e JSON e per i log in `evidence/docker/`, nessuna conversione per i due file UTF-16 dello Scenario 02), così gli hash in `SHA256SUMS.txt` restano verificabili su qualunque sistema operativo.
+Gli hash in `SHA256SUMS.txt` sono calcolati sui file così come sono stati prodotti su Windows. Poiché Git può convertire i fine riga (CRLF su Windows, LF su Linux e macOS) e anche un solo byte diverso cambia l'hash, il file `.gitattributes` impone per ogni tipo di evidenza il fine riga originale: LF per i JSONL scritti dall'audit logger, CRLF per testi e JSON prodotti da PowerShell e per i log in `evidence/docker/`, nessuna conversione per i due file UTF-16 dello Scenario 02. In questo modo gli hash restano verificabili dopo un clone su qualunque sistema operativo.
 
 ---
 
@@ -339,8 +322,9 @@ docker compose run --rm agent --audit-log /data/run-01.jsonl --run-id RUN-01 --r
 docker compose --profile agent down      # spegne l'inoltro a fine sessione
 ```
 
-Il servizio `agent` legge `SECURE_IOC_QWEN_API_KEY` dalla sessione corrente: la chiave non è scritta in `compose.yaml`. Verifica eseguita: con la richiesta dello Scenario 01 l'agente in container ha prodotto lo stesso esito e gli stessi token di input della versione eseguita su Windows.
+La chiave `SECURE_IOC_QWEN_API_KEY` non è scritta in `compose.yaml`: il servizio `agent` la eredita dalla sessione in cui viene lanciato. I servizi `mcp-*` non si usano da soli: sono server MCP stdio, avviati da un client MCP che comunica con loro tramite standard input e output.
 
-I comandi `mcp-*` sono pensati per essere avviati da un client MCP, che comunica con il server tramite standard input e output.
+Verifiche eseguite (evidenze in `evidence/docker/`):
 
-Verifica eseguita: con il database montato in sola lettura il server di lettura risponde correttamente, mentre il server dei piani riceve da SQLite l'errore `attempt to write a readonly database` e non registra alcun piano; con il montaggio in lettura e scrittura la stessa chiamata riesce.
+- con la richiesta dello Scenario 01, l'agente in container produce lo stesso esito e gli stessi token di input dell'esecuzione su Windows;
+- con il database montato in sola lettura, una scrittura viene rifiutata da SQLite (`attempt to write a readonly database`) e nessun piano viene registrato; con il montaggio in lettura e scrittura la stessa operazione riesce. Il server di lettura, che non ha bisogno di scrivere, funziona quindi normalmente anche senza alcun permesso di scrittura sul database.
