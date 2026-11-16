@@ -297,3 +297,29 @@ def test_rejects_oversized_event(
                 },
             )
         )
+
+
+def test_wraps_directory_creation_failure(
+    tmp_path: Path,
+) -> None:
+    blocking_file = tmp_path / "not-a-directory"
+    blocking_file.write_text("x", encoding="utf-8")
+    logger = JsonlAuditLogger(
+        blocking_file / "audit.jsonl"
+    )
+
+    with pytest.raises(
+        AuditLoggingError,
+        match="could not be written",
+    ):
+        logger.write(
+            AuditEvent(
+                run_id="RUN-0001",
+                step=0,
+                event_type=AuditEventType.RUN_STARTED,
+            )
+        )
+
+    assert blocking_file.read_text(
+        encoding="utf-8"
+    ) == "x"

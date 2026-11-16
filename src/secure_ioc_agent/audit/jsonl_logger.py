@@ -66,12 +66,12 @@ class JsonlAuditLogger:
                 "Audit event exceeds the maximum allowed size"
             )
 
-        self._log_path.parent.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
-
         try:
+            self._log_path.parent.mkdir(
+                parents=True,
+                exist_ok=True,
+            )
+
             with self._log_path.open(
                 mode="ab",
             ) as log_file:

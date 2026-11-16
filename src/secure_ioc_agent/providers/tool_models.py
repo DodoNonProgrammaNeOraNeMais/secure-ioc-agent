@@ -1,6 +1,7 @@
 """Provider-independent contracts for model tool calling."""
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
 from secure_ioc_agent.audit.models import JsonValue
@@ -51,6 +52,35 @@ class ToolCallingModelResponse:
 
 class ToolCallingProviderError(RuntimeError):
     """Raised when a provider returns invalid tool-calling data."""
+
+
+class RecoverableToolCallReason(StrEnum):
+    """Why a whole tool-call response was rejected but may be retried."""
+
+    INVALID_TOOL_ARGUMENTS = "INVALID_TOOL_ARGUMENTS"
+    TOO_MANY_TOOL_CALLS = "TOO_MANY_TOOL_CALLS"
+
+
+class RecoverableToolCallError(ToolCallingProviderError):
+    """Raised when a response is rejected as a whole and may be retried.
+
+    No tool call of the rejected response is ever executed. The message
+    and attributes never contain text produced by the model.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        reason: RecoverableToolCallReason,
+        limit: int | None = None,
+        usage: ModelUsage | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.reason = reason
+        self.limit = limit
+        # Token usage of the rejected response, when the provider
+        # reported it: the tokens were consumed even if no call ran.
+        self.usage = usage
 
 
 @runtime_checkable

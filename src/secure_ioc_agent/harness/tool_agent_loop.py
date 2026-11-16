@@ -20,9 +20,31 @@ from secure_ioc_agent.providers.models import (
     ModelUsage,
 )
 from secure_ioc_agent.providers.tool_models import (
+    RecoverableToolCallError,
+    RecoverableToolCallReason,
     ToolCallingModelProvider,
     ToolCallingProviderError,
     ToolConversationMessage,
+)
+
+# Maximum number of rejected-but-recoverable model responses per run.
+# Each retry also consumes one iteration of the bounded loop.
+MAX_RECOVERABLE_RETRIES = 2
+
+_INVALID_ARGUMENTS_CORRECTION = (
+    "La risposta precedente conteneva argomenti non validi per una "
+    "chiamata a tool: nessuna azione è stata eseguita. Ripeti la "
+    "chiamata con argomenti JSON validi."
+)
+_TOO_MANY_CALLS_CORRECTION = (
+    "La risposta precedente richiedeva troppe chiamate a tool "
+    "(massimo {limit} per risposta): nessuna azione è stata eseguita. "
+    "Ripeti con al massimo {limit} chiamate a tool per risposta."
+)
+_TOO_MANY_CALLS_CORRECTION_NO_LIMIT = (
+    "La risposta precedente richiedeva troppe chiamate a tool: nessuna "
+    "azione è stata eseguita. Ripeti con meno chiamate a tool per "
+    "risposta."
 )
 
 
@@ -143,6 +165,7 @@ class ToolAwareAgentHarness:
         ]
         token_usage = _MutableTokenUsage()
         tool_call_count = 0
+        recoverable_retries = 0
         last_provider: str | None = None
         last_model: str | None = None
 
@@ -186,6 +209,72 @@ class ToolAwareAgentHarness:
                     messages=tuple(conversation),
                     tools=self._dispatcher.tool_definitions,
                 )
+            except RecoverableToolCallError as exc:
+                rejected_usage = exc.usage
+
+                if rejected_usage is not None:
+                    token_usage.add(rejected_usage)
+
+                if recoverable_retries >= MAX_RECOVERABLE_RETRIES:
+                    return self._provider_failure(
+                        run_id=validated_run_id,
+                        iteration=iteration,
+                        tool_call_count=tool_call_count,
+                        token_usage=token_usage,
+                        error=exc,
+                        provider=last_provider,
+                        model=last_model,
+                        error_usage=rejected_usage,
+                    )
+
+                recoverable_retries += 1
+
+                # The rejected response is never added to the
+                # conversation and none of its tool calls is run.
+                self._audit_logger.write(
+                    AuditEvent(
+                        run_id=validated_run_id,
+                        step=iteration,
+                        event_type=(
+                            AuditEventType
+                            .MODEL_RESPONSE_REJECTED
+                        ),
+                        success=False,
+                        provider=last_provider,
+                        model=last_model,
+                        input_tokens=(
+                            rejected_usage.input_tokens
+                            if rejected_usage is not None
+                            else None
+                        ),
+                        output_tokens=(
+                            rejected_usage.output_tokens
+                            if rejected_usage is not None
+                            else None
+                        ),
+                        total_tokens=(
+                            rejected_usage.total_tokens
+                            if rejected_usage is not None
+                            else None
+                        ),
+                        error_type=type(exc).__name__,
+                        details={
+                            "reason": exc.reason.value,
+                            "retry": recoverable_retries,
+                            "max_retries": (
+                                MAX_RECOVERABLE_RETRIES
+                            ),
+                        },
+                    )
+                )
+
+                conversation.append(
+                    ToolConversationMessage(
+                        role="user",
+                        content=_correction_message(exc),
+                    )
+                )
+                continue
             except (
                 ModelProviderError,
                 ToolCallingProviderError,
@@ -366,6 +455,7 @@ class ToolAwareAgentHarness:
         error: Exception,
         provider: str | None,
         model: str | None,
+        error_usage: ModelUsage | None = None,
     ) -> ToolAgentRunResult:
         """Return and audit one provider failure."""
         error_type = type(error).__name__
@@ -379,6 +469,21 @@ class ToolAwareAgentHarness:
                 success=False,
                 provider=provider,
                 model=model,
+                input_tokens=(
+                    error_usage.input_tokens
+                    if error_usage is not None
+                    else None
+                ),
+                output_tokens=(
+                    error_usage.output_tokens
+                    if error_usage is not None
+                    else None
+                ),
+                total_tokens=(
+                    error_usage.total_tokens
+                    if error_usage is not None
+                    else None
+                ),
                 error_type=error_type,
                 details={
                     "error_message": error_message,
@@ -464,6 +569,30 @@ class ToolAwareAgentHarness:
             last_error_type=None,
             last_error_message=None,
         )
+
+
+def _correction_message(
+    error: RecoverableToolCallError,
+) -> str:
+    """Return a fixed correction text that never echoes model output."""
+    if (
+        error.reason
+        is RecoverableToolCallReason.TOO_MANY_TOOL_CALLS
+    ):
+        limit = error.limit
+
+        if (
+            isinstance(limit, int)
+            and not isinstance(limit, bool)
+            and limit > 0
+        ):
+            return _TOO_MANY_CALLS_CORRECTION.format(
+                limit=limit
+            )
+
+        return _TOO_MANY_CALLS_CORRECTION_NO_LIMIT
+
+    return _INVALID_ARGUMENTS_CORRECTION
 
 
 def _serialize_tool_result(

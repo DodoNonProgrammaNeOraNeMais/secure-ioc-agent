@@ -23,6 +23,8 @@ from secure_ioc_agent.providers.qwen_client import (
 from secure_ioc_agent.providers.tool_models import (
     ModelToolCall,
     ModelToolDefinition,
+    RecoverableToolCallError,
+    RecoverableToolCallReason,
     ToolCallingModelResponse,
     ToolCallingProviderError,
     ToolConversationMessage,
@@ -480,8 +482,23 @@ def _parse_tool_response(
             "Assistant content must be text or null"
         )
 
+    # Usage is read before the tool calls so that a rejected but
+    # recoverable response still accounts for the tokens it consumed.
+    # When present it must be valid; when absent the response is
+    # rejected below as before, unless it is recoverable.
+    early_usage = (
+        _parse_usage(usage)
+        if "usage" in payload
+        else None
+    )
+
     raw_tool_calls = message.get("tool_calls", [])
-    tool_calls = _parse_tool_calls(raw_tool_calls)
+
+    try:
+        tool_calls = _parse_tool_calls(raw_tool_calls)
+    except RecoverableToolCallError as exc:
+        exc.usage = early_usage
+        raise
 
     if not tool_calls and not content:
         raise ToolCallingProviderError(
@@ -503,7 +520,11 @@ def _parse_tool_response(
         model=model,
         content=content,
         tool_calls=tool_calls,
-        usage=_parse_usage(usage),
+        usage=(
+            early_usage
+            if early_usage is not None
+            else _parse_usage(usage)
+        ),
         duration_ms=duration_ms,
         finish_reason=finish_reason,
     )
@@ -512,18 +533,49 @@ def _parse_tool_response(
 def _parse_tool_calls(
     raw_tool_calls: object,
 ) -> tuple[ModelToolCall, ...]:
-    """Parse and validate all requested tool calls."""
+    """Parse and validate all requested tool calls.
+
+    Validation is all-or-nothing and runs in two passes. The first pass
+    checks the structure of every call and is always fatal, so that a
+    structural defect (for example a duplicate ID) is never downgraded
+    to a recoverable error by a malformed argument elsewhere. The second
+    pass checks the call count and parses the arguments: these failures
+    reject the whole response with a recoverable error.
+    """
     if not isinstance(raw_tool_calls, list):
         raise ToolCallingProviderError(
             "tool_calls must be an array"
         )
 
-    if len(raw_tool_calls) > MAX_TOOL_CALLS_PER_RESPONSE:
-        raise ToolCallingProviderError(
-            "Model requested too many tool calls"
+    structural_calls = _validate_tool_call_structure(
+        raw_tool_calls
+    )
+
+    if len(structural_calls) > MAX_TOOL_CALLS_PER_RESPONSE:
+        raise RecoverableToolCallError(
+            "Model requested too many tool calls",
+            reason=(
+                RecoverableToolCallReason
+                .TOO_MANY_TOOL_CALLS
+            ),
+            limit=MAX_TOOL_CALLS_PER_RESPONSE,
         )
 
-    parsed_calls: list[ModelToolCall] = []
+    return tuple(
+        ModelToolCall(
+            call_id=call_id,
+            name=name,
+            arguments=_parse_arguments(raw_arguments),
+        )
+        for call_id, name, raw_arguments in structural_calls
+    )
+
+
+def _validate_tool_call_structure(
+    raw_tool_calls: list[object],
+) -> list[tuple[str, str, str]]:
+    """Return (ID, name, raw arguments) after structural checks."""
+    structural_calls: list[tuple[str, str, str]] = []
     call_ids: set[str] = set()
 
     for raw_call in raw_tool_calls:
@@ -577,18 +629,25 @@ def _parse_tool_calls(
                 "Tool arguments exceed the maximum size"
             )
 
-        parsed_calls.append(
-            ModelToolCall(
-                call_id=call_id,
-                name=name,
-                arguments=_parse_arguments(
-                    raw_arguments
-                ),
-            )
+        structural_calls.append(
+            (call_id, name, raw_arguments)
         )
         call_ids.add(call_id)
 
-    return tuple(parsed_calls)
+    return structural_calls
+
+
+def _invalid_arguments_error(
+    message: str,
+) -> RecoverableToolCallError:
+    """Build one recoverable argument error without model text."""
+    return RecoverableToolCallError(
+        message,
+        reason=(
+            RecoverableToolCallReason
+            .INVALID_TOOL_ARGUMENTS
+        ),
+    )
 
 
 def _parse_arguments(
@@ -600,13 +659,13 @@ def _parse_arguments(
             raw_arguments,
             object_pairs_hook=_reject_duplicate_keys,
         )
-    except json.JSONDecodeError as exc:
-        raise ToolCallingProviderError(
+    except (json.JSONDecodeError, RecursionError) as exc:
+        raise _invalid_arguments_error(
             "Tool arguments contain invalid JSON"
         ) from exc
 
     if not isinstance(arguments, dict):
-        raise ToolCallingProviderError(
+        raise _invalid_arguments_error(
             "Tool arguments must be a JSON object"
         )
 
@@ -624,8 +683,8 @@ def _reject_duplicate_keys(
 
     for key, value in pairs:
         if key in result:
-            raise ToolCallingProviderError(
-                f"Duplicate tool argument field: {key}"
+            raise _invalid_arguments_error(
+                "Tool arguments contain a duplicate field"
             )
 
         result[key] = value
