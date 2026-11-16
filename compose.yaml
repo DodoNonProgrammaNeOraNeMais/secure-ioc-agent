@@ -8,12 +8,18 @@ x-app: &app
   image: secure-ioc-agent
   build: .
 
-# I tre server MCP comunicano solo via stdio: nessuna rete, nessuna capability.
-x-mcp-hardening: &mcp-hardening
-  read_only: true
-  network_mode: "none"
+# Tutti i servizi applicativi: nessuna capability Linux e nessun aumento di privilegi
+# (un programma lanciato nel container non può ottenere più diritti di chi lo avvia).
+x-base-hardening: &base-hardening
   cap_drop: ["ALL"]
   security_opt: ["no-new-privileges:true"]
+
+# I tre server MCP comunicano solo via stdio: nessuna rete, nessuna capability,
+# file system del container in sola lettura.
+x-mcp-hardening: &mcp-hardening
+  <<: *base-hardening
+  read_only: true
+  network_mode: "none"
 
 services:
   tests:
@@ -21,14 +27,14 @@ services:
     command: ["python", "-m", "pytest", "-q"]
 
   seed:
-    <<: *app
+    <<: [*app, *base-hardening]
     profiles: ["tools"]
     volumes:
       - ioc-data:/data
     command: ["python", "-m", "secure_ioc_agent.cli.seed_demo", "--database", "/data/demo.db"]
 
   approve:
-    <<: *app
+    <<: [*app, *base-hardening]
     profiles: ["tools"]
     stdin_open: true
     tty: true
@@ -44,6 +50,12 @@ services:
       - ioc-data:/data:ro
     command: ["python", "-m", "secure_ioc_agent.mcp_server.read_stdio", "--database", "/data/demo.db"]
 
+  # Il server di pianificazione deve montare il database in scrittura: create_decision_plan
+  # inserisce il piano (in attesa di approvazione), all'avvio viene verificato lo schema e
+  # SQLite, per scrivere, crea accanto al file del database il proprio journal. Con il
+  # volume in sola lettura nessun piano potrebbe essere creato. L'unica scrittura nel codice
+  # di questo server è l'inserimento del piano: le liste di blocco e di eccezione le modifica
+  # solo mcp-apply, dopo l'approvazione umana.
   mcp-plan:
     <<: [*app, *mcp-hardening]
     profiles: ["mcp"]
@@ -66,7 +78,7 @@ services:
     command: ["tcp-listen:8888,fork,reuseaddr,bind=127.0.0.1", "tcp:host.docker.internal:8888"]
 
   agent:
-    <<: *app
+    <<: [*app, *base-hardening]
     profiles: ["agent"]
     network_mode: "service:qwen-forwarder"
     depends_on: ["qwen-forwarder"]

@@ -33,6 +33,11 @@ from secure_ioc_agent.providers.tool_models import (
 MAX_TOOLS = 32
 MAX_TOOL_CALLS_PER_RESPONSE = 8
 MAX_TOOL_ARGUMENT_CHARACTERS = 65_536
+MAX_TOOL_ARGUMENT_DEPTH = 32
+MAX_TOOL_NAME_CHARACTERS = 64
+# Output budget for one tool-calling response; the per-run token cap in
+# ToolAgentConfiguration bounds the total cost of a run.
+DEFAULT_TOOL_MAX_OUTPUT_TOKENS = 1024
 MAX_CONVERSATION_MESSAGES = 128
 MAX_CONVERSATION_CHARACTERS = 500_000
 
@@ -81,6 +86,7 @@ class QwenToolCallingProvider:
         encoded_body = json.dumps(
             request_body,
             ensure_ascii=False,
+            allow_nan=False,
             separators=(",", ":"),
         ).encode("utf-8")
 
@@ -482,22 +488,17 @@ def _parse_tool_response(
             "Assistant content must be text or null"
         )
 
-    # Usage is read before the tool calls so that a rejected but
+    # Usage is mandatory and read before the tool calls: a missing or
+    # invalid usage is fatal for every response, and a rejected but
     # recoverable response still accounts for the tokens it consumed.
-    # When present it must be valid; when absent the response is
-    # rejected below as before, unless it is recoverable.
-    early_usage = (
-        _parse_usage(usage)
-        if "usage" in payload
-        else None
-    )
+    parsed_usage = _parse_usage(usage)
 
     raw_tool_calls = message.get("tool_calls", [])
 
     try:
         tool_calls = _parse_tool_calls(raw_tool_calls)
     except RecoverableToolCallError as exc:
-        exc.usage = early_usage
+        exc.usage = parsed_usage
         raise
 
     if not tool_calls and not content:
@@ -520,11 +521,7 @@ def _parse_tool_response(
         model=model,
         content=content,
         tool_calls=tool_calls,
-        usage=(
-            early_usage
-            if early_usage is not None
-            else _parse_usage(usage)
-        ),
+        usage=parsed_usage,
         duration_ms=duration_ms,
         finish_reason=finish_reason,
     )
@@ -595,7 +592,7 @@ def _validate_tool_call_structure(
 
         if call_id in call_ids:
             raise ToolCallingProviderError(
-                f"Duplicate tool call ID: {call_id}"
+                "Duplicate tool call ID in one response"
             )
 
         if call_type != "function":
@@ -614,6 +611,11 @@ def _validate_tool_call_structure(
         if not isinstance(name, str) or not name:
             raise ToolCallingProviderError(
                 "Tool function name is invalid"
+            )
+
+        if len(name) > MAX_TOOL_NAME_CHARACTERS:
+            raise ToolCallingProviderError(
+                "Tool function name exceeds the maximum length"
             )
 
         if not isinstance(raw_arguments, str):
@@ -658,6 +660,7 @@ def _parse_arguments(
         arguments = json.loads(
             raw_arguments,
             object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_non_standard_constant,
         )
     except (json.JSONDecodeError, RecursionError) as exc:
         raise _invalid_arguments_error(
@@ -670,9 +673,19 @@ def _parse_arguments(
         )
 
     return {
-        str(key): _normalize_json_value(value)
+        str(key): _normalize_json_value(value, depth=1)
         for key, value in arguments.items()
     }
+
+
+def _reject_non_standard_constant(
+    constant: str,
+) -> object:
+    """Reject NaN, Infinity and -Infinity, which are not JSON."""
+    del constant
+    raise _invalid_arguments_error(
+        "Tool arguments contain a non-standard numeric constant"
+    )
 
 
 def _reject_duplicate_keys(
@@ -694,8 +707,18 @@ def _reject_duplicate_keys(
 
 def _normalize_json_value(
     value: object,
+    depth: int,
 ) -> JsonValue:
-    """Normalize one parsed JSON-compatible value."""
+    """Normalize one parsed JSON-compatible value with bounded depth.
+
+    The explicit depth limit rejects deeply nested arguments before the
+    interpreter recursion limit is reached.
+    """
+    if depth > MAX_TOOL_ARGUMENT_DEPTH:
+        raise _invalid_arguments_error(
+            "Tool arguments exceed the maximum nesting depth"
+        )
+
     if value is None:
         return None
 
@@ -704,7 +727,7 @@ def _normalize_json_value(
 
     if isinstance(value, list):
         return [
-            _normalize_json_value(item)
+            _normalize_json_value(item, depth=depth + 1)
             for item in value
         ]
 
@@ -718,7 +741,8 @@ def _normalize_json_value(
                 )
 
             normalized[key] = _normalize_json_value(
-                nested_value
+                nested_value,
+                depth=depth + 1,
             )
 
         return normalized

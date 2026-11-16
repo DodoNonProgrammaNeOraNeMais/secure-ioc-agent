@@ -222,11 +222,15 @@ def test_executes_tool_then_returns_final_response(
     assert "SUCCEEDED" in second_messages[-1].content
 
 
-def test_stops_before_exceeding_tool_call_limit(
+def test_never_exceeds_tool_call_limit(
     tmp_path: Path,
 ) -> None:
+    # A response asking for more calls than the remaining budget is
+    # rejected as a whole; after the retries the run fails without
+    # having executed any call.
     provider = SequenceToolProvider(
-        [
+        3
+        * [
             create_response(
                 content=None,
                 tool_calls=(
@@ -268,6 +272,7 @@ def test_stops_before_exceeding_tool_call_limit(
 
     assert result.completed is False
     assert result.stop_reason is (
-        ToolAgentStopReason.MAX_TOOL_CALLS_REACHED
+        ToolAgentStopReason.PROVIDER_ERROR
     )
+    assert result.iterations == 3
     assert result.tool_call_count == 0

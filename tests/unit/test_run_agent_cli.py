@@ -121,3 +121,48 @@ def test_accepts_supported_local_paths(
 
     assert database_path.suffix == ".db"
     assert audit_path.suffix == ".jsonl"
+
+# Output budget and exit codes (final review, V3)
+
+
+def test_default_max_output_tokens_is_1024(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from secure_ioc_agent.cli.run_agent import parse_arguments
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "run_agent",
+            "--database", "x.db",
+            "--audit-log", "x.jsonl",
+            "--run-id", "RUN-1",
+            "--request", "r",
+        ],
+    )
+
+    arguments = parse_arguments()
+
+    assert arguments.max_output_tokens == 1024
+    assert arguments.max_total_tokens == 64_000
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        ("COMPLETED", 0),
+        ("OUTPUT_TRUNCATED", 2),
+        ("MAX_TOKENS_REACHED", 2),
+        ("MAX_ITERATIONS_REACHED", 2),
+        ("MAX_TOOL_CALLS_REACHED", 2),
+        ("PROVIDER_ERROR", 1),
+        ("AUDIT_ERROR", 1),
+    ],
+)
+def test_exit_code_for_stop_reason(reason: str, expected: int) -> None:
+    from secure_ioc_agent.cli.run_agent import exit_code_for
+    from secure_ioc_agent.harness.tool_agent_loop import (
+        ToolAgentStopReason,
+    )
+
+    assert exit_code_for(ToolAgentStopReason(reason)) == expected

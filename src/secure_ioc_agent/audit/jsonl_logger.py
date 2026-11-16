@@ -1,5 +1,6 @@
 """Append-only JSON Lines audit logging with secret redaction."""
 
+import hashlib
 import json
 import os
 from collections.abc import Mapping, Sequence
@@ -12,6 +13,9 @@ from secure_ioc_agent.audit.models import (
 )
 
 MAX_AUDIT_EVENT_BYTES = 65_536
+# Largest single detail value (tool arguments or result) kept verbatim;
+# the remaining 16 KiB cover identifiers and the other event fields.
+MAX_AUDITED_VALUE_BYTES = 49_152
 REDACTED_VALUE = "[REDACTED]"
 
 SENSITIVE_KEY_PARTS = (
@@ -29,6 +33,38 @@ SENSITIVE_KEY_PARTS = (
 
 class AuditLoggingError(RuntimeError):
     """Raised when an audit event cannot be safely recorded."""
+
+
+def audit_value(
+    value: JsonValue,
+) -> JsonValue:
+    """Return a value for audit details, summarized when too large.
+
+    Values whose canonical ASCII JSON exceeds MAX_AUDITED_VALUE_BYTES
+    are replaced by their length and SHA-256, so that one event always
+    fits MAX_AUDIT_EVENT_BYTES. Content is never silently truncated.
+    """
+    try:
+        encoded = json.dumps(
+            value,
+            ensure_ascii=True,
+            allow_nan=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("ascii")
+    except (TypeError, ValueError) as exc:
+        raise AuditLoggingError(
+            "Audit value is not standard JSON"
+        ) from exc
+
+    if len(encoded) <= MAX_AUDITED_VALUE_BYTES:
+        return value
+
+    return {
+        "omitted": True,
+        "length": len(encoded),
+        "sha256": hashlib.sha256(encoded).hexdigest(),
+    }
 
 
 class JsonlAuditLogger:
@@ -51,15 +87,25 @@ class JsonlAuditLogger:
     ) -> None:
         """Validate, redact and append one audit event."""
         payload = _event_to_payload(event)
-        encoded_event = (
-            json.dumps(
-                payload,
-                ensure_ascii=False,
-                sort_keys=True,
-                separators=(",", ":"),
-            )
-            + "\n"
-        ).encode("utf-8")
+
+        # ASCII-only output keeps one event per line even for readers
+        # that split on U+2028, U+2029 or U+0085; allow_nan=False keeps
+        # the file standard JSON.
+        try:
+            encoded_event = (
+                json.dumps(
+                    payload,
+                    ensure_ascii=True,
+                    allow_nan=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                )
+                + "\n"
+            ).encode("ascii")
+        except ValueError as exc:
+            raise AuditLoggingError(
+                "Audit event contains a non-standard JSON value"
+            ) from exc
 
         if len(encoded_event) > MAX_AUDIT_EVENT_BYTES:
             raise AuditLoggingError(

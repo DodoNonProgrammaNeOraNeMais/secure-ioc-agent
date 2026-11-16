@@ -27,6 +27,14 @@ from secure_ioc_agent.backend.decision_plans import (
     DecisionPlanStatus,
 )
 from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.harness.console_text import printable_for_console
+from secure_ioc_agent.harness.plan_confirmation_context import (
+    format_operation_lines,
+)
+from secure_ioc_agent.mcp_server.input_limits import (
+    MAX_LOOKUP_LENGTH,
+    NEW_IDENTIFIER_PATTERN,
+)
 from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 
 
@@ -55,7 +63,7 @@ def load_plan_for_approval(
     plan_id: object,
 ) -> PlanApprovalSummary:
     """Load and verify one plan before displaying it to the operator."""
-    validated_plan_id = _require_text(
+    validated_plan_id = _require_lookup_text(
         plan_id,
         field_name="Plan ID",
     )
@@ -125,11 +133,11 @@ def record_human_decision(
     decided_at: object,
 ) -> PlanApprovalDetails:
     """Record the exact decision entered by the human operator."""
-    validated_approval_id = _require_text(
+    validated_approval_id = _require_new_identifier(
         approval_id,
         field_name="Approval ID",
     )
-    validated_operator_id = _require_text(
+    validated_operator_id = _require_lookup_text(
         operator_id,
         field_name="Operator ID",
     )
@@ -172,6 +180,12 @@ def run_interactive_approval(
     operator answers, so the 300-second validity starts from the decision
     and not from the start of the CLI.
     """
+    # Identifiers typed by the operator are checked before the plan is
+    # shown and before the prompt, with the same limits as the servers.
+    _require_lookup_text(plan_id, field_name="Plan ID")
+    _require_new_identifier(approval_id, field_name="Approval ID")
+    _require_lookup_text(operator_id, field_name="Operator ID")
+
     with session_factory() as session:
         try:
             summary = load_plan_for_approval(
@@ -228,29 +242,49 @@ def _display_plan(
     summary: PlanApprovalSummary,
     output_function: Callable[[str], None],
 ) -> None:
-    """Display the exact plan payload and approval boundary."""
-    output_function("")
-    output_function("=== PIANO DECISIONALE ===")
-    output_function(f"Plan ID: {summary.plan_id}")
-    output_function(f"Request ID: {summary.request_id}")
-    output_function(f"Message ID: {summary.message_id}")
-    output_function(f"Customer ID: {summary.customer_id}")
-    output_function(
-        f"Request version: {summary.request_version}"
+    """Display the exact plan payload and approval boundary.
+
+    Every stored value passes through printable_for_console: control
+    and bidirectional characters are shown escaped, never interpreted
+    by the terminal.
+    """
+
+    def show(text: str) -> None:
+        output_function(printable_for_console(text))
+
+    try:
+        payload = json.loads(summary.payload_json)
+    except json.JSONDecodeError:
+        payload = {}
+
+    operations = (
+        payload.get("operations", [])
+        if isinstance(payload, dict)
+        else []
     )
-    output_function(
-        f"Numero operazioni: {summary.operation_count}"
-    )
-    output_function(f"Stato: {summary.status.value}")
-    output_function(
-        f"Creato il: {summary.created_at.isoformat()}"
-    )
-    output_function("")
-    output_function("Payload canonico:")
-    output_function(summary.payload_json)
-    output_function("")
-    output_function("SHA-256 del payload:")
-    output_function(summary.payload_hash)
+
+    show("")
+    show("=== PIANO DECISIONALE ===")
+    show(f"Plan ID: {summary.plan_id}")
+    show(f"Request ID: {summary.request_id}")
+    show(f"Message ID: {summary.message_id}")
+    show(f"Customer ID: {summary.customer_id}")
+    show(f"Request version: {summary.request_version}")
+    show(f"Numero operazioni: {summary.operation_count}")
+    show(f"Stato: {summary.status.value}")
+    show(f"Creato il: {summary.created_at.isoformat()}")
+    show("")
+    show("Operazioni (lette dal database):")
+
+    for line in format_operation_lines(operations):
+        show(line)
+
+    show("")
+    show("Payload canonico:")
+    show(summary.payload_json)
+    show("")
+    show("SHA-256 del payload:")
+    show(summary.payload_hash)
     output_function("")
     output_function(
         "L'approvazione sarà valida per "
@@ -277,6 +311,38 @@ def _require_text(
     if not value:
         raise ApprovalCliError(
             f"{field_name} cannot be blank"
+        )
+
+    return value
+
+
+def _require_lookup_text(
+    raw_value: object,
+    field_name: str,
+) -> str:
+    """Return printable text of at most MAX_LOOKUP_LENGTH characters."""
+    value = _require_text(raw_value, field_name=field_name)
+
+    if len(value) > MAX_LOOKUP_LENGTH or not value.isprintable():
+        raise ApprovalCliError(
+            f"{field_name} must be printable text of at most "
+            f"{MAX_LOOKUP_LENGTH} characters"
+        )
+
+    return value
+
+
+def _require_new_identifier(
+    raw_value: object,
+    field_name: str,
+) -> str:
+    """Return an identifier for a new record in the project format."""
+    value = _require_text(raw_value, field_name=field_name)
+
+    if NEW_IDENTIFIER_PATTERN.fullmatch(value) is None:
+        raise ApprovalCliError(
+            f"{field_name} must use uppercase letters, digits and "
+            "hyphens, at most 20 characters"
         )
 
     return value

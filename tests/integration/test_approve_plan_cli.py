@@ -378,3 +378,100 @@ def test_loads_verified_plan_summary(
     assert len(summary.payload_hash) == 64
 
     engine.dispose()
+
+# Console sanitization and identifier format (final review, V8)
+
+
+def test_display_neutralizes_control_and_bidi_characters() -> None:
+    from secure_ioc_agent.backend.decision_plans import (
+        DecisionPlanStatus as Status,
+    )
+    from secure_ioc_agent.cli.approve_plan import (
+        PlanApprovalSummary,
+        _display_plan,
+    )
+
+    # JSON escapes: the decoded reason contains a real ESC and RLO.
+    payload = (
+        '{"operations":[{"action":"BLOCK","indicator_type":"ipv4",'
+        '"normalized_value":"203.0.113.18",'
+        '"reason":"ok\\u001b[2J\\u202eevil"}]}'
+    )
+    summary = PlanApprovalSummary(
+        plan_id="PLAN-0001",
+        request_id="REQ-\x1b[31m0001",
+        message_id="MSG-\u202e0001",
+        customer_id="CUS-0001",
+        request_version=1,
+        operation_count=1,
+        payload_json=payload,
+        payload_hash="a" * 64,
+        status=Status.AWAITING_APPROVAL,
+        created_at=datetime(2026, 11, 8, tzinfo=UTC),
+    )
+    lines: list[str] = []
+
+    _display_plan(summary=summary, output_function=lines.append)
+
+    text = "\n".join(lines)
+
+    assert "\x1b" not in text
+    assert "\u202e" not in text
+    assert "REQ-\\u001b[31m0001" in text
+    assert "MSG-\\u202e0001" in text
+    assert any(
+        "motivo: ok\\u001b[2J\\u202eevil" in line
+        for line in lines
+    )
+    assert any(
+        line.startswith("- BLOCK ipv4 203.0.113.18")
+        for line in lines
+    )
+    assert "a" * 64 in text
+
+
+@pytest.mark.parametrize(
+    ("approval_id", "operator_id"),
+    [
+        ("apr-0001", "OP-0001"),
+        ("APR-" + "9" * 30, "OP-0001"),
+        ("APR\x1b-0001", "OP-0001"),
+        ("APR-0001", "OP-\u202e0001"),
+        ("APR-0001", "O" * 65),
+    ],
+)
+def test_rejects_malformed_approval_identifiers_before_prompt(
+    tmp_path: Path,
+    approval_id: str,
+    operator_id: str,
+) -> None:
+    session_factory, engine, current_time = (
+        create_test_context(tmp_path)
+    )
+    prompts: list[str] = []
+    lines: list[str] = []
+
+    def record_prompt(prompt: str) -> str:
+        prompts.append(prompt)
+        return "APPROVA"
+
+    with pytest.raises(ApprovalCliError):
+        run_interactive_approval(
+            session_factory=session_factory,
+            plan_id="PLAN-0001",
+            approval_id=approval_id,
+            operator_id=operator_id,
+            decided_at=current_time + timedelta(minutes=10),
+            input_function=record_prompt,
+            output_function=lines.append,
+        )
+
+    assert prompts == []
+    assert lines == []
+
+    with session_factory() as session:
+        assert session.scalar(
+            select(func.count()).select_from(PlanApproval)
+        ) == 0
+
+    engine.dispose()

@@ -1,10 +1,11 @@
 """Bounded audited agent loop with controlled MCP tool dispatch."""
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from secure_ioc_agent.audit.jsonl_logger import (
+    AuditLoggingError,
     JsonlAuditLogger,
 )
 from secure_ioc_agent.audit.models import (
@@ -62,6 +63,13 @@ class ToolAgentStopReason(StrEnum):
     PROVIDER_ERROR = "PROVIDER_ERROR"
     MAX_ITERATIONS_REACHED = "MAX_ITERATIONS_REACHED"
     MAX_TOOL_CALLS_REACHED = "MAX_TOOL_CALLS_REACHED"
+    MAX_TOKENS_REACHED = "MAX_TOKENS_REACHED"
+    OUTPUT_TRUNCATED = "OUTPUT_TRUNCATED"
+    AUDIT_ERROR = "AUDIT_ERROR"
+
+
+DEFAULT_MAX_TOTAL_TOKENS = 64_000
+MAX_TOTAL_TOKENS_LIMIT = 1_000_000
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +78,9 @@ class ToolAgentConfiguration:
 
     max_iterations: int = 8
     max_tool_calls: int = 6
+    # Token cap for one run, checked before every model request: a run
+    # can exceed it by at most the usage of one response.
+    max_total_tokens: int = DEFAULT_MAX_TOTAL_TOKENS
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,6 +137,23 @@ class _MutableTokenUsage:
         )
 
 
+@dataclass(slots=True)
+class _RunState:
+    """Mutable state of one run, kept so every stop can be reported."""
+
+    run_id: str
+    conversation: list[ToolConversationMessage]
+    token_usage: _MutableTokenUsage = field(
+        default_factory=_MutableTokenUsage
+    )
+    iteration: int = 0
+    tool_call_count: int = 0
+    recoverable_retries: int = 0
+    seen_call_ids: set[str] = field(default_factory=set)
+    provider: str | None = None
+    model: str | None = None
+
+
 class ToolAwareAgentHarness:
     """Run a bounded model-tool loop with confirmation and audit."""
 
@@ -160,22 +188,22 @@ class ToolAwareAgentHarness:
             field_name="System prompt",
         )
 
-        conversation: list[ToolConversationMessage] = [
-            ToolConversationMessage(
-                role="system",
-                content=validated_system_prompt,
-            ),
-            ToolConversationMessage(
-                role="user",
-                content=validated_user_request,
-            ),
-        ]
-        token_usage = _MutableTokenUsage()
-        tool_call_count = 0
-        recoverable_retries = 0
-        last_provider: str | None = None
-        last_model: str | None = None
+        state = _RunState(
+            run_id=validated_run_id,
+            conversation=[
+                ToolConversationMessage(
+                    role="system",
+                    content=validated_system_prompt,
+                ),
+                ToolConversationMessage(
+                    role="user",
+                    content=validated_user_request,
+                ),
+            ],
+        )
 
+        # If not even the opening event can be recorded, nothing has
+        # run yet: the AuditLoggingError reaches the caller unchanged.
         self._audit_logger.write(
             AuditEvent(
                 run_id=validated_run_id,
@@ -189,21 +217,47 @@ class ToolAwareAgentHarness:
                     "max_tool_calls": (
                         self._configuration.max_tool_calls
                     ),
+                    "max_total_tokens": (
+                        self._configuration.max_total_tokens
+                    ),
                 },
             )
         )
 
+        try:
+            return self._run_iterations(state)
+        except AuditLoggingError as exc:
+            # Once the audit trail breaks, no further model request or
+            # tool call is made: the run stops with an explicit reason.
+            return self._audit_failure(state, exc)
+
+    def _run_iterations(
+        self,
+        state: _RunState,
+    ) -> ToolAgentRunResult:
+        """Run the bounded model-tool loop for one validated run."""
         for iteration in range(
             1,
             self._configuration.max_iterations + 1,
         ):
+            state.iteration = iteration
+
+            if (
+                state.token_usage.total_tokens
+                >= self._configuration.max_total_tokens
+            ):
+                return self._limit_result(
+                    state,
+                    ToolAgentStopReason.MAX_TOKENS_REACHED,
+                )
+
             self._audit_logger.write(
                 AuditEvent(
-                    run_id=validated_run_id,
+                    run_id=state.run_id,
                     step=iteration,
                     event_type=AuditEventType.MODEL_REQUEST,
                     details={
-                        "message_count": len(conversation),
+                        "message_count": len(state.conversation),
                         "tool_count": len(
                             self._dispatcher.tool_definitions
                         ),
@@ -213,109 +267,37 @@ class ToolAwareAgentHarness:
 
             try:
                 response = self._provider.complete_with_tools(
-                    messages=tuple(conversation),
+                    messages=tuple(state.conversation),
                     tools=self._dispatcher.tool_definitions,
                 )
             except RecoverableToolCallError as exc:
-                rejected_usage = exc.usage
+                if exc.usage is not None:
+                    state.token_usage.add(exc.usage)
 
-                if rejected_usage is not None:
-                    token_usage.add(rejected_usage)
-
-                if recoverable_retries >= MAX_RECOVERABLE_RETRIES:
-                    return self._provider_failure(
-                        run_id=validated_run_id,
-                        iteration=iteration,
-                        tool_call_count=tool_call_count,
-                        token_usage=token_usage,
-                        error=exc,
-                        provider=last_provider,
-                        model=last_model,
-                        error_usage=rejected_usage,
-                    )
-
-                recoverable_retries += 1
-
-                # The rejected response is never added to the
-                # conversation and none of its tool calls is run.
-                self._audit_logger.write(
-                    AuditEvent(
-                        run_id=validated_run_id,
-                        step=iteration,
-                        event_type=(
-                            AuditEventType
-                            .MODEL_RESPONSE_REJECTED
-                        ),
-                        success=False,
-                        provider=last_provider,
-                        model=last_model,
-                        input_tokens=(
-                            rejected_usage.input_tokens
-                            if rejected_usage is not None
-                            else None
-                        ),
-                        output_tokens=(
-                            rejected_usage.output_tokens
-                            if rejected_usage is not None
-                            else None
-                        ),
-                        total_tokens=(
-                            rejected_usage.total_tokens
-                            if rejected_usage is not None
-                            else None
-                        ),
-                        error_type=type(exc).__name__,
-                        details={
-                            "reason": exc.reason.value,
-                            "retry": recoverable_retries,
-                            "max_retries": (
-                                MAX_RECOVERABLE_RETRIES
-                            ),
-                        },
-                    )
+                failure = self._reject_response(
+                    state,
+                    error=exc,
+                    usage=exc.usage,
                 )
 
-                conversation.append(
-                    ToolConversationMessage(
-                        role="assistant",
-                        content=_REJECTED_RESPONSE_PLACEHOLDER,
-                    )
-                )
-                conversation.append(
-                    ToolConversationMessage(
-                        role="user",
-                        content=_correction_message(
-                            exc,
-                            remaining_tool_calls=(
-                                self._configuration.max_tool_calls
-                                - tool_call_count
-                            ),
-                        ),
-                    )
-                )
+                if failure is not None:
+                    return failure
+
                 continue
             except (
                 ModelProviderError,
                 ToolCallingProviderError,
                 ValueError,
             ) as exc:
-                return self._provider_failure(
-                    run_id=validated_run_id,
-                    iteration=iteration,
-                    tool_call_count=tool_call_count,
-                    token_usage=token_usage,
-                    error=exc,
-                    provider=last_provider,
-                    model=last_model,
-                )
+                return self._provider_failure(state, exc)
 
-            token_usage.add(response.usage)
-            last_provider = response.provider
-            last_model = response.model
+            state.token_usage.add(response.usage)
+            state.provider = response.provider
+            state.model = response.model
 
             self._audit_logger.write(
                 AuditEvent(
-                    run_id=validated_run_id,
+                    run_id=state.run_id,
                     step=iteration,
                     event_type=AuditEventType.MODEL_RESPONSE,
                     success=True,
@@ -338,25 +320,60 @@ class ToolAwareAgentHarness:
             )
 
             if response.tool_calls:
-                if (
-                    tool_call_count
-                    + len(response.tool_calls)
-                    > self._configuration.max_tool_calls
+                call_ids = [
+                    tool_call.call_id
+                    for tool_call in response.tool_calls
+                ]
+
+                # An ID already used earlier in the conversation would
+                # make the conversation invalid after the dispatch:
+                # reject it before any tool call runs.
+                if any(
+                    call_id in state.seen_call_ids
+                    for call_id in call_ids
                 ):
-                    return self._limit_result(
-                        run_id=validated_run_id,
-                        iteration=iteration,
-                        tool_call_count=tool_call_count,
-                        token_usage=token_usage,
-                        reason=(
-                            ToolAgentStopReason
-                            .MAX_TOOL_CALLS_REACHED
+                    return self._provider_failure(
+                        state,
+                        ToolCallingProviderError(
+                            "Tool call ID already used earlier "
+                            "in this run"
                         ),
-                        provider=last_provider,
-                        model=last_model,
                     )
 
-                conversation.append(
+                remaining = (
+                    self._configuration.max_tool_calls
+                    - state.tool_call_count
+                )
+
+                if remaining <= 0:
+                    return self._limit_result(
+                        state,
+                        ToolAgentStopReason.MAX_TOOL_CALLS_REACHED,
+                    )
+
+                if len(response.tool_calls) > remaining:
+                    # Tokens were already counted with MODEL_RESPONSE.
+                    failure = self._reject_response(
+                        state,
+                        error=RecoverableToolCallError(
+                            "Model requested more tool calls than "
+                            "the run budget allows",
+                            reason=(
+                                RecoverableToolCallReason
+                                .TOO_MANY_TOOL_CALLS
+                            ),
+                            limit=remaining,
+                        ),
+                        usage=None,
+                    )
+
+                    if failure is not None:
+                        return failure
+
+                    continue
+
+                state.seen_call_ids.update(call_ids)
+                state.conversation.append(
                     ToolConversationMessage(
                         role="assistant",
                         content=response.content,
@@ -366,13 +383,13 @@ class ToolAwareAgentHarness:
 
                 for tool_call in response.tool_calls:
                     dispatch_result = self._dispatcher.dispatch(
-                        run_id=validated_run_id,
+                        run_id=state.run_id,
                         step=iteration,
                         tool_call=tool_call,
                     )
-                    tool_call_count += 1
+                    state.tool_call_count += 1
 
-                    conversation.append(
+                    state.conversation.append(
                         ToolConversationMessage(
                             role="tool",
                             content=_serialize_tool_result(
@@ -384,96 +401,157 @@ class ToolAwareAgentHarness:
 
                 continue
 
+            if response.finish_reason == "length":
+                # Text cut by the output limit is not a final answer.
+                return self._limit_result(
+                    state,
+                    ToolAgentStopReason.OUTPUT_TRUNCATED,
+                )
+
             if response.content is not None:
-                conversation.append(
-                    ToolConversationMessage(
-                        role="assistant",
-                        content=response.content,
-                    )
-                )
-
-                self._audit_logger.write(
-                    AuditEvent(
-                        run_id=validated_run_id,
-                        step=iteration,
-                        event_type=(
-                            AuditEventType.STOP_CONDITION
-                        ),
-                        success=True,
-                        details={
-                            "reason": (
-                                ToolAgentStopReason
-                                .COMPLETED.value
-                            ),
-                        },
-                    )
-                )
-
-                self._audit_logger.write(
-                    AuditEvent(
-                        run_id=validated_run_id,
-                        step=iteration,
-                        event_type=(
-                            AuditEventType.RUN_COMPLETED
-                        ),
-                        success=True,
-                        provider=last_provider,
-                        model=last_model,
-                        input_tokens=(
-                            token_usage.input_tokens
-                        ),
-                        output_tokens=(
-                            token_usage.output_tokens
-                        ),
-                        total_tokens=(
-                            token_usage.total_tokens
-                        ),
-                        details={
-                            "iterations": iteration,
-                            "tool_call_count": (
-                                tool_call_count
-                            ),
-                        },
-                    )
-                )
-
-                return ToolAgentRunResult(
-                    run_id=validated_run_id,
-                    completed=True,
-                    stop_reason=(
-                        ToolAgentStopReason.COMPLETED
-                    ),
-                    iterations=iteration,
-                    tool_call_count=tool_call_count,
-                    final_content=response.content,
-                    token_usage=token_usage.freeze(),
-                    provider=last_provider,
-                    model=last_model,
-                    last_error_type=None,
-                    last_error_message=None,
+                return self._completed(
+                    state,
+                    response.content,
                 )
 
         return self._limit_result(
-            run_id=validated_run_id,
-            iteration=self._configuration.max_iterations,
-            tool_call_count=tool_call_count,
-            token_usage=token_usage,
-            reason=(
-                ToolAgentStopReason.MAX_ITERATIONS_REACHED
-            ),
-            provider=last_provider,
-            model=last_model,
+            state,
+            ToolAgentStopReason.MAX_ITERATIONS_REACHED,
+        )
+
+    def _reject_response(
+        self,
+        state: _RunState,
+        error: RecoverableToolCallError,
+        usage: ModelUsage | None,
+    ) -> ToolAgentRunResult | None:
+        """Reject one whole response; return a result once retries end.
+
+        None of the rejected tool calls runs. The conversation receives a
+        fixed assistant turn and a fixed correction, never model text.
+        """
+        if (
+            state.recoverable_retries
+            >= MAX_RECOVERABLE_RETRIES
+        ):
+            return self._provider_failure(
+                state,
+                error,
+                error_usage=usage,
+            )
+
+        state.recoverable_retries += 1
+
+        self._audit_logger.write(
+            AuditEvent(
+                run_id=state.run_id,
+                step=state.iteration,
+                event_type=(
+                    AuditEventType.MODEL_RESPONSE_REJECTED
+                ),
+                success=False,
+                provider=state.provider,
+                model=state.model,
+                input_tokens=(
+                    usage.input_tokens
+                    if usage is not None
+                    else None
+                ),
+                output_tokens=(
+                    usage.output_tokens
+                    if usage is not None
+                    else None
+                ),
+                total_tokens=(
+                    usage.total_tokens
+                    if usage is not None
+                    else None
+                ),
+                error_type=type(error).__name__,
+                details={
+                    "reason": error.reason.value,
+                    "retry": state.recoverable_retries,
+                    "max_retries": MAX_RECOVERABLE_RETRIES,
+                },
+            )
+        )
+
+        state.conversation.append(
+            ToolConversationMessage(
+                role="assistant",
+                content=_REJECTED_RESPONSE_PLACEHOLDER,
+            )
+        )
+        state.conversation.append(
+            ToolConversationMessage(
+                role="user",
+                content=_correction_message(
+                    error,
+                    remaining_tool_calls=(
+                        self._configuration.max_tool_calls
+                        - state.tool_call_count
+                    ),
+                ),
+            )
+        )
+
+        return None
+
+    def _completed(
+        self,
+        state: _RunState,
+        content: str,
+    ) -> ToolAgentRunResult:
+        """Return and audit one completed run."""
+        state.conversation.append(
+            ToolConversationMessage(
+                role="assistant",
+                content=content,
+            )
+        )
+
+        self._audit_logger.write(
+            AuditEvent(
+                run_id=state.run_id,
+                step=state.iteration,
+                event_type=AuditEventType.STOP_CONDITION,
+                success=True,
+                details={
+                    "reason": (
+                        ToolAgentStopReason.COMPLETED.value
+                    ),
+                },
+            )
+        )
+
+        self._audit_logger.write(
+            AuditEvent(
+                run_id=state.run_id,
+                step=state.iteration,
+                event_type=AuditEventType.RUN_COMPLETED,
+                success=True,
+                provider=state.provider,
+                model=state.model,
+                input_tokens=state.token_usage.input_tokens,
+                output_tokens=state.token_usage.output_tokens,
+                total_tokens=state.token_usage.total_tokens,
+                details={
+                    "iterations": state.iteration,
+                    "tool_call_count": state.tool_call_count,
+                },
+            )
+        )
+
+        return self._result(
+            state,
+            stop_reason=ToolAgentStopReason.COMPLETED,
+            final_content=content,
         )
 
     def _provider_failure(
         self,
-        run_id: str,
-        iteration: int,
-        tool_call_count: int,
-        token_usage: _MutableTokenUsage,
+        state: _RunState,
         error: Exception,
-        provider: str | None,
-        model: str | None,
         error_usage: ModelUsage | None = None,
     ) -> ToolAgentRunResult:
         """Return and audit one provider failure."""
@@ -482,12 +560,12 @@ class ToolAwareAgentHarness:
 
         self._audit_logger.write(
             AuditEvent(
-                run_id=run_id,
-                step=iteration,
+                run_id=state.run_id,
+                step=state.iteration,
                 event_type=AuditEventType.MODEL_ERROR,
                 success=False,
-                provider=provider,
-                model=model,
+                provider=state.provider,
+                model=state.model,
                 input_tokens=(
                     error_usage.input_tokens
                     if error_usage is not None
@@ -512,8 +590,8 @@ class ToolAwareAgentHarness:
 
         self._audit_logger.write(
             AuditEvent(
-                run_id=run_id,
-                step=iteration,
+                run_id=state.run_id,
+                step=state.iteration,
                 event_type=AuditEventType.RUN_FAILED,
                 success=False,
                 error_type=error_type,
@@ -526,35 +604,23 @@ class ToolAwareAgentHarness:
             )
         )
 
-        return ToolAgentRunResult(
-            run_id=run_id,
-            completed=False,
+        return self._result(
+            state,
             stop_reason=ToolAgentStopReason.PROVIDER_ERROR,
-            iterations=iteration,
-            tool_call_count=tool_call_count,
-            final_content=None,
-            token_usage=token_usage.freeze(),
-            provider=provider,
-            model=model,
-            last_error_type=error_type,
-            last_error_message=error_message,
+            error_type=error_type,
+            error_message=error_message,
         )
 
     def _limit_result(
         self,
-        run_id: str,
-        iteration: int,
-        tool_call_count: int,
-        token_usage: _MutableTokenUsage,
+        state: _RunState,
         reason: ToolAgentStopReason,
-        provider: str | None,
-        model: str | None,
     ) -> ToolAgentRunResult:
         """Return and audit a bounded limit stop."""
         self._audit_logger.write(
             AuditEvent(
-                run_id=run_id,
-                step=iteration,
+                run_id=state.run_id,
+                step=state.iteration,
                 event_type=AuditEventType.STOP_CONDITION,
                 success=False,
                 details={
@@ -565,8 +631,8 @@ class ToolAwareAgentHarness:
 
         self._audit_logger.write(
             AuditEvent(
-                run_id=run_id,
-                step=iteration,
+                run_id=state.run_id,
+                step=state.iteration,
                 event_type=AuditEventType.RUN_FAILED,
                 success=False,
                 details={
@@ -575,18 +641,70 @@ class ToolAwareAgentHarness:
             )
         )
 
+        return self._result(state, stop_reason=reason)
+
+    def _audit_failure(
+        self,
+        state: _RunState,
+        error: AuditLoggingError,
+    ) -> ToolAgentRunResult:
+        """Close a run whose audit trail could not be written.
+
+        A closing event is attempted once. If the audit is not writable
+        at all, the result still carries AUDIT_ERROR and the caller must
+        report that the audit log is incomplete.
+        """
+        error_type = type(error).__name__
+        error_message = str(error)
+
+        try:
+            self._audit_logger.write(
+                AuditEvent(
+                    run_id=state.run_id,
+                    step=state.iteration,
+                    event_type=AuditEventType.RUN_FAILED,
+                    success=False,
+                    error_type=error_type,
+                    details={
+                        "reason": (
+                            ToolAgentStopReason.AUDIT_ERROR.value
+                        ),
+                    },
+                )
+            )
+        except AuditLoggingError:
+            error_message += "; closing audit event not recorded"
+
+        return self._result(
+            state,
+            stop_reason=ToolAgentStopReason.AUDIT_ERROR,
+            error_type=error_type,
+            error_message=error_message,
+        )
+
+    def _result(
+        self,
+        state: _RunState,
+        stop_reason: ToolAgentStopReason,
+        final_content: str | None = None,
+        error_type: str | None = None,
+        error_message: str | None = None,
+    ) -> ToolAgentRunResult:
+        """Build the immutable run result from the current state."""
         return ToolAgentRunResult(
-            run_id=run_id,
-            completed=False,
-            stop_reason=reason,
-            iterations=iteration,
-            tool_call_count=tool_call_count,
-            final_content=None,
-            token_usage=token_usage.freeze(),
-            provider=provider,
-            model=model,
-            last_error_type=None,
-            last_error_message=None,
+            run_id=state.run_id,
+            completed=(
+                stop_reason is ToolAgentStopReason.COMPLETED
+            ),
+            stop_reason=stop_reason,
+            iterations=state.iteration,
+            tool_call_count=state.tool_call_count,
+            final_content=final_content,
+            token_usage=state.token_usage.freeze(),
+            provider=state.provider,
+            model=state.model,
+            last_error_type=error_type,
+            last_error_message=error_message,
         )
 
 
@@ -661,6 +779,18 @@ def _validate_configuration(
     ):
         raise ValueError(
             "Maximum tool calls must be between 1 and 32"
+        )
+
+    if (
+        not isinstance(configuration.max_total_tokens, int)
+        or isinstance(configuration.max_total_tokens, bool)
+        or not 1
+        <= configuration.max_total_tokens
+        <= MAX_TOTAL_TOKENS_LIMIT
+    ):
+        raise ValueError(
+            "Maximum total tokens must be between 1 and "
+            f"{MAX_TOTAL_TOKENS_LIMIT}"
         )
 
     return configuration

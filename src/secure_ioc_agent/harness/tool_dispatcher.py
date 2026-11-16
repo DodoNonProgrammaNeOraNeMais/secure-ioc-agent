@@ -1,11 +1,13 @@
 """Controlled dispatch of model-requested tool calls."""
 
+import json
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Protocol, runtime_checkable
 
 from secure_ioc_agent.audit.jsonl_logger import (
     JsonlAuditLogger,
+    audit_value,
 )
 from secure_ioc_agent.audit.models import (
     AuditEvent,
@@ -133,7 +135,7 @@ class ToolDispatcher:
                 tool_name=tool_call.name,
                 details={
                     "call_id": tool_call.call_id,
-                    "arguments": tool_call.arguments,
+                    "arguments": audit_value(tool_call.arguments),
                 },
             )
         )
@@ -174,7 +176,9 @@ class ToolDispatcher:
                     tool_name=definition.name,
                     details={
                         "call_id": tool_call.call_id,
-                        "arguments": tool_call.arguments,
+                        "arguments": audit_value(
+                            tool_call.arguments
+                        ),
                     },
                 )
             )
@@ -315,9 +319,13 @@ class ToolDispatcher:
                 details={
                     "call_id": normalized_result.call_id,
                     "status": normalized_result.status.value,
-                    "content": normalized_result.content,
-                    "structured_content": (
+                    # One copy only: structured content when present,
+                    # otherwise the text content, summarized if large.
+                    "result": audit_value(
                         normalized_result.structured_content
+                        if normalized_result.structured_content
+                        is not None
+                        else normalized_result.content
                     ),
                 },
             )
@@ -422,6 +430,16 @@ def _normalize_execution_result(
         raise ValueError(
             "Tool result exceeds the maximum allowed size"
         )
+
+    try:
+        json.dumps(
+            execution_result.structured_content,
+            allow_nan=False,
+        )
+    except (TypeError, ValueError) as exc:
+        raise ValueError(
+            "Tool result contains a non-standard JSON value"
+        ) from exc
 
     if (
         execution_result.success

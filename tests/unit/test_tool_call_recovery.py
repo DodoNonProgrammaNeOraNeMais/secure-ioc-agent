@@ -556,17 +556,20 @@ def test_recoverable_error_carries_usage_when_present() -> None:
     ) == (3, 2, 5)
 
 
-def test_recoverable_error_without_usage_has_none() -> None:
+def test_rejected_response_without_usage_is_fatal() -> None:
     payload = json.loads(raw_tool_calls([INVALID_ARGUMENTS]))
     del payload["usage"]
 
-    with pytest.raises(RecoverableToolCallError) as caught:
+    with pytest.raises(ToolCallingProviderError) as caught:
         _parse_tool_response(
             raw_response=json.dumps(payload).encode("utf-8"),
             duration_ms=1,
         )
 
-    assert caught.value.usage is None
+    assert not isinstance(
+        caught.value,
+        RecoverableToolCallError,
+    )
 
 
 def test_rejected_response_tokens_count_toward_run_total(

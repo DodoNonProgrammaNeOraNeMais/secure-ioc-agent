@@ -33,6 +33,7 @@ from secure_ioc_agent.harness.routing_mcp_executor import (
     require_matching_inventory,
 )
 from secure_ioc_agent.harness.tool_agent_loop import (
+    DEFAULT_MAX_TOTAL_TOKENS,
     ToolAgentConfiguration,
     ToolAgentStopReason,
     ToolAwareAgentHarness,
@@ -53,6 +54,7 @@ from secure_ioc_agent.providers.qwen_client import (
     QwenClientConfiguration,
 )
 from secure_ioc_agent.providers.qwen_tool_client import (
+    DEFAULT_TOOL_MAX_OUTPUT_TOKENS,
     QwenToolCallingProvider,
 )
 from secure_ioc_agent.providers.tool_models import (
@@ -132,11 +134,41 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--max-output-tokens",
         type=int,
-        default=512,
-        help="Maximum model output tokens, from 1 to 4096.",
+        default=DEFAULT_TOOL_MAX_OUTPUT_TOKENS,
+        help="Maximum model output tokens per response, from 1 to 4096.",
+    )
+    parser.add_argument(
+        "--max-total-tokens",
+        type=int,
+        default=DEFAULT_MAX_TOTAL_TOKENS,
+        help="Maximum total tokens for the whole run.",
     )
 
     return parser.parse_args()
+
+
+# Limit stops are not failures of the system but the run is not complete.
+_LIMIT_STOP_REASONS = frozenset(
+    {
+        ToolAgentStopReason.MAX_ITERATIONS_REACHED,
+        ToolAgentStopReason.MAX_TOOL_CALLS_REACHED,
+        ToolAgentStopReason.MAX_TOKENS_REACHED,
+        ToolAgentStopReason.OUTPUT_TRUNCATED,
+    }
+)
+
+
+def exit_code_for(
+    stop_reason: ToolAgentStopReason,
+) -> int:
+    """Return 0 for a completed run, 2 for a limit stop, 1 otherwise."""
+    if stop_reason is ToolAgentStopReason.COMPLETED:
+        return 0
+
+    if stop_reason in _LIMIT_STOP_REASONS:
+        return 2
+
+    return 1
 
 
 def main() -> None:
@@ -213,6 +245,9 @@ def main() -> None:
                 max_tool_calls=(
                     arguments.max_tool_calls
                 ),
+                max_total_tokens=(
+                    arguments.max_total_tokens
+                ),
             ),
         )
 
@@ -246,16 +281,15 @@ def main() -> None:
             print()
             print(printable_for_console(result.final_content))
 
-        if result.completed:
-            raise SystemExit(0)
+        if result.stop_reason is ToolAgentStopReason.AUDIT_ERROR:
+            print(
+                "Errore: il registro di audit non è più scrivibile; "
+                "l'esecuzione è stata interrotta e il registro è "
+                "incompleto.",
+                file=sys.stderr,
+            )
 
-        if result.stop_reason in {
-            ToolAgentStopReason.MAX_ITERATIONS_REACHED,
-            ToolAgentStopReason.MAX_TOOL_CALLS_REACHED,
-        }:
-            raise SystemExit(2)
-
-        raise SystemExit(1)
+        raise SystemExit(exit_code_for(result.stop_reason))
     except (
         AuditLoggingError,
         ModelProviderError,

@@ -63,26 +63,39 @@ def create_plan_confirmation_context(
 
             lines.append("Operazioni che verranno applicate:")
 
-        operations = payload.get("operations", [])
-
-        for operation in operations if isinstance(operations, list) else []:
-            if not isinstance(operation, dict):
-                continue
-
-            line = (
-                f"- {operation.get('action')} "
-                f"{operation.get('indicator_type')} "
-                f"{operation.get('normalized_value')}"
-            )
-
-            if operation.get("valid_until"):
-                line += f", scadenza {operation.get('valid_until')}"
-
-            if operation.get("reason"):
-                line += f", motivo: {operation.get('reason')}"
-
-            lines.append(line)
+        lines.extend(format_operation_lines(payload.get("operations", [])))
 
         return tuple(lines)
 
     return describe
+
+
+def format_operation_lines(
+    operations: object,
+) -> list[str]:
+    """Return one readable line per stored plan operation.
+
+    The lines contain stored values: callers must pass them through
+    printable_for_console before showing them on a terminal.
+    """
+    lines: list[str] = []
+
+    for operation in operations if isinstance(operations, list) else []:
+        if not isinstance(operation, dict):
+            continue
+
+        line = (
+            f"- {operation.get('action')} "
+            f"{operation.get('indicator_type')} "
+            f"{operation.get('normalized_value')}"
+        )
+
+        if operation.get("valid_until"):
+            line += f", scadenza {operation.get('valid_until')}"
+
+        if operation.get("reason"):
+            line += f", motivo: {operation.get('reason')}"
+
+        lines.append(line)
+
+    return lines
