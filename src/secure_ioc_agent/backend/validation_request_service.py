@@ -9,6 +9,7 @@ nothing is committed here.
 """
 
 import re
+import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -50,6 +51,10 @@ _DOMAIN_PATTERN = re.compile(
 _IPV4_LIKE_PATTERN = re.compile(r"^[0-9]+(?:\.[0-9]+){1,5}$")
 _IPV6_LIKE_PATTERN = re.compile(r"^[0-9A-Fa-f:]*:[0-9A-Fa-f:.]*$")
 _HEX_PATTERN = re.compile(r"^[0-9A-Fa-f]+$")
+_IPV4_WITH_PORT_PATTERN = re.compile(r"^(?:[0-9]{1,3}\.){3}[0-9]{1,3}:[0-9]+$")
+_IPV4_CIDR_PATTERN = re.compile(r"^(?:[0-9]{1,3}\.){3}[0-9]{1,3}/[0-9]{1,2}$")
+_IPV4_LEADING_ZERO_PATTERN = re.compile(r"(?:^|\.)0[0-9]")
+_TRAILING_PUNCTUATION = ".,;:"
 _OTHER_HASH_NAMES = {32: "MD5", 40: "SHA-1", 128: "SHA-512"}
 
 
@@ -151,7 +156,7 @@ def parse_indicator_lines(raw_text: object) -> IndicatorListParseResult:
     seen: set[Indicator] = set()
 
     for line_number, raw_line in enumerate(lines, start=1):
-        line = raw_line.strip()
+        line = _strip_line(raw_line)
 
         if not line:
             continue
@@ -162,7 +167,7 @@ def parse_indicator_lines(raw_text: object) -> IndicatorListParseResult:
             rejected.append(
                 RejectedIndicatorLine(
                     line_number=line_number,
-                    text=line[:_SHOWN_LINE_CHARACTERS],
+                    text=_shown_text(line[:_SHOWN_LINE_CHARACTERS]),
                     reason=reason,
                 )
             )
@@ -323,6 +328,40 @@ def create_validation_request(
     return created
 
 
+def _strip_line(raw_line: str) -> str:
+    """Remove spaces and invisible format characters at both ends.
+
+    Text pasted from chats, PDF or office documents often carries a byte
+    order mark or a zero-width space next to the value: at the edges of
+    the line they are treated as spaces. Inside the value they are left
+    in place, so the line is discarded with an explicit reason.
+    """
+    start = 0
+    end = len(raw_line)
+
+    while start < end and _is_blank(raw_line[start]):
+        start += 1
+
+    while end > start and _is_blank(raw_line[end - 1]):
+        end -= 1
+
+    return raw_line[start:end]
+
+
+def _shown_text(text: str) -> str:
+    """Make invisible and control characters of a discarded line visible."""
+    return "".join(
+        f"<U+{ord(character):04X}>"
+        if unicodedata.category(character) in {"Cf", "Cc"}
+        else character
+        for character in text
+    )
+
+
+def _is_blank(character: str) -> bool:
+    return character.isspace() or unicodedata.category(character) == "Cf"
+
+
 def _read_line(line: str) -> tuple[Indicator | None, str]:
     """Return the indicator of a line, or the reason it is discarded."""
     if len(line) > MAX_INDICATOR_LINE_CHARACTERS:
@@ -348,6 +387,29 @@ def _read_line(line: str) -> tuple[Indicator | None, str]:
 def _rejection_reason(value: str, candidate_count: int) -> str:
     """Explain why a line is not a supported indicator."""
     unsupported = "tipo non supportato: solo IPv4 e SHA-256"
+    invisible = next(
+        (
+            character
+            for character in value
+            if unicodedata.category(character) in {"Cf", "Cc"}
+        ),
+        None,
+    )
+
+    if invisible is not None:
+        return (
+            f"carattere invisibile U+{ord(invisible):04X} nel valore: "
+            "riscrivere la riga"
+        )
+
+    if not value.isascii():
+        return "caratteri non ASCII nel valore: riscrivere la riga"
+
+    if _IPV4_CIDR_PATTERN.fullmatch(value):
+        return "rete CIDR, non un singolo indirizzo: indicare gli indirizzi"
+
+    if _IPV4_WITH_PORT_PATTERN.fullmatch(value):
+        return "IPv4 con porta: indicare solo l'indirizzo, senza ':porta'"
 
     if _URL_PATTERN.search(value) or "/" in value:
         return f"URL, {unsupported}"
@@ -355,10 +417,32 @@ def _rejection_reason(value: str, candidate_count: int) -> str:
     if _EMAIL_PATTERN.fullmatch(value):
         return f"indirizzo email, {unsupported}"
 
-    if candidate_count > 1 or len(value.split()) > 1:
+    if candidate_count > 1:
         return "una riga deve contenere un solo IOC"
 
+    if len(value.split()) > 1:
+        if candidate_count == 1:
+            return (
+                "una riga deve contenere solo l'IOC, senza elenchi puntati "
+                "o commenti"
+            )
+
+        return "una riga deve contenere un solo IOC"
+
+    if (
+        value[-1] in _TRAILING_PUNCTUATION
+        and candidate_count == 1
+        and value.rstrip(_TRAILING_PUNCTUATION) != value
+    ):
+        return "punteggiatura in fondo alla riga: togliere . , ; :"
+
     if _IPV4_LIKE_PATTERN.fullmatch(value):
+        if value.count(".") == 3 and _IPV4_LEADING_ZERO_PATTERN.search(value):
+            return (
+                "indirizzo IPv4 con zeri iniziali: forma ambigua, scriverlo "
+                "senza zeri (es. 10.1.1.1)"
+            )
+
         return "indirizzo IPv4 non valido o non in forma canonica"
 
     if _HEX_PATTERN.fullmatch(value):

@@ -99,6 +99,7 @@ MAX_NOTE_FIELD = 600
 MAX_DRAFT_FIELD = 12_000
 MAX_ACTION_FIELD = 120
 MAX_LISTED_MESSAGES = 100
+MAX_COUNT_FIELD = 10
 _FILE_NAME = re.compile(r"^[A-Z]{2,6}-[0-9]{4,10}\.eml$")
 _EMPTY = ""
 _OUTCOMES = {
@@ -139,6 +140,7 @@ class MailRow:
     folder: str
     name: str
     reference: str
+    customer_name: str
     counterpart: str
     subject: str
     date: str
@@ -151,6 +153,7 @@ class DraftInfo:
     model_label: str
     output_tokens: int
     finish_reason: str | None
+    warnings: tuple[str, ...] = ()
 
 
 def create_simulator_app(
@@ -274,6 +277,7 @@ def create_simulator_app(
             str, Form(max_length=MAX_INDICATOR_TEXT_CHARACTERS)
         ] = _EMPTY,
         azione: Annotated[list[str] | None, Form()] = None,
+        scartate_viste: Annotated[str, Form(max_length=MAX_COUNT_FIELD)] = _EMPTY,
     ) -> Response:
         actions = _parse_action_fields(azione)
 
@@ -288,6 +292,7 @@ def create_simulator_app(
                 indicator_text=ioc,
                 raw_actions=actions,
                 note=nota,
+                acknowledged_rejections=scartate_viste,
             )
         except (RequestCreationError, MailboxError) as exc:
             return render_request_page(
@@ -303,7 +308,8 @@ def create_simulator_app(
             )
 
         return RedirectResponse(
-            f"{MAIL_PATH}?cartella=outbox&file={sent.outbox_file}&esito=creata",
+            f"{MAIL_PATH}?cartella=outbox&file={sent.outbox_file}&esito=creata"
+            f"&scartate={sent.discarded_lines}",
             status_code=303,
         )
 
@@ -316,10 +322,12 @@ def create_simulator_app(
         cartella: Annotated[str | None, Query(max_length=10)] = None,
         file: Annotated[str | None, Query(max_length=40)] = None,
         esito: Annotated[str | None, Query(max_length=20)] = None,
+        scartate: Annotated[int | None, Query(ge=0, le=10_000)] = None,
     ) -> Response:
         selected: ParsedEmail | None = None
         selected_name: str | None = None
         selected_folder: MailFolder | None = None
+        selected_customer: str | None = None
         error: str | None = None
 
         if cartella in {"outbox", "inbox"} and file is not None:
@@ -338,6 +346,17 @@ def create_simulator_app(
             outbox = _outbox_rows(session, mailbox)
             inbox = _inbox_rows(session, mailbox)
 
+        if selected_name is not None:
+            selected_customer = next(
+                (
+                    row.customer_name
+                    for row in (*outbox, *inbox)
+                    if row.name == selected_name
+                    and row.folder == selected_folder
+                ),
+                None,
+            )
+
         return core.render(
             request,
             "sim_mail.html",
@@ -349,12 +368,15 @@ def create_simulator_app(
                 "selected_folder": (
                     selected_folder.value if selected_folder else None
                 ),
+                "selected_customer": selected_customer or "cliente non registrato",
                 "selected_request": (
                     selected_name.removesuffix(".eml")
                     if selected_name and selected_folder is MailFolder.OUTBOX
                     else None
                 ),
                 "outcome": _OUTCOMES.get(esito or _EMPTY),
+                "open_statuses": {status.value for status in OPEN_REQUEST_STATUSES},
+                "discarded_lines": scartate if esito == "creata" else None,
                 "error": error,
                 "mail_root": str(mailbox.root),
             },
@@ -385,6 +407,7 @@ def create_simulator_app(
                 if request_id in known
                 else (open_requests[0].request_id if open_requests else None)
             )
+            unknown_request = bool(request_id) and request_id not in known
             details: ValidationRequestDetails | None = None
             senders: tuple[SenderOption, ...] = ()
 
@@ -411,6 +434,7 @@ def create_simulator_app(
                 "draft": draft,
                 "draft_info": draft_info,
                 "max_guidance": MAX_GUIDANCE_CHARACTERS,
+                "unknown_request": unknown_request,
                 "error": error,
             },
             session_context=context,
@@ -467,6 +491,7 @@ def create_simulator_app(
                 request=details,
                 signatory=signatory_for(details.customer_id),
                 guidance=guidance,
+                received_email=_received_email(mailbox, details.request_id),
             )
         except CustomerSimulatorError as exc:
             audit_log.record(
@@ -497,6 +522,7 @@ def create_simulator_app(
                 "duration_ms": draft.duration_ms,
                 "finish_reason": draft.finish_reason,
                 "guidance_given": guidance is not None,
+                "role_warnings": len(draft.warnings),
             },
         )
 
@@ -512,6 +538,7 @@ def create_simulator_app(
                 model_label=draft.model_label,
                 output_tokens=draft.output_tokens,
                 finish_reason=draft.finish_reason,
+                warnings=draft.warnings,
             ),
         )
 
@@ -656,6 +683,13 @@ def _open_request_details(
     return details
 
 
+def _received_email(mailbox: SimulatedMailbox, request_id: str) -> str | None:
+    """Return the body of the email sent for a request, if it is readable."""
+    parsed = _safe_parse(mailbox, MailFolder.OUTBOX, f"{request_id}.eml")
+
+    return parsed.body if parsed is not None else None
+
+
 def _safe_parse(mailbox: SimulatedMailbox, folder: MailFolder, name: str) -> ParsedEmail | None:
     try:
         return parse_email(mailbox.read(folder, name))
@@ -675,6 +709,7 @@ def _outbox_rows(session: Session, mailbox: SimulatedMailbox) -> list[MailRow]:
                 folder=MailFolder.OUTBOX.value,
                 name=entry.name,
                 reference=request_id,
+                customer_name=stored.customer.name if stored else _EMPTY,
                 counterpart=", ".join(parsed.recipients) if parsed else "illeggibile",
                 subject=parsed.subject if parsed else "illeggibile",
                 date=parsed.date if parsed else _EMPTY,
@@ -708,6 +743,7 @@ def _inbox_rows(session: Session, mailbox: SimulatedMailbox) -> list[MailRow]:
                 folder=MailFolder.INBOX.value,
                 name=entry.name,
                 reference=(stored.request_id or _EMPTY) if stored else _EMPTY,
+                customer_name=_message_customer(session, stored),
                 counterpart=parsed.sender if parsed else "illeggibile",
                 subject=parsed.subject if parsed else "illeggibile",
                 date=parsed.date if parsed else _EMPTY,
@@ -719,3 +755,12 @@ def _inbox_rows(session: Session, mailbox: SimulatedMailbox) -> list[MailRow]:
         )
 
     return rows
+
+
+def _message_customer(session: Session, stored: ReceivedMessage | None) -> str:
+    if stored is None or stored.request_id is None:
+        return _EMPTY
+
+    validation_request = session.get(ValidationRequest, stored.request_id)
+
+    return validation_request.customer.name if validation_request else _EMPTY

@@ -38,13 +38,14 @@ from secure_ioc_agent.backend.models import (
 )
 from secure_ioc_agent.backend.validation_request_service import (
     CreatedValidationRequest,
+    IndicatorListParseResult,
     RequestCreationError,
     contact_valid_at,
     create_validation_request,
     parse_indicator_lines,
     parse_proposed_actions,
 )
-from secure_ioc_agent.cli.seed_console_demo import DEMO_SIGNATORIES
+from secure_ioc_agent.cli.seed_console_demo import DEMO_SIGNATORIES, DemoSignatory
 from secure_ioc_agent.demo.mailbox import (
     MailFolder,
     SimulatedMailbox,
@@ -57,7 +58,7 @@ from secure_ioc_agent.demo.mailbox import (
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock
 
 LOOKALIKE_SENDER_KEY = "lookalike"
-DEFAULT_SIGNATORY = "Ufficio IT"
+DEFAULT_SIGNATORY = DemoSignatory("Ufficio IT", "Referente della sicurezza")
 
 
 class SimulatorError(ValueError):
@@ -74,6 +75,7 @@ class SentRequest:
     outbox_file: str
     indicator_count: int
     eml_sha256: str
+    discarded_lines: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,8 +100,8 @@ class DeliveredReply:
     source_hash: str
 
 
-def signatory_for(customer_id: str) -> str:
-    """Return the name that signs the replies of a customer."""
+def signatory_for(customer_id: str) -> DemoSignatory:
+    """Return the person who signs the replies of a customer."""
     return DEMO_SIGNATORIES.get(customer_id, DEFAULT_SIGNATORY)
 
 
@@ -113,10 +115,17 @@ def create_and_send_request(
     indicator_text: object,
     raw_actions: Mapping[str, object],
     note: object,
+    acknowledged_rejections: object,
 ) -> SentRequest:
-    """Create a request, write its email to outbox/ and mark it SENT."""
+    """Create a request, write its email to outbox/ and mark it SENT.
+
+    When lines of the list are discarded, the user must have seen them:
+    ``acknowledged_rejections`` must state their number, as counted again
+    here on the submitted text, or nothing is created.
+    """
     now = read_clock(clock)
     parsed = parse_indicator_lines(indicator_text)
+    require_rejections_acknowledged(parsed, acknowledged_rejections)
     requested = parse_proposed_actions(parsed, raw_actions)
     written: list[tuple[Path, str]] = []
 
@@ -177,7 +186,31 @@ def create_and_send_request(
         outbox_file=path.name,
         indicator_count=len(created.indicators),
         eml_sha256=eml_hash,
+        discarded_lines=len(parsed.rejected),
     )
+
+
+def require_rejections_acknowledged(
+    parsed: IndicatorListParseResult,
+    acknowledged: object,
+) -> None:
+    """Refuse the creation unless the discarded lines were confirmed."""
+    expected = len(parsed.rejected)
+
+    # Without valid indicators the creation fails anyway, with its own
+    # message.
+    if expected == 0 or not parsed.accepted:
+        return
+
+    if isinstance(acknowledged, bool) or not isinstance(acknowledged, (str, int)):
+        acknowledged = None
+
+    if acknowledged is None or str(acknowledged).strip() != str(expected):
+        raise RequestCreationError(
+            f"{expected} righe dell'elenco sono state scartate: confermare "
+            "di averle viste (casella sotto l'elenco delle righe scartate) "
+            "prima di creare la richiesta"
+        )
 
 
 def reply_sender_options(

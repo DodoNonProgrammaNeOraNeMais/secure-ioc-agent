@@ -8,12 +8,22 @@
 {% if outcome %}
 <div role="status" class="alert alert-ok">{{ outcome }}</div>
 {% endif %}
+{% if discarded_lines %}
+<div role="alert" class="alert alert-error"><strong>{{ discarded_lines }} {{ "riga scartata" if discarded_lines == 1 else "righe scartate" }} dall'elenco e non {{ "inviata" if discarded_lines == 1 else "inviate" }} al cliente</strong>, come indicato nell'anteprima confermata. Controllare l'email qui sotto: contiene solo gli indicatori validi.</div>
+{% endif %}
 {% if error %}
 <div role="alert" class="alert alert-error">{{ error }}</div>
 {% endif %}
 {% if selected %}
 <section class="card">
-<div class="card-head"><h2>Anteprima {{ selected_name }}</h2><span class="badge">{{ "in uscita" if selected_folder == "outbox" else "in arrivo" }}</span></div>
+<div class="card-head"><h2>Anteprima {{ selected_name }}</h2></div>
+<div class="card-body direction">
+{% if selected_folder == "outbox" %}
+<p class="direction-line"><span class="badge badge-info">in uscita</span> da <strong>mountainsSecurity</strong> a <strong>{{ selected_customer }}</strong>: la richiesta inviata al cliente.</p>
+{% else %}
+<p class="direction-line"><span class="badge badge-info">in arrivo</span> da <strong>{{ selected_customer }}</strong> a <strong>mountainsSecurity</strong>: la risposta del cliente.</p>
+{% endif %}
+</div>
 <div class="card-body">
 <div class="facts">
 <div><span class="fact-label">Da</span><div class="mono">{{ selected.sender }}</div></div>
@@ -40,6 +50,7 @@
 <th scope="col">Oggetto</th>
 <th scope="col">Data</th>
 <th scope="col">Stato</th>
+<th scope="col">Risposta</th>
 </tr></thead>
 <tbody>
 {% for row in outbox %}
@@ -49,6 +60,7 @@
 <td>{{ row.subject }}</td>
 <td class="mono">{{ row.date }}</td>
 <td><span class="{{ row.status | badge }}">{{ row.status }}</span></td>
+<td class="nowrap">{% if row.status in open_statuses %}<a href="/risposta?richiesta={{ row.reference | urlencode }}">Simula la risposta</a>{% else %}<span class="hint">richiesta chiusa</span>{% endif %}</td>
 </tr>
 {% endfor %}
 </tbody>

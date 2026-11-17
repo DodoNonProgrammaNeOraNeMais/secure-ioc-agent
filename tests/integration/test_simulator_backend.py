@@ -138,6 +138,7 @@ class Simulator:
             indicator_text=text,
             raw_actions=chosen,
             note=note,
+            acknowledged_rejections=str(len(parsed.rejected)),
         )
 
     def deliver(
@@ -229,6 +230,63 @@ def test_keeps_only_ipv4_and_sha256_and_explains_discarded_lines() -> None:
     assert reasons[9].startswith("indirizzo email")
     assert reasons[10] == "una riga deve contenere un solo IOC"
     assert reasons[13] == "valore non riconosciuto"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "192.0.2.10\r\n",
+        "  198.51.100.7  \r\n",
+        "\t203.0.113.18\t\r\n",
+        "\r\n\r\n8.8.8.8\r\n\r\n",
+        "185.220.101.1",
+        "203[.]0[.]113[.]18",
+        "198(.)51(.)100(.)7",
+        "192{.}0{.}2{.}5",
+        "8[dot]8[dot]8[dot]8",
+        "\ufeff192.0.2.10",
+        "\u200b192.0.2.10\u200b",
+        "192.0.2.10\u2060\u00a0",
+    ],
+)
+def test_textarea_ipv4_forms_are_accepted(text: str) -> None:
+    result = parse_indicator_lines(text)
+
+    assert result.rejected == ()
+    assert [line.indicator.indicator_type for line in result.accepted] == [
+        IndicatorType.IPV4
+    ]
+
+
+@pytest.mark.parametrize(
+    ("line", "reason"),
+    [
+        ("192.000.002.010", "indirizzo IPv4 con zeri iniziali"),
+        ("010.1.1.1", "indirizzo IPv4 con zeri iniziali"),
+        ("203.0.113.18:443", "IPv4 con porta"),
+        ("203[.]0[.]113[.]18:8080", "IPv4 con porta"),
+        ("203.0.113.0/24", "rete CIDR"),
+        ("203.0.113.18,", "punteggiatura in fondo alla riga"),
+        ("203.0.113.18.", "punteggiatura in fondo alla riga"),
+        ("- 203.0.113.18", "una riga deve contenere solo l'IOC"),
+        ("203.0.113.18 # c2", "una riga deve contenere solo l'IOC"),
+        ("203.0\u200b.113.18", "carattere invisibile U+200B"),
+        ("203\uff0e0\uff0e113\uff0e18", "caratteri non ASCII"),
+    ],
+)
+def test_discarded_ipv4_forms_have_a_specific_reason(line: str, reason: str) -> None:
+    result = parse_indicator_lines(f"{NEW_SHA}\r\n{line}\r\n")
+
+    assert len(result.accepted) == 1
+    assert len(result.rejected) == 1
+    assert result.rejected[0].line_number == 2
+    assert result.rejected[0].reason.startswith(reason)
+
+
+def test_discarded_line_text_shows_invisible_characters() -> None:
+    result = parse_indicator_lines("203.0\u202e.113.18")
+
+    assert result.rejected[0].text == "203.0<U+202E>.113.18"
 
 
 def test_refuses_more_than_the_indicator_limit() -> None:
@@ -714,10 +772,11 @@ def test_existing_inbox_file_is_never_overwritten(
 
 
 def test_signatories_are_invented_mountain_names() -> None:
-    assert signatory_for(RESEGONE_ID) == "Sara Rosatelli"
-    assert signatory_for(GRIGNA_ID) == "Elena Grignetti"
-    assert signatory_for(CERVINO_ID) == "Paolo Cervini"
-    assert signatory_for("CUS-9999") == "Ufficio IT"
+    assert signatory_for(RESEGONE_ID).name == "Sara Rosatelli"
+    assert signatory_for(GRIGNA_ID).name == "Elena Grignetti"
+    assert signatory_for(CERVINO_ID).name == "Paolo Cervini"
+    assert signatory_for(CERVINO_ID).role == "Responsabile dei sistemi informativi"
+    assert signatory_for("CUS-9999").name == "Ufficio IT"
 
 
 def test_seeded_people_are_invented_names(simulator: Simulator) -> None:

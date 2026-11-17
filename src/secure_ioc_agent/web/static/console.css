@@ -230,6 +230,19 @@ td {
 
 .alert { font-size: 13px; border-radius: 8px; padding: 10px 12px; }
 .alert-error { color: var(--bad-ink); background: var(--bad-bg); }
+.alert.discarded { margin: 0 18px 12px; }
+.alert.discarded p { margin: 0 0 8px; }
+.discarded-list { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; }
+.discarded-list li { background: var(--surface); color: var(--ink); border-radius: 6px; padding: 8px 10px; }
+.discarded-text { overflow-wrap: anywhere; }
+.discarded-reason { display: block; margin-top: 2px; color: var(--bad-ink); font-weight: 600; }
+.alert-warn { color: var(--warn-ink); background: var(--warn-bg); }
+.badge-info { background: var(--info-bg); color: var(--accent-dark); }
+.alert-warn ul { margin: 6px 0 0; padding-left: 20px; }
+.direction { padding-bottom: 0; }
+.direction-line { margin: 0; line-height: 1.6; }
+.check-field label { display: flex; gap: 8px; align-items: flex-start; }
+.check-field input { margin-top: 2px; flex: none; }
 
 /* Elenco degli eventi di audit */
 .events { list-style: none; margin: 0; padding: 0; }

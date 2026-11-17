@@ -84,13 +84,25 @@ CERVINO_EXPIRED_EMAIL = "m.breitoni@cervinomanifattura.example"
 # Look-alike of the Grigna domain (note the hyphen): never authorized.
 GRIGNA_LOOKALIKE_EMAIL = "soc@grigna-logistica.example"
 
+@dataclass(frozen=True, slots=True)
+class DemoSignatory:
+    """The person who answers the requests of a demo customer today."""
+
+    name: str
+    role: str
+
+
 # The people of the customers have invented names that recall mountains,
 # not real people. The signatory is the person who answers the requests
 # today; the demonstration simulator signs with the same name.
-DEMO_SIGNATORIES: dict[str, str] = {
-    RESEGONE_ID: "Sara Rosatelli",
-    GRIGNA_ID: "Elena Grignetti",
-    CERVINO_ID: "Paolo Cervini",
+DEMO_SIGNATORIES: dict[str, DemoSignatory] = {
+    RESEGONE_ID: DemoSignatory("Sara Rosatelli", "Responsabile IT"),
+    GRIGNA_ID: DemoSignatory(
+        "Elena Grignetti", "Responsabile della sicurezza informatica"
+    ),
+    CERVINO_ID: DemoSignatory(
+        "Paolo Cervini", "Responsabile dei sistemi informativi"
+    ),
 }
 
 # SHA-256 of the fixed ASCII strings

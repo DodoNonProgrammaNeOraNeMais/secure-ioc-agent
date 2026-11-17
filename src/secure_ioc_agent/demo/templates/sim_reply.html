@@ -11,20 +11,17 @@
 {% if not open_requests %}
 <div class="notice">Nessuna richiesta aperta: crearne una da <a href="/">Nuova richiesta</a>.</div>
 {% else %}
+{% if unknown_request %}
+<div role="status" class="notice">La richiesta indicata non è aperta: è mostrata la più recente.</div>
+{% endif %}
 <section class="card">
-<div class="card-head"><h2>Richiesta</h2></div>
+<div class="card-head"><h2>Richiesta a cui rispondere</h2></div>
 <div class="card-body">
-<form method="get" action="/risposta" class="filters">
-<div class="field">
-<label for="scelta">Richiesta a cui rispondere</label>
-<select id="scelta" name="richiesta">
+<nav aria-label="Richieste aperte" class="tabs">
 {% for item in open_requests %}
-<option value="{{ item.request_id }}"{% if item.request_id == selected_id %} selected{% endif %}>{{ item.request_id }} · {{ item.customer_name }} · {{ item.status }}</option>
+<a class="tab" href="/risposta?richiesta={{ item.request_id | urlencode }}"{% if item.request_id == selected_id %} aria-current="page"{% endif %}><span class="mono">{{ item.request_id }}</span> · {{ item.customer_name }} · {{ item.status }}</a>
 {% endfor %}
-</select>
-</div>
-<button type="submit" class="button">Apri</button>
-</form>
+</nav>
 {% if details %}
 <div class="table-scroll">
 <table>
@@ -41,7 +38,7 @@
 </tbody>
 </table>
 </div>
-<p class="hint">Cliente {{ details.customer_name }}; firmatario simulato: {{ signatory }}.</p>
+<p class="hint">Risponde il cliente {{ details.customer_name }} a mountainsSecurity; firmatario simulato: {{ signatory.name }}, {{ signatory.role }}.</p>
 {% endif %}
 </div>
 </section>
@@ -82,7 +79,15 @@
 <section class="card">
 <div class="card-head"><h2>Bozza</h2>{% if draft_info %}<span class="badge">bozza generata con {{ draft_info.model_label }} · {{ draft_info.output_tokens }} token{% if draft_info.finish_reason == "length" %} · troncata{% endif %}</span>{% endif %}</div>
 <div class="card-body">
-<p class="hint">Modificabile prima della consegna: ogni testo è un input non fidato per il sistema.</p>
+{% if draft_info and draft_info.warnings %}
+<div role="alert" class="alert alert-warn">
+<strong>Controllare i ruoli prima di consegnare.</strong>
+<ul>
+{% for warning in draft_info.warnings %}<li>{{ warning }}</li>{% endfor %}
+</ul>
+</div>
+{% endif %}
+<p class="hint">Modificabile prima della consegna: ogni testo è un input non fidato per il sistema. Saluto finale e firma ({{ signatory.name }}, {{ signatory.role }}, {{ details.customer_name }}) li aggiunge il simulatore, non il modello.</p>
 <div class="field">
 <label for="bozza">Testo della risposta</label>
 <textarea id="bozza" name="bozza" class="textarea" rows="14">{{ draft }}</textarea>

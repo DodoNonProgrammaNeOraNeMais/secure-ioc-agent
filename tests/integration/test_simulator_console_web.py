@@ -38,13 +38,20 @@ from secure_ioc_agent.backend.models import (
     ValidationRequestStatus,
 )
 from secure_ioc_agent.backend.operator_accounts import ConsoleKind
+from secure_ioc_agent.backend.validation_request_service import (
+    parse_indicator_lines,
+)
 from secure_ioc_agent.cli.run_console import build_console_app, parse_arguments
-from secure_ioc_agent.cli.seed_console_demo import seed_console_demo_database
+from secure_ioc_agent.cli.seed_console_demo import (
+    DEMO_SIGNATORIES,
+    RESEGONE_ID,
+    seed_console_demo_database,
+)
 from secure_ioc_agent.demo.customer_simulator import (
     MINISTRAL_LABEL,
     QWEN_LABEL,
-    SYSTEM_PROMPT,
     SimulatedModel,
+    system_prompt,
 )
 from secure_ioc_agent.demo.mailbox import MailFolder, SimulatedMailbox
 from secure_ioc_agent.demo.simulator_app import create_simulator_app
@@ -179,6 +186,7 @@ def create_request(client: TestClient, text: str, note: str = "") -> Any:
             "nota": note,
             "ioc": text,
             "azione": [f"IPV4:{NEW_IP}=BLOCK", f"SHA256:{NEW_SHA}=REVIEW"],
+            "scartate_viste": str(len(parse_indicator_lines(text).rejected)),
         },
     )
 
@@ -347,8 +355,10 @@ def test_preview_lists_recognized_and_discarded_without_creating(simulator: Simu
     assert "2 validi, 2 scartati, 1 duplicati uniti" in text
     assert f'value="IPV4:{NEW_IP}=BLOCK" selected' in text
     assert f'value="SHA256:{NEW_SHA}=REVIEW" selected' in text
-    assert "scartato: dominio" in text
-    assert "scartato: URL" in text
+    assert "<strong>2 righe scartate: non saranno inviate al cliente.</strong>" in text
+    assert '<span class="discarded-reason">dominio, tipo non supportato' in text
+    assert '<span class="discarded-reason">URL, tipo non supportato' in text
+    assert 'name="scartate_viste" value="2" required' in text
     assert 'formaction="/richiesta/crea"' in text
 
     with simulator.environment.data_session_factory() as session:
@@ -362,7 +372,9 @@ def test_create_redirects_to_the_outbound_email(simulator: Simulator) -> None:
     response = create_request(client, f"{NEW_IP}\n{NEW_SHA}", note="Visti sul firewall.")
 
     assert response.status_code == 303
-    assert response.headers["location"] == "/posta?cartella=outbox&file=REQ-0007.eml&esito=creata"
+    assert response.headers["location"] == (
+        "/posta?cartella=outbox&file=REQ-0007.eml&esito=creata&scartate=0"
+    )
     page = client.get(response.headers["location"])
     assert "203[.]0[.]113[.]45" in page.text
     assert "Richiesta di validazione IOC REQ-0007" in page.text
@@ -415,6 +427,82 @@ def test_note_and_indicators_are_escaped(simulator: Simulator) -> None:
     page = client.get(created.headers["location"])
     assert "<script>" not in page.text
     assert "&lt;script&gt;alert" in page.text
+
+
+def test_create_refuses_discarded_lines_not_acknowledged(simulator: Simulator) -> None:
+    client = simulator.client()
+    text = f"{NEW_IP}\r\n{NEW_SHA}\r\nexample.org\r\n203.0.113.9:443\r\n"
+    base = {
+        "cliente": "CUS-0001",
+        "ioc": text,
+        "azione": [f"IPV4:{NEW_IP}=BLOCK", f"SHA256:{NEW_SHA}=REVIEW"],
+    }
+
+    for acknowledged in (None, "", "1", "3", "si"):
+        data = dict(base)
+
+        if acknowledged is not None:
+            data["scartate_viste"] = acknowledged
+
+        response = post(client, "/richiesta/crea", data)
+        assert response.status_code == 400
+        assert "2 righe dell&#39;elenco sono state scartate" in response.text
+        # The page shows the discarded lines again, with their reason.
+        assert '<span class="discarded-reason">IPv4 con porta' in response.text
+
+    with simulator.environment.data_session_factory() as session:
+        assert session.get(ValidationRequest, "REQ-0007") is None
+
+    assert simulator.mailbox.list_folder(MailFolder.OUTBOX) == []
+
+    created = post(client, "/richiesta/crea", {**base, "scartate_viste": "2"})
+    assert created.status_code == 303
+    assert created.headers["location"].endswith("&esito=creata&scartate=2")
+    page = client.get(created.headers["location"])
+    assert "<strong>2 righe scartate dall'elenco e non inviate al cliente</strong>" in page.text
+
+
+def test_browser_textarea_with_invisible_characters_keeps_the_ipv4(
+    simulator: Simulator,
+) -> None:
+    client = simulator.client()
+    text = (
+        "\ufeff  192.0.2.10 \r\n\t198.51.100.7\u200b\r\n\r\n"
+        f"{NEW_SHA}\r\nexample.org\r\n"
+    )
+    preview = post(client, "/richiesta/anteprima", {"cliente": "CUS-0001", "ioc": text})
+
+    assert "3 validi, 1 scartati" in preview.text
+    assert "<strong>1 riga scartata: non saranno inviate al cliente.</strong>" in preview.text
+
+    created = post(
+        client,
+        "/richiesta/crea",
+        {
+            "cliente": "CUS-0001",
+            "ioc": text,
+            "azione": [
+                "IPV4:192.0.2.10=BLOCK",
+                "IPV4:198.51.100.7=BLOCK",
+                f"SHA256:{NEW_SHA}=REVIEW",
+            ],
+            "scartate_viste": "1",
+        },
+    )
+    assert created.status_code == 303
+
+    with simulator.environment.data_session_factory() as session:
+        assert session.get(ValidationRequest, "REQ-0007") is not None
+
+    email = simulator.mailbox.read(MailFolder.OUTBOX, "REQ-0007.eml").decode()
+    assert "192[.]0[.]2[.]10" in email
+    assert "198[.]51[.]100[.]7" in email
+
+    created_event = [
+        e for e in simulator.audit_events() if e["event"] == "VALIDATION_REQUEST_CREATED"
+    ][-1]
+    assert created_event["details"]["indicator_count"] == 3
+    assert created_event["details"]["discarded_lines"] == 1
 
 
 # --- customer reply ------------------------------------------------------
@@ -481,10 +569,26 @@ def test_model_receives_only_request_data_and_untrusted_guidance(tmp_path: Path)
     model_id, messages = simulator.provider.calls[0]
     assert model_id == "unsloth/Ministral-3-8B-GGUF"
     assert [m.role for m in messages] == ["system", "user"]
-    assert messages[0].content == SYSTEM_PROMPT
+    assert messages[0].content == system_prompt(
+        DEMO_SIGNATORIES[RESEGONE_ID], "Resegone Retail S.r.l."
+    )
     document = json.loads(messages[1].content)
-    assert set(document) == {"richiesta", "cliente", "firmatario", "ioc", "indicazioni_utente"}
-    assert document["firmatario"] == "Sara Rosatelli"
+    assert set(document) == {
+        "richiesta",
+        "mittente_della_richiesta",
+        "tua_azienda",
+        "tu",
+        "email_ricevuta",
+        "ioc",
+        "indicazioni_utente",
+    }
+    assert document["tu"] == "Sara Rosatelli, Responsabile IT"
+    assert document["tua_azienda"] == "Resegone Retail S.r.l."
+    assert document["mittente_della_richiesta"] == "mountainsSecurity"
+    assert document["email_ricevuta"].startswith(
+        "Gentile referente di Resegone Retail S.r.l.,"
+    )
+    assert "Riferimento della richiesta: REQ-0007" in document["email_ricevuta"]
     assert document["indicazioni_utente"] == guidance
     assert {item["valore"] for item in document["ioc"]} == {"203[.]0[.]113[.]45", NEW_SHA}
 
@@ -642,7 +746,7 @@ def test_end_to_end_request_draft_delivery_and_agent_plan(tmp_path: Path) -> Non
         "Buongiorno,\n\nin merito alla REQ-0007:\n"
         "- 203[.]0[.]113[.]45 non è nostro, bloccatelo.\n"
         f"- {NEW_SHA} è il nostro gestionale, mettetelo in eccezione.\n\n"
-        "Cordiali saluti,\nSara Rosatelli\nUfficio IT\nResegone Retail S.r.l."
+        "Cordiali saluti,\nSara Rosatelli\nResponsabile IT\nResegone Retail S.r.l."
     )
     simulator = Simulator(tmp_path, FakeProvider(content=draft))
     client = simulator.client()
@@ -704,3 +808,118 @@ def test_end_to_end_request_draft_delivery_and_agent_plan(tmp_path: Path) -> Non
         assert plan is not None
         assert plan.status is DecisionPlanStatus.AWAITING_APPROVAL
         assert plan.message_id == "MSG-0008"
+
+
+# --- roles of the simulated customer ----------------------------------------
+
+
+WRONG_ROLE_DRAFT = (
+    "Gentile Cliente,\n\n"
+    "facciamo seguito alla vostra richiesta REQ-0007.\n\n"
+    f"Per quanto riguarda l'hash SHA-256 {NEW_SHA}, lo inseriamo tra le "
+    "eccezioni in quanto si tratta del gestionale del magazzino.\n\n"
+    "Cordiali saluti,\n"
+    "Paolo Cervini\n"
+    "Ufficio Sicurezza Informatica\n"
+    "mountainsSecurity S.r.l."
+)
+
+
+def test_wrong_role_draft_is_flagged_and_signed_by_the_customer(tmp_path: Path) -> None:
+    simulator = Simulator(tmp_path, FakeProvider(content=WRONG_ROLE_DRAFT))
+    client = simulator.client()
+    create_request(client, f"{NEW_IP}\n{NEW_SHA}")
+
+    response = post(client, "/risposta/bozza", reply_form())
+
+    assert response.status_code == 200
+    text = response.text
+    assert "Controllare i ruoli prima di consegnare." in text
+    assert "si rivolge a un &#34;Cliente&#34;" in text or "si rivolge a un &quot;Cliente&quot;" in text
+    assert "aveva firmato come mountainsSecurity" in text
+    textarea = re.search(r'<textarea id="bozza" name="bozza"[^>]*>(.*?)</textarea>', text, re.DOTALL)
+    assert textarea is not None
+    shown = textarea.group(1).replace("&#39;", "'")
+    assert shown.endswith(
+        "Cordiali saluti,\nSara Rosatelli\nResponsabile IT\nResegone Retail S.r.l."
+    )
+    assert "mountainsSecurity S.r.l." not in shown
+    assert "Paolo Cervini" not in shown
+    # A warning, not a block: the draft can still be delivered as edited.
+    assert 'formaction="/risposta/consegna"' in text
+    drafted = simulator.audit_events()[-1]
+    assert drafted["details"]["role_warnings"] == 2
+
+
+def test_correct_draft_has_no_role_warning(tmp_path: Path) -> None:
+    body = (
+        "Buongiorno,\n\nrispondiamo alla vostra richiesta REQ-0007.\n"
+        "- 203[.]0[.]113[.]45: potete bloccarlo."
+    )
+    simulator = Simulator(tmp_path, FakeProvider(content=body))
+    client = simulator.client()
+    create_request(client, f"{NEW_IP}\n{NEW_SHA}")
+
+    text = post(client, "/risposta/bozza", reply_form()).text
+
+    assert "Controllare i ruoli" not in text
+    assert simulator.audit_events()[-1]["details"]["role_warnings"] == 0
+
+
+def test_system_prompt_fixes_the_identity_and_uses_fictitious_example() -> None:
+    prompt = system_prompt(DEMO_SIGNATORIES[RESEGONE_ID], "Resegone Retail S.r.l.")
+
+    assert prompt.startswith(
+        "Sei Sara Rosatelli, Responsabile IT presso Resegone Retail S.r.l. "
+        "Hai ricevuto da mountainsSecurity la richiesta qui sotto e rispondi "
+        "tu, per conto della tua azienda."
+    )
+    assert "Non scrivere saluti finali né firma" in prompt
+    for example_value in ("198[.]51[.]100[.]250", "192[.]0[.]2[.]250", "0" * 63 + "1"):
+        assert example_value in prompt
+        assert example_value.replace("[.]", ".") not in {NEW_IP, NEW_SHA}
+
+
+# --- navigation between requests and mail ----------------------------------
+
+
+def test_reply_page_lists_open_requests_as_links(simulator: Simulator) -> None:
+    client = simulator.client()
+    create_request(client, f"{NEW_IP}\n{NEW_SHA}")
+    post(
+        client,
+        "/richiesta/crea",
+        {"cliente": "CUS-0002", "ioc": "198.51.100.77", "azione": "IPV4:198.51.100.77=BLOCK"},
+    )
+
+    page = client.get("/risposta?richiesta=REQ-0007").text
+
+    assert ">Apri<" not in page
+    assert 'name="richiesta" ' not in page.split('action="/risposta/bozza"')[0]
+    assert '<a class="tab" href="/risposta?richiesta=REQ-0007" aria-current="page">' in page
+    assert '<a class="tab" href="/risposta?richiesta=REQ-0008">' in page
+    assert "Indicatori della richiesta REQ-0007" in page
+
+    other = client.get("/risposta?richiesta=REQ-0008").text
+    assert '<a class="tab" href="/risposta?richiesta=REQ-0008" aria-current="page">' in other
+    assert "Indicatori della richiesta REQ-0008" in other
+
+    unknown = client.get("/risposta?richiesta=REQ-9999").text
+    assert "La richiesta indicata non è aperta" in unknown
+
+
+def test_mail_rows_link_to_reply_and_preview_states_direction(tmp_path: Path) -> None:
+    simulator = Simulator(tmp_path, FakeProvider(content="Buongiorno,\n203[.]0[.]113[.]45 bloccatelo."))
+    client = simulator.client()
+    create_request(client, f"{NEW_IP}\n{NEW_SHA}")
+
+    mail = client.get("/posta").text
+    assert '<a href="/risposta?richiesta=REQ-0007">Simula la risposta</a>' in mail
+
+    outgoing = client.get("/posta?cartella=outbox&file=REQ-0007.eml").text
+    assert "in uscita</span> da <strong>mountainsSecurity</strong> a <strong>Resegone Retail S.r.l.</strong>" in outgoing
+    assert outgoing.index("Anteprima REQ-0007.eml") < outgoing.index("<caption>Posta in uscita</caption>")
+
+    post(client, "/risposta/consegna", reply_form(bozza="Buongiorno,\n203[.]0[.]113[.]45 bloccatelo."))
+    incoming = client.get("/posta?cartella=inbox&file=MSG-0008.eml").text
+    assert "in arrivo</span> da <strong>Resegone Retail S.r.l.</strong> a <strong>mountainsSecurity</strong>" in incoming

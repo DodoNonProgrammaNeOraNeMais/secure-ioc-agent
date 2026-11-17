@@ -34,17 +34,27 @@
 <span class="hint">Accettati solo IPv4 e SHA-256, controllati con lo stesso validatore del sistema. Forme defanged ammesse (203[.]0[.]113[.]5). Domini, URL e altro vengono scartati.</span>
 </div>
 <div class="actions">
-<button type="submit" class="button">Anteprima degli indicatori</button>
+<button type="submit" class="button" formnovalidate>Anteprima degli indicatori</button>
 </div>
 </div>
 </section>
 {% if parsed %}
 <section class="card">
 <div class="card-head"><h2>Indicatori riconosciuti · {{ parsed.accepted | length }} validi, {{ parsed.rejected | length }} scartati{% if parsed.merged_duplicates %}, {{ parsed.merged_duplicates | length }} duplicati uniti{% endif %}</h2></div>
-{% if rows or parsed.rejected %}
+{% if parsed.rejected %}
+<div role="alert" class="alert alert-error discarded" id="righe-scartate">
+<p><strong>{{ parsed.rejected | length }} {{ "riga scartata" if parsed.rejected | length == 1 else "righe scartate" }}: non saranno inviate al cliente.</strong> Correggerle nell'elenco e rifare l'anteprima, oppure confermare qui sotto di averle viste.</p>
+<ol class="discarded-list" aria-label="Righe scartate e motivo">
+{% for line in parsed.rejected %}
+<li><span class="nowrap">Riga {{ line.line_number }}:</span> <span class="mono discarded-text">{{ line.text }}</span><span class="discarded-reason">{{ line.reason }}</span></li>
+{% endfor %}
+</ol>
+</div>
+{% endif %}
+{% if rows %}
 <div class="table-scroll">
 <table>
-<caption>Indicatori riconosciuti e scartati</caption>
+<caption>Indicatori riconosciuti</caption>
 <thead><tr>
 <th scope="col">Indicatore</th>
 <th scope="col">Tipo rilevato</th>
@@ -62,21 +72,18 @@
 <td><span class="badge badge-ok">valido</span></td>
 </tr>
 {% endfor %}
-{% for line in parsed.rejected %}
-<tr>
-<td class="mono">{{ line.text }}</td>
-<td class="nowrap">riga {{ line.line_number }}</td>
-<td>escluso</td>
-<td><span class="badge badge-bad">scartato: {{ line.reason }}</span></td>
-</tr>
-{% endfor %}
 </tbody>
 </table>
 </div>
 {% else %}
-<div class="empty">Nessun indicatore nell'elenco.</div>
+<div class="empty">Nessun indicatore valido nell'elenco.</div>
 {% endif %}
 <div class="card-body">
+{% if parsed.rejected and rows %}
+<div class="field check-field">
+<label><input type="checkbox" name="scartate_viste" value="{{ parsed.rejected | length }}" required> Ho visto le {{ parsed.rejected | length }} {{ "riga scartata" if parsed.rejected | length == 1 else "righe scartate" }}: inviare solo i {{ rows | length }} indicatori validi</label>
+</div>
+{% endif %}
 <div class="actions">
 <button type="submit" formaction="/richiesta/crea" class="button button-primary"{% if not rows %} disabled{% endif %}>Crea richiesta e invia</button>
 </div>
