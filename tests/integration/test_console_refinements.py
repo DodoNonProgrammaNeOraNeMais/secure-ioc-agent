@@ -458,6 +458,40 @@ def test_confirmation_of_an_approved_plan_lists_the_operations(
     assert any("203.0.113.18" in line for line in lines)
 
 
+def test_confirmation_of_plan_creation_says_the_server_assigns_the_id(
+    tmp_path: Path,
+) -> None:
+    environment = create_console_environment(tmp_path)
+    describe = create_plan_confirmation_context(environment.data_session_factory)
+
+    lines = describe(
+        "create_decision_plan",
+        {"message_id": "MSG-0001", "request_id": "REQ-0001", "decisions": []},
+    )
+
+    assert tuple(lines) == (
+        "ID del piano: assegnato dal server alla creazione.",
+    )
+
+
+def test_confirmation_of_plan_creation_warns_about_a_model_plan_id(
+    tmp_path: Path,
+) -> None:
+    environment = create_console_environment(tmp_path)
+    describe = create_plan_confirmation_context(environment.data_session_factory)
+
+    lines = describe(
+        "create_decision_plan",
+        {"plan_id": "PLAN-0001", "message_id": "MSG-0001"},
+    )
+
+    assert "ID del piano: assegnato dal server alla creazione." in lines
+    assert (
+        "ATTENZIONE: il modello ha indicato un plan_id: il server "
+        "rifiuterà la chiamata."
+    ) in lines
+
+
 def subdirectory(tmp_path: Path, name: str) -> Path:
     path = tmp_path / name
     path.mkdir()

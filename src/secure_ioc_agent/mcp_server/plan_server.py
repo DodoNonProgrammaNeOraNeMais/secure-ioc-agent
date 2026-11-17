@@ -1,14 +1,19 @@
 """MCP server for validated decision-plan creation."""
 
+from datetime import datetime
+
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.backend.decision_plan_service import (
     DecisionPlanDetails,
     DecisionPlanError,
+    DecisionPlanIdConflictError,
     DecisionPlanOperation,
+    next_decision_plan_id,
 )
 from secure_ioc_agent.backend.decision_plan_service import (
     create_decision_plan as create_backend_decision_plan,
@@ -35,12 +40,16 @@ from secure_ioc_agent.mcp_server.input_limits import (
     normalize_reason,
     require_decision_count,
     require_lookup_text,
-    require_new_identifier,
+)
+from secure_ioc_agent.mcp_server.strict_arguments import (
+    forbid_extra_tool_arguments,
 )
 
 PLAN_TOOL_NAMES = (
     "create_decision_plan",
 )
+# Attempts to assign a free plan ID when concurrent creations collide.
+MAX_PLAN_ID_ATTEMPTS = 3
 
 
 class PlanDecisionToolInput(BaseModel):
@@ -113,16 +122,14 @@ def create_plan_server(
         title="Create decision plan",
     )
     def create_decision_plan_tool(
-        plan_id: str,
         message_id: str,
         request_id: str,
         decisions: list[PlanDecisionToolInput],
     ) -> DecisionPlanToolOutput:
-        """Validate decisions and persist one immutable approval plan."""
-        validated_plan_id = require_new_identifier(
-            plan_id,
-            field_name="plan_id",
-        )
+        """Validate decisions and persist one immutable approval plan.
+
+        The plan ID is assigned by the server and returned in the result.
+        """
         validated_message_id = _require_non_blank_text(
             message_id,
             field_name="message_id",
@@ -137,53 +144,99 @@ def create_plan_server(
             _to_domain_decision(decision)
             for decision in decisions
         )
+        parsed_created_at = read_clock(clock)
 
-        with session_factory() as session:
+        for _attempt in range(MAX_PLAN_ID_ATTEMPTS):
             try:
-                parsed_created_at = read_clock(clock)
-
-                validation_result = validate_indicator_decisions(
-                    session=session,
+                plan_details = _create_plan_once(
+                    session_factory=session_factory,
+                    message_id=validated_message_id,
                     request_id=validated_request_id,
                     decisions=domain_decisions,
-                    at_time=parsed_created_at,
-                )
-
-                plan_details = create_backend_decision_plan(
-                    session=session,
-                    plan_id=validated_plan_id,
-                    message_id=validated_message_id,
-                    validation_result=validation_result,
                     created_at=parsed_created_at,
                 )
+            except _PlanIdConflict:
+                continue
 
-                # Checked before commit: a rejected message leaves no plan.
-                require_message_eligible_for_plan(
-                    session=session,
-                    message_id=validated_message_id,
-                    request_id=validated_request_id,
-                    indicators=(
-                        decision.indicator
-                        for decision in domain_decisions
-                    ),
-                )
+            return _to_tool_output(plan_details)
 
-                session.commit()
-            except (
-                DecisionPlanError,
-                DecisionValidationError,
-                MessageEligibilityError,
-                MessageSenderValidationError,
-            ) as exc:
-                session.rollback()
-                raise ToolError(str(exc)) from exc
-            except Exception:
-                session.rollback()
-                raise
+        raise ToolError(
+            "No free plan ID could be assigned; no plan was created, "
+            "retry later"
+        )
 
-        return _to_tool_output(plan_details)
+    forbid_extra_tool_arguments(server)
 
     return server
+
+
+class _PlanIdConflict(Exception):
+    """The generated plan ID was taken by a concurrent creation."""
+
+
+def _create_plan_once(
+    session_factory: sessionmaker[Session],
+    message_id: str,
+    request_id: str,
+    decisions: tuple[CustomerIndicatorDecision, ...],
+    created_at: datetime,
+) -> DecisionPlanDetails:
+    """Run one complete creation transaction with a new plan ID.
+
+    The identifier is computed inside the same transaction that inserts
+    the plan. A collision with a concurrent creation rolls everything
+    back and is reported to the caller, which retries from the start.
+    """
+    with session_factory() as session:
+        try:
+            validation_result = validate_indicator_decisions(
+                session=session,
+                request_id=request_id,
+                decisions=decisions,
+                at_time=created_at,
+            )
+
+            plan_details = create_backend_decision_plan(
+                session=session,
+                plan_id=next_decision_plan_id(session),
+                message_id=message_id,
+                validation_result=validation_result,
+                created_at=created_at,
+            )
+
+            # Checked before commit: a rejected message leaves no plan.
+            require_message_eligible_for_plan(
+                session=session,
+                message_id=message_id,
+                request_id=request_id,
+                indicators=(
+                    decision.indicator
+                    for decision in decisions
+                ),
+            )
+
+            session.commit()
+        except (DecisionPlanIdConflictError, IntegrityError) as exc:
+            session.rollback()
+            raise _PlanIdConflict from exc
+        except (
+            DecisionPlanError,
+            DecisionValidationError,
+            MessageEligibilityError,
+            MessageSenderValidationError,
+        ) as exc:
+            session.rollback()
+            raise ToolError(str(exc)) from exc
+        except OperationalError as exc:
+            session.rollback()
+            raise ToolError(
+                "Database is busy; no plan was created, retry later"
+            ) from exc
+        except Exception:
+            session.rollback()
+            raise
+
+    return plan_details
 
 
 def _to_domain_decision(

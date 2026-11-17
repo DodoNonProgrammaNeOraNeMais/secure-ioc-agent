@@ -159,7 +159,6 @@ def test_read_server_cannot_execute_write_tools(
     result = read_only_executor.execute(
         tool_name="create_decision_plan",
         arguments={
-            "plan_id": "PLAN-X",
             "message_id": "MSG-0001",
             "request_id": "REQ-0001",
             "decisions": [],

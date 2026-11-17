@@ -20,6 +20,8 @@ __pycache__/
 *.sqlite3
 logs/
 runtime/
+# Simulated mailbox of the demo simulator (.eml files)
+data/mail/
 
 # Model files
 *.gguf

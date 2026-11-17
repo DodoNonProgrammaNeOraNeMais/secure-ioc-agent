@@ -145,7 +145,6 @@ async def test_real_plan_stdio_subprocess_creates_plan(
         result = await client.call_tool(
             "create_decision_plan",
             {
-                "plan_id": "PLAN-0001",
                 "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
                 "decisions": [

@@ -768,7 +768,6 @@ def test_end_to_end_request_draft_delivery_and_agent_plan(tmp_path: Path) -> Non
             _tool_call(
                 "create_decision_plan",
                 {
-                    "plan_id": "PLAN-0007",
                     "message_id": "MSG-0008",
                     "request_id": "REQ-0007",
                     "decisions": [
@@ -782,7 +781,7 @@ def test_end_to_end_request_draft_delivery_and_agent_plan(tmp_path: Path) -> Non
                     ],
                 },
             ),
-            _final("Piano PLAN-0007 creato, in attesa di approvazione."),
+            _final("Piano creato, in attesa di approvazione."),
         ]
     )
     harness = ToolAwareAgentHarness(
@@ -804,8 +803,11 @@ def test_end_to_end_request_draft_delivery_and_agent_plan(tmp_path: Path) -> Non
     assert result.stop_reason is ToolAgentStopReason.COMPLETED
 
     with session_factory() as session:
-        plan = session.scalar(select(DecisionPlan).where(DecisionPlan.id == "PLAN-0007"))
+        plan = session.scalar(
+            select(DecisionPlan).where(DecisionPlan.message_id == "MSG-0008")
+        )
         assert plan is not None
+        assert re.fullmatch(r"PLAN-\d{4}", plan.id)
         assert plan.status is DecisionPlanStatus.AWAITING_APPROVAL
         assert plan.message_id == "MSG-0008"
 

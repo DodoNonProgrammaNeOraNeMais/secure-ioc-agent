@@ -1,4 +1,4 @@
-"""Plan details shown to the analyst before applying an approved plan."""
+"""Plan details shown to the analyst before creating or applying a plan."""
 
 import json
 from collections.abc import Callable, Sequence
@@ -17,6 +17,7 @@ ConfirmationContextProvider = Callable[
 ]
 
 APPLY_TOOL_NAME = "apply_approved_decision_plan"
+CREATE_TOOL_NAME = "create_decision_plan"
 
 
 def create_plan_confirmation_context(
@@ -33,6 +34,9 @@ def create_plan_confirmation_context(
         tool_name: str,
         arguments: dict[str, JsonValue],
     ) -> Sequence[str]:
+        if tool_name == CREATE_TOOL_NAME:
+            return _describe_plan_creation(arguments)
+
         if tool_name != APPLY_TOOL_NAME:
             return ()
 
@@ -84,6 +88,25 @@ def create_plan_confirmation_context(
         return tuple(lines)
 
     return describe
+
+
+def _describe_plan_creation(
+    arguments: dict[str, JsonValue],
+) -> Sequence[str]:
+    """Say who chooses the plan ID before a plan is created.
+
+    The ID is not among the parameters shown above: the server assigns
+    it in the creation transaction and returns it in the result.
+    """
+    lines = ["ID del piano: assegnato dal server alla creazione."]
+
+    if "plan_id" in arguments:
+        lines.append(
+            "ATTENZIONE: il modello ha indicato un plan_id: il server "
+            "rifiuterà la chiamata."
+        )
+
+    return tuple(lines)
 
 
 def format_operation_lines(

@@ -30,7 +30,7 @@ def test_requires_exact_approval(
     result = provider.confirm(
         tool_name="create_decision_plan",
         arguments={
-            "plan_id": "PLAN-0001",
+            "message_id": "MSG-0001",
         },
     )
 
@@ -40,7 +40,7 @@ def test_requires_exact_approval(
         for line in output_lines
     )
     assert any(
-        "PLAN-0001" in line
+        "MSG-0001" in line
         for line in output_lines
     )
 

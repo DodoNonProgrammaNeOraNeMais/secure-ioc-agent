@@ -168,17 +168,15 @@ def create_secure_ioc_tool_definitions(
                 "Persist an immutable decision plan awaiting "
                 "separate human approval. The message must come from "
                 "an authorized contact, must not be already processed "
-                "and must cite every decided indicator. The creation "
-                "time is the server clock. This writes a plan record "
-                "but does not modify security lists."
+                "and must cite every decided indicator. The server "
+                "assigns the plan ID and returns it in the result: do "
+                "not pass one. The creation time is the server clock. "
+                "This writes a plan record but does not modify "
+                "security lists."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
-                    "plan_id": {
-                        "type": "string",
-                        "minLength": 1,
-                    },
                     "message_id": {
                         "type": "string",
                         "minLength": 1,
@@ -231,7 +229,6 @@ def create_secure_ioc_tool_definitions(
                     },
                 },
                 "required": [
-                    "plan_id",
                     "message_id",
                     "request_id",
                     "decisions",

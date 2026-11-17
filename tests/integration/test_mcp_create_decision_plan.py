@@ -6,11 +6,13 @@ from mcp import Client
 from mcp.server import MCPServer
 from mcp.types import TextContent
 from sqlalchemy import Engine, func, select
+from sqlalchemy.orm import Session
 
 from secure_ioc_agent.backend.database import (
     create_session_factory,
     create_sqlite_engine,
 )
+from secure_ioc_agent.backend.decision_plan_service import next_decision_plan_id
 from secure_ioc_agent.backend.decision_plans import (
     DecisionPlan,
     DecisionPlanStatus,
@@ -29,6 +31,7 @@ from secure_ioc_agent.backend.models import (
 )
 from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
+from secure_ioc_agent.mcp_server import plan_server
 from secure_ioc_agent.mcp_server.plan_server import (
     PLAN_TOOL_NAMES,
     create_plan_server,
@@ -163,7 +166,6 @@ async def test_creates_immutable_decision_plan(
         result = await client.call_tool(
             "create_decision_plan",
             {
-                "plan_id": "PLAN-0001",
                 "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
                 "decisions": [
@@ -230,7 +232,6 @@ async def test_rejects_blocking_decisions_without_persisting_plan(
         result = await client.call_tool(
             "create_decision_plan",
             {
-                "plan_id": "PLAN-0001",
                 "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
                 "decisions": [
@@ -265,53 +266,159 @@ async def test_rejects_blocking_decisions_without_persisting_plan(
 
 
 @pytest.mark.anyio
-async def test_rejects_duplicate_plan_id_without_extra_record(
+async def test_assigns_sequential_plan_ids_on_the_server(
     tmp_path: Path,
 ) -> None:
     server, engine = create_seeded_server(tmp_path)
 
-    arguments = {
-        "plan_id": "PLAN-0001",
-        "message_id": "MSG-0001",
-        "request_id": "REQ-0001",
-        "decisions": [
-            {
-                "indicator_type": "IPV4",
-                "normalized_value": "203.0.113.18",
-                "action": "BLOCK",
-                "reason": None,
-            }
-        ],
-    }
-
     async with Client(server) as client:
         first_result = await client.call_tool(
             "create_decision_plan",
-            arguments,
+            _block_ipv4_arguments(),
         )
-        duplicate_result = await client.call_tool(
+        second_result = await client.call_tool(
             "create_decision_plan",
-            arguments,
+            _block_ipv4_arguments(),
         )
 
     assert first_result.is_error is False
-    assert duplicate_result.is_error is True
-
-    error_content = duplicate_result.content[0]
-
-    assert isinstance(error_content, TextContent)
-    assert "already exists" in error_content.text
+    assert second_result.is_error is False
+    assert first_result.structured_content is not None
+    assert second_result.structured_content is not None
+    assert first_result.structured_content["plan_id"] == "PLAN-0001"
+    assert second_result.structured_content["plan_id"] == "PLAN-0002"
 
     session_factory = create_session_factory(engine)
 
     with session_factory() as session:
-        plan_count = session.scalar(
-            select(func.count()).select_from(DecisionPlan)
-        )
+        stored_ids = set(session.scalars(select(DecisionPlan.id)))
 
-    assert plan_count == 1
+    assert stored_ids == {"PLAN-0001", "PLAN-0002"}
 
     engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_assigns_next_free_id_after_existing_plans(
+    tmp_path: Path,
+) -> None:
+    server, engine = create_seeded_server(tmp_path)
+    _add_plan_record(engine, "PLAN-0007")
+    _add_plan_record(engine, "PLAN-MANUALE")
+
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "create_decision_plan",
+            _block_ipv4_arguments(),
+        )
+
+    assert result.is_error is False
+    assert result.structured_content is not None
+    assert result.structured_content["plan_id"] == "PLAN-0008"
+
+    engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_retries_with_new_id_when_concurrent_creation_takes_it(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server, engine = create_seeded_server(tmp_path)
+    _add_plan_record(engine, "PLAN-0001")
+    real_next_id = next_decision_plan_id
+    proposed: list[str] = []
+
+    def stale_then_real(session: Session) -> str:
+        # The first value simulates a concurrent creation that took the
+        # identifier after it was computed.
+        value = "PLAN-0001" if not proposed else real_next_id(session)
+        proposed.append(value)
+        return value
+
+    monkeypatch.setattr(plan_server, "next_decision_plan_id", stale_then_real)
+
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "create_decision_plan",
+            _block_ipv4_arguments(),
+        )
+
+    assert result.is_error is False
+    assert result.structured_content is not None
+    assert result.structured_content["plan_id"] == "PLAN-0002"
+    assert proposed == ["PLAN-0001", "PLAN-0002"]
+
+    session_factory = create_session_factory(engine)
+
+    with session_factory() as session:
+        assert session.scalar(
+            select(func.count()).select_from(DecisionPlan)
+        ) == 2
+
+    engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_gives_up_without_plan_when_every_id_collides(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    server, engine = create_seeded_server(tmp_path)
+    _add_plan_record(engine, "PLAN-0001")
+    attempts: list[str] = []
+
+    def always_taken(session: Session) -> str:
+        assert session is not None
+        attempts.append("PLAN-0001")
+        return "PLAN-0001"
+
+    monkeypatch.setattr(plan_server, "next_decision_plan_id", always_taken)
+
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "create_decision_plan",
+            _block_ipv4_arguments(),
+        )
+
+    assert result.is_error is True
+
+    error_content = result.content[0]
+
+    assert isinstance(error_content, TextContent)
+    assert "No free plan ID" in error_content.text
+    assert len(attempts) == plan_server.MAX_PLAN_ID_ATTEMPTS
+
+    session_factory = create_session_factory(engine)
+
+    with session_factory() as session:
+        assert session.scalar(
+            select(func.count()).select_from(DecisionPlan)
+        ) == 1
+
+    engine.dispose()
+
+
+def _add_plan_record(engine: Engine, plan_id: str) -> None:
+    """Store a plan written by another creator, outside the tool."""
+    session_factory = create_session_factory(engine)
+
+    with session_factory() as session:
+        session.add(
+            DecisionPlan(
+                id=plan_id,
+                request_id="REQ-0001",
+                message_id="MSG-0001",
+                customer_id="CUS-0001",
+                request_version=1,
+                operation_count=1,
+                payload_json="{}",
+                payload_hash="0" * 64,
+                status=DecisionPlanStatus.AWAITING_APPROVAL,
+                created_at=SERVER_TIME,
+            )
+        )
+        session.commit()
 
 
 @pytest.mark.anyio
@@ -358,7 +465,6 @@ async def test_rejects_message_for_different_request(
         result = await client.call_tool(
             "create_decision_plan",
             {
-                "plan_id": "PLAN-0001",
                 "message_id": "MSG-0002",
                 "request_id": "REQ-0001",
                 "decisions": [
@@ -393,7 +499,6 @@ async def test_rejects_empty_decisions(
         result = await client.call_tool(
             "create_decision_plan",
             {
-                "plan_id": "PLAN-0001",
                 "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
                 "decisions": [],
@@ -412,7 +517,6 @@ async def test_rejects_empty_decisions(
 
 def _block_ipv4_arguments(message_id: str = "MSG-0001") -> dict[str, object]:
     return {
-        "plan_id": "PLAN-0001",
         "message_id": message_id,
         "request_id": "REQ-0001",
         "decisions": [
@@ -577,19 +681,15 @@ async def test_accepts_defanged_indicator_in_message(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("plan_id", "decision_reason", "decision_count", "expected_text"),
+    ("decision_reason", "decision_count", "expected_text"),
     [
-        ("P" * 21, None, 1, "plan_id must use uppercase"),
-        ("PLAN-\x1b[2J", None, 1, "plan_id must use uppercase"),
-        ("plan-lower", None, 1, "plan_id must use uppercase"),
-        ("PLAN-0001", "x" * 501, 1, "reason must be printable"),
-        ("PLAN-0001", "fattura\u202egnp.exe", 1, "reason must be printable"),
-        ("PLAN-0001", None, 129, "at most 128 items"),
+        ("x" * 501, 1, "reason must be printable"),
+        ("fattura\u202egnp.exe", 1, "reason must be printable"),
+        (None, 129, "at most 128 items"),
     ],
 )
 async def test_rejects_inputs_outside_server_limits(
     tmp_path: Path,
-    plan_id: str,
     decision_reason: str | None,
     decision_count: int,
     expected_text: str,
@@ -606,7 +706,6 @@ async def test_rejects_inputs_outside_server_limits(
         server,
         engine,
         {
-            "plan_id": plan_id,
             "message_id": "MSG-0001",
             "request_id": "REQ-0001",
             "decisions": [decision] * decision_count,

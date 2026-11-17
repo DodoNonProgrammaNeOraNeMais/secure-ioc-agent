@@ -24,6 +24,9 @@ from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.input_limits import (
     require_lookup_text,
 )
+from secure_ioc_agent.mcp_server.strict_arguments import (
+    forbid_extra_tool_arguments,
+)
 
 APPLY_TOOL_NAMES = (
     "apply_approved_decision_plan",
@@ -158,6 +161,8 @@ def create_apply_server(
                 raise
 
         return _to_tool_output(result)
+
+    forbid_extra_tool_arguments(server)
 
     return server
 

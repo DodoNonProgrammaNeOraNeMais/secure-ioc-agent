@@ -17,6 +17,7 @@ from secure_ioc_agent.backend.decision_validation import (
     DecisionValidationResult,
     DecisionValidationStatus,
 )
+from secure_ioc_agent.backend.identifiers import next_sequential_identifier
 from secure_ioc_agent.backend.models import (
     ReceivedMessage,
     ValidationRequest,
@@ -24,6 +25,7 @@ from secure_ioc_agent.backend.models import (
 from secure_ioc_agent.ingestion.indicator import Indicator
 
 DEFAULT_EXCEPTION_DURATION_DAYS = 30
+PLAN_ID_PREFIX = "PLAN"
 
 
 class PlanOperationAction(StrEnum):
@@ -35,6 +37,10 @@ class PlanOperationAction(StrEnum):
 
 class DecisionPlanError(ValueError):
     """Raised when a safe decision plan cannot be created."""
+
+
+class DecisionPlanIdConflictError(DecisionPlanError):
+    """Raised when the plan ID is already used by another plan."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,7 +149,7 @@ def create_decision_plan(
         )
 
     if session.get(DecisionPlan, validated_plan_id) is not None:
-        raise DecisionPlanError(
+        raise DecisionPlanIdConflictError(
             f"Decision plan already exists: {validated_plan_id}"
         )
 
@@ -203,6 +209,20 @@ def create_decision_plan(
         payload_json=plan.payload_json,
         payload_hash=plan.payload_hash,
         created_at=validated_created_at,
+    )
+
+
+def next_decision_plan_id(session: Session) -> str:
+    """Return the next free PLAN-NNNN identifier.
+
+    The value is read in the caller's transaction. Two concurrent
+    creators may compute the same value: the second insert is refused
+    and the caller retries with a new identifier.
+    """
+    return next_sequential_identifier(
+        session,
+        DecisionPlan.id,
+        PLAN_ID_PREFIX,
     )
 
 

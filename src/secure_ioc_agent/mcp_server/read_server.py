@@ -33,6 +33,9 @@ from secure_ioc_agent.mcp_server.decision_validation_tool import (
 from secure_ioc_agent.mcp_server.input_limits import (
     require_lookup_text,
 )
+from secure_ioc_agent.mcp_server.strict_arguments import (
+    forbid_extra_tool_arguments,
+)
 
 
 class IndicatorToolOutput(BaseModel):
@@ -287,6 +290,7 @@ def create_read_server(
         session_factory=session_factory,
         clock=clock,
     )
+    forbid_extra_tool_arguments(server)
 
     return server
 

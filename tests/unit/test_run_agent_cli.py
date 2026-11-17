@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from secure_ioc_agent.cli.run_agent import (
+    DEFAULT_SYSTEM_PROMPT,
     ENV_API_KEY,
     ENV_BASE_URL,
     ENV_MODEL,
@@ -278,3 +279,15 @@ def test_main_refuses_a_repeated_run_id_before_anything_else(
     assert "contiene già il run ID RUN-0001" in capsys.readouterr().err
     assert audit_path.read_bytes() == before
     assert not database_path.exists()
+
+
+def test_system_prompt_leaves_the_plan_id_to_the_server() -> None:
+    assert "never pass a plan_id to create_decision_plan" in DEFAULT_SYSTEM_PROMPT
+    assert "plan_id returned in its result" in DEFAULT_SYSTEM_PROMPT
+
+
+def test_system_prompt_avoids_a_redundant_security_list_read() -> None:
+    assert (
+        "when you call it, do not call get_customer_security_lists"
+        in DEFAULT_SYSTEM_PROMPT
+    )
