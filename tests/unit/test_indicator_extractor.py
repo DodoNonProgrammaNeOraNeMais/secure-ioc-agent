@@ -157,3 +157,13 @@ def test_rejects_non_string_input(invalid_text: object) -> None:
         match="Text to analyze must be a string",
     ):
         extract_indicators(invalid_text)
+
+def test_ignores_addresses_that_must_never_be_blocked() -> None:
+    from secure_ioc_agent.ingestion.indicator_extractor import extract_indicators
+
+    found = extract_indicators(
+        "Traffico da 127.0.0.1, 0.0.0.0, 224.0.0.1, 255.255.255.255, "
+        "169.254.1.1 e 203.0.113.5."
+    )
+
+    assert [str(indicator.value) for indicator in found] == ["203.0.113.5"]

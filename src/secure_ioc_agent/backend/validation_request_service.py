@@ -32,6 +32,9 @@ from secure_ioc_agent.backend.request_lifecycle import change_request_status
 from secure_ioc_agent.ingestion.defang import refang
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.ingestion.indicator_extractor import extract_indicators
+from secure_ioc_agent.ingestion.indicator_validator import (
+    non_blockable_ipv4_reason,
+)
 
 MAX_REQUEST_INDICATORS = 50
 MAX_REQUEST_NOTE_CHARACTERS = 500
@@ -437,6 +440,14 @@ def _rejection_reason(value: str, candidate_count: int) -> str:
         return "punteggiatura in fondo alla riga: togliere . , ; :"
 
     if _IPV4_LIKE_PATTERN.fullmatch(value):
+        non_blockable = non_blockable_ipv4_reason(value)
+
+        if non_blockable is not None:
+            return (
+                f"{non_blockable}: non si blocca nel firewall di un "
+                "cliente, non è un IOC"
+            )
+
         if value.count(".") == 3 and _IPV4_LEADING_ZERO_PATTERN.search(value):
             return (
                 "indirizzo IPv4 con zeri iniziali: forma ambigua, scriverlo "

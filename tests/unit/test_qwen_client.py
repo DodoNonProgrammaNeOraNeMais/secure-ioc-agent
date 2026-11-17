@@ -113,3 +113,30 @@ def test_rejects_invalid_messages(
 
     with pytest.raises(ModelProviderError):
         provider.complete(messages)
+
+@pytest.mark.parametrize(
+    ("base_url", "reason"),
+    [
+        ("http://user:pw@127.0.0.1:8888/v1", "user name or password"),
+        ("http://user@127.0.0.1:8888/v1", "user name or password"),
+        ("http://:pw@127.0.0.1:8888/v1", "user name or password"),
+        ("http://127.0.0.1:8888/v1?key=x", "query"),
+        ("http://127.0.0.1:8888/v1#frag", "query"),
+        ("http://127.0.0.1:8888/v1;p=1", "query"),
+    ],
+)
+def test_rejects_credentials_query_or_fragment_in_base_url(
+    base_url: str,
+    reason: str,
+) -> None:
+    """RT-20261118-02 F-07: nothing secret may travel in the URL."""
+    configuration = QwenClientConfiguration(
+        base_url=base_url,
+        api_key="synthetic-test-key",
+        model="synthetic-qwen-model",
+    )
+
+    with pytest.raises(ValueError, match=reason) as raised:
+        QwenOpenAICompatibleProvider(configuration)
+
+    assert "pw" not in str(raised.value)

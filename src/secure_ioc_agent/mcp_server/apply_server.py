@@ -140,8 +140,8 @@ def create_apply_server(
                 ):
                     session.commit()
                     raise ToolError(
-                        f"{exc}; the decision plan is now FAILED and a new "
-                        "plan must be created for the current request"
+                        f"{exc}; the decision plan is now FAILED and can "
+                        "never be applied"
                     ) from exc
 
                 raise ToolError(str(exc)) from exc

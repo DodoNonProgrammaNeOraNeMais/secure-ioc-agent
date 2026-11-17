@@ -221,6 +221,18 @@ def _validate_configuration(
             "Model base URL must include a hostname"
         )
 
+    # The API key travels only in the Authorization header: credentials
+    # in the URL would leak through every repr, log or traceback.
+    if parsed_url.username is not None or parsed_url.password is not None:
+        raise ValueError(
+            "Model base URL must not contain a user name or password"
+        )
+
+    if parsed_url.query or parsed_url.fragment or parsed_url.params:
+        raise ValueError(
+            "Model base URL must not contain a query, parameters or fragment"
+        )
+
     if parsed_url.hostname not in {
         "localhost",
         "127.0.0.1",

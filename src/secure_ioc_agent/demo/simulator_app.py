@@ -8,8 +8,11 @@ ever displayed through the escaping of the shared templates.
 """
 
 import re
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from email.utils import format_datetime
 from pathlib import Path as FilePath
 from typing import Annotated
 
@@ -20,6 +23,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.console_audit import ConsoleAuditLog
 from secure_ioc_agent.audit.models import AuditEventType
+from secure_ioc_agent.backend.email_address import (
+    EmailAddressValidationError,
+    normalize_email_address,
+)
 from secure_ioc_agent.backend.message_ingestion import (
     DuplicateMessageError,
     MessageIngestionError,
@@ -58,7 +65,9 @@ from secure_ioc_agent.demo.customer_simulator import (
     normalize_guidance,
 )
 from secure_ioc_agent.demo.mailbox import (
+    COMPANY_SENDER,
     MailboxError,
+    MailboxListing,
     MailFolder,
     ParsedEmail,
     SimulatedMailbox,
@@ -102,13 +111,14 @@ MAX_LISTED_MESSAGES = 100
 MAX_COUNT_FIELD = 10
 _FILE_NAME = re.compile(r"^[A-Z]{2,6}-[0-9]{4,10}\.eml$")
 _EMPTY = ""
-_OUTCOMES = {
-    "creata": "Richiesta creata, email scritta nella casella simulata e stato SENT.",
-    "consegnata": (
-        "Risposta consegnata nella casella del sistema e registrata come "
-        "messaggio ricevuto: da qui lavorano l'agente e l'operatore."
-    ),
-}
+MAX_PENDING_OUTCOMES = 256
+_OUTCOME_CREATED = (
+    "Richiesta creata, email scritta nella casella simulata e stato SENT."
+)
+_OUTCOME_DELIVERED = (
+    "Risposta consegnata nella casella del sistema e registrata come "
+    "messaggio ricevuto: da qui lavorano l'agente e l'operatore."
+)
 _TYPE_LABELS = {"IPV4": "IPv4", "SHA256": "SHA-256"}
 
 
@@ -146,6 +156,43 @@ class MailRow:
     date: str
     status: str
     authorized: bool | None
+    file_mismatch: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class MailOutcome:
+    """Result of a write, shown once on the next mailbox page."""
+
+    message: str
+    discarded_lines: int | None = None
+
+
+class OutcomeStore:
+    """Outcomes kept server side per session and consumed when shown.
+
+    The mailbox page never reads an outcome from the URL: a crafted link
+    cannot show a success that did not happen. Kept in the memory of the
+    simulator process, bounded; lost when the process restarts.
+    """
+
+    def __init__(self, capacity: int = MAX_PENDING_OUTCOMES) -> None:
+        self._capacity = capacity
+        self._items: OrderedDict[str, MailOutcome] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def put(self, session_ref: str, outcome: MailOutcome) -> None:
+        """Keep the outcome of the session, replacing an unread one."""
+        with self._lock:
+            self._items.pop(session_ref, None)
+            self._items[session_ref] = outcome
+
+            while len(self._items) > self._capacity:
+                self._items.popitem(last=False)
+
+    def take(self, session_ref: str) -> MailOutcome | None:
+        """Return the outcome of the session once, then forget it."""
+        with self._lock:
+            return self._items.pop(session_ref, None)
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +240,7 @@ def create_simulator_app(
     session_dependency = Depends(core.require_session)
     csrf_dependency = Depends(core.csrf_dependency())
     models_by_label = {model.label: model for model in models}
+    outcomes = OutcomeStore()
 
     # --- new request -----------------------------------------------------
 
@@ -307,9 +355,13 @@ def create_simulator_app(
                 status_code=400,
             )
 
+        outcomes.put(
+            context.session_ref,
+            MailOutcome(_OUTCOME_CREATED, discarded_lines=sent.discarded_lines),
+        )
+
         return RedirectResponse(
-            f"{MAIL_PATH}?cartella=outbox&file={sent.outbox_file}&esito=creata"
-            f"&scartate={sent.discarded_lines}",
+            f"{MAIL_PATH}?cartella=outbox&file={sent.outbox_file}",
             status_code=303,
         )
 
@@ -321,9 +373,8 @@ def create_simulator_app(
         context: Annotated[SessionContext, session_dependency],
         cartella: Annotated[str | None, Query(max_length=10)] = None,
         file: Annotated[str | None, Query(max_length=40)] = None,
-        esito: Annotated[str | None, Query(max_length=20)] = None,
-        scartate: Annotated[int | None, Query(ge=0, le=10_000)] = None,
     ) -> Response:
+        outcome = outcomes.take(context.session_ref)
         selected: ParsedEmail | None = None
         selected_name: str | None = None
         selected_folder: MailFolder | None = None
@@ -342,9 +393,26 @@ def create_simulator_app(
             except MailboxError:
                 error = "Il messaggio selezionato non è leggibile."
 
+        selected_registered = False
+        selected_mismatch = False
+
         with data_session_factory() as session:
-            outbox = _outbox_rows(session, mailbox)
-            inbox = _inbox_rows(session, mailbox)
+            outbox_listing = mailbox.list_folder(MailFolder.OUTBOX)
+            inbox_listing = mailbox.list_folder(MailFolder.INBOX)
+            outbox = _outbox_rows(session, mailbox, outbox_listing)
+            inbox = _inbox_rows(session, mailbox, inbox_listing)
+
+            if selected_folder is MailFolder.INBOX and selected_name is not None:
+                stored = session.get(
+                    ReceivedMessage, selected_name.removesuffix(".eml")
+                )
+
+                if stored is not None:
+                    # A registered message is shown as the system knows
+                    # it: from the database, never from the file.
+                    selected_registered = True
+                    selected_mismatch = not _file_matches(selected, stored)
+                    selected = _stored_as_email(stored, selected)
 
         if selected_name is not None:
             selected_customer = next(
@@ -374,11 +442,17 @@ def create_simulator_app(
                     if selected_name and selected_folder is MailFolder.OUTBOX
                     else None
                 ),
-                "outcome": _OUTCOMES.get(esito or _EMPTY),
+                "outcome": outcome.message if outcome else None,
                 "open_statuses": {status.value for status in OPEN_REQUEST_STATUSES},
-                "discarded_lines": scartate if esito == "creata" else None,
+                "discarded_lines": outcome.discarded_lines if outcome else None,
                 "error": error,
-                "mail_root": str(mailbox.root),
+                "mail_root": mailbox.display_root,
+                "selected_registered": selected_registered,
+                "selected_mismatch": selected_mismatch,
+                "outbox_hidden": _hidden_count(outbox_listing, len(outbox)),
+                "inbox_hidden": _hidden_count(inbox_listing, len(inbox)),
+                "outbox_scan_truncated": outbox_listing.scan_truncated,
+                "inbox_scan_truncated": inbox_listing.scan_truncated,
             },
             session_context=context,
         )
@@ -568,9 +642,10 @@ def create_simulator_app(
         except (SimulatorError, MailboxError, MessageIngestionError) as exc:
             error = f"Risposta non consegnata: {exc}"
         else:
+            outcomes.put(context.session_ref, MailOutcome(_OUTCOME_DELIVERED))
+
             return RedirectResponse(
-                f"{MAIL_PATH}?cartella=inbox&file={delivered.inbox_file}"
-                "&esito=consegnata",
+                f"{MAIL_PATH}?cartella=inbox&file={delivered.inbox_file}",
                 status_code=303,
             )
 
@@ -697,10 +772,60 @@ def _safe_parse(mailbox: SimulatedMailbox, folder: MailFolder, name: str) -> Par
         return None
 
 
-def _outbox_rows(session: Session, mailbox: SimulatedMailbox) -> list[MailRow]:
+def _hidden_count(listing: MailboxListing, shown: int) -> int:
+    """Return how many conforming files are not in the table."""
+    return max(listing.total_files - shown, 0)
+
+
+def _file_matches(parsed: ParsedEmail | None, stored: ReceivedMessage) -> bool:
+    """Return whether a file carries the message registered under its name."""
+    if parsed is None:
+        return False
+
+    try:
+        file_sender = normalize_email_address(parsed.sender)
+    except EmailAddressValidationError:
+        return False
+
+    return (
+        file_sender.casefold() == stored.sender.casefold()
+        and parsed.subject.strip() == stored.subject
+        and parsed.body.strip() == stored.body_text
+    )
+
+
+def _stored_as_email(
+    stored: ReceivedMessage,
+    parsed: ParsedEmail | None,
+) -> ParsedEmail:
+    """Return the registered message in the shape of a parsed email."""
+    return ParsedEmail(
+        sender=stored.sender,
+        recipients=(COMPANY_SENDER,),
+        subject=stored.subject,
+        date=_stored_date(stored),
+        message_id=parsed.message_id if parsed else _EMPTY,
+        body=stored.body_text,
+    )
+
+
+def _stored_date(stored: ReceivedMessage) -> str:
+    received_at = stored.received_at
+
+    if received_at.tzinfo is None:
+        received_at = received_at.replace(tzinfo=UTC)
+
+    return format_datetime(received_at.astimezone(UTC))
+
+
+def _outbox_rows(
+    session: Session,
+    mailbox: SimulatedMailbox,
+    listing: MailboxListing,
+) -> list[MailRow]:
     rows: list[MailRow] = []
 
-    for entry in mailbox.list_folder(MailFolder.OUTBOX)[:MAX_LISTED_MESSAGES]:
+    for entry in listing.entries[:MAX_LISTED_MESSAGES]:
         parsed = _safe_parse(mailbox, MailFolder.OUTBOX, entry.name)
         request_id = entry.name.removesuffix(".eml")
         stored = session.get(ValidationRequest, request_id)
@@ -721,16 +846,23 @@ def _outbox_rows(session: Session, mailbox: SimulatedMailbox) -> list[MailRow]:
     return rows
 
 
-def _inbox_rows(session: Session, mailbox: SimulatedMailbox) -> list[MailRow]:
+def _inbox_rows(
+    session: Session,
+    mailbox: SimulatedMailbox,
+    listing: MailboxListing,
+) -> list[MailRow]:
     rows: list[MailRow] = []
 
-    for entry in mailbox.list_folder(MailFolder.INBOX)[:MAX_LISTED_MESSAGES]:
+    for entry in listing.entries[:MAX_LISTED_MESSAGES]:
         parsed = _safe_parse(mailbox, MailFolder.INBOX, entry.name)
         message_id = entry.name.removesuffix(".eml")
         stored = session.get(ReceivedMessage, message_id)
         authorized: bool | None = None
+        mismatch = stored is not None and not _file_matches(parsed, stored)
 
-        if stored is not None and stored.request_id is not None:
+        # The badge refers to the registered sender: it is shown only when
+        # the file is the message registered under its name.
+        if stored is not None and stored.request_id is not None and not mismatch:
             try:
                 authorized = validate_stored_message_sender(
                     session=session, message_id=message_id
@@ -738,19 +870,29 @@ def _inbox_rows(session: Session, mailbox: SimulatedMailbox) -> list[MailRow]:
             except MessageSenderValidationError:
                 authorized = None
 
+        if stored is not None:
+            counterpart = stored.sender
+            subject = stored.subject
+            date = _stored_date(stored)
+        else:
+            counterpart = parsed.sender if parsed else "illeggibile"
+            subject = parsed.subject if parsed else "illeggibile"
+            date = parsed.date if parsed else _EMPTY
+
         rows.append(
             MailRow(
                 folder=MailFolder.INBOX.value,
                 name=entry.name,
                 reference=(stored.request_id or _EMPTY) if stored else _EMPTY,
                 customer_name=_message_customer(session, stored),
-                counterpart=parsed.sender if parsed else "illeggibile",
-                subject=parsed.subject if parsed else "illeggibile",
-                date=parsed.date if parsed else _EMPTY,
+                counterpart=counterpart,
+                subject=subject,
+                date=date,
                 status=(
                     stored.processing_status.value if stored else "non registrato"
                 ),
                 authorized=authorized,
+                file_mismatch=mismatch,
             )
         )
 

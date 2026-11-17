@@ -412,3 +412,26 @@ def test_operator_approves_an_awaiting_plan_from_the_console(
         for event in environment.audit_events(ConsoleKind.OPERATOR)
     )
     assert "Piani in attesa · 1" in client.get("/").text
+
+
+def test_only_the_console_demo_seed_marks_the_database(tmp_path: Path) -> None:
+    """The simulator starts only on a database carrying this marker."""
+    from secure_ioc_agent.backend.demo_marker import (
+        DEMO_MARKER_TABLE,
+        is_demo_database,
+    )
+
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "demo").mkdir()
+    plain = create_console_environment(tmp_path / "plain")
+
+    with plain.data_session_factory() as session:
+        bind = session.get_bind()
+        assert DEMO_MARKER_TABLE not in inspect(bind).get_table_names()
+
+    engine = plain.data_session_factory.kw["bind"]
+    assert is_demo_database(engine) is False
+
+    environment = seeded(tmp_path / "demo")
+    demo_engine = environment.data_session_factory.kw["bind"]
+    assert is_demo_database(demo_engine) is True

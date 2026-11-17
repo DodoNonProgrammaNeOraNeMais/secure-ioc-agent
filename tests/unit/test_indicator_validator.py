@@ -96,3 +96,48 @@ def test_normalize_ipv4_rejects_non_string_values(raw_value: object) -> None:
 def test_normalize_sha256_rejects_non_string_values(raw_value: object) -> None:
     with pytest.raises(IndicatorValidationError):
         normalize_sha256(raw_value)
+
+
+@pytest.mark.parametrize(
+    ("raw_value", "reason"),
+    [
+        ("0.0.0.0", "this network"),
+        ("0.255.1.2", "this network"),
+        ("127.0.0.1", "loopback"),
+        ("127.255.255.254", "loopback"),
+        ("169.254.10.20", "link-local"),
+        ("224.0.0.1", "multicast"),
+        ("239.255.255.250", "multicast"),
+        ("240.0.0.1", "reserved or broadcast"),
+        ("255.255.255.255", "reserved or broadcast"),
+    ],
+)
+def test_normalize_ipv4_rejects_addresses_that_must_never_be_blocked(
+    raw_value: str,
+    reason: str,
+) -> None:
+    """RT-20261118-02: blocking these would harm the customer's network."""
+    with pytest.raises(IndicatorValidationError, match=reason):
+        normalize_ipv4(raw_value)
+
+
+@pytest.mark.parametrize(
+    "raw_value",
+    [
+        "10.0.0.1",
+        "172.16.5.4",
+        "192.168.1.10",
+        "192.0.2.77",
+        "198.51.100.44",
+        "203.0.113.18",
+        "1.1.1.1",
+        "126.255.255.255",
+        "128.0.0.1",
+        "169.253.255.255",
+        "223.255.255.255",
+    ],
+)
+def test_normalize_ipv4_keeps_private_documentation_and_public_ranges(
+    raw_value: str,
+) -> None:
+    assert normalize_ipv4(raw_value) == raw_value

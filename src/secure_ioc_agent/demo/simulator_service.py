@@ -18,6 +18,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.console_audit import ConsoleAuditLog
@@ -36,10 +37,12 @@ from secure_ioc_agent.backend.models import (
     ReceivedMessage,
     ValidationRequest,
 )
+from secure_ioc_agent.backend.request_lifecycle import OPEN_REQUEST_STATUSES
 from secure_ioc_agent.backend.validation_request_service import (
     CreatedValidationRequest,
     IndicatorListParseResult,
     RequestCreationError,
+    RequestedIndicator,
     contact_valid_at,
     create_validation_request,
     parse_indicator_lines,
@@ -47,6 +50,7 @@ from secure_ioc_agent.backend.validation_request_service import (
 )
 from secure_ioc_agent.cli.seed_console_demo import DEMO_SIGNATORIES, DemoSignatory
 from secure_ioc_agent.demo.mailbox import (
+    MailboxError,
     MailFolder,
     SimulatedMailbox,
     build_reply_email,
@@ -58,6 +62,7 @@ from secure_ioc_agent.demo.mailbox import (
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock
 
 LOOKALIKE_SENDER_KEY = "lookalike"
+MAX_CREATION_ATTEMPTS = 3
 DEFAULT_SIGNATORY = DemoSignatory("Ufficio IT", "Referente della sicurezza")
 
 
@@ -127,6 +132,49 @@ def create_and_send_request(
     parsed = parse_indicator_lines(indicator_text)
     require_rejections_acknowledged(parsed, acknowledged_rejections)
     requested = parse_proposed_actions(parsed, raw_actions)
+
+    # The request ID is computed inside the transaction: a concurrent
+    # creation may take it first. The whole transaction is then rolled
+    # back and repeated with a new ID, as the plan server does.
+    for attempt in range(1, MAX_CREATION_ATTEMPTS + 1):
+        try:
+            return _create_and_send_once(
+                session_factory=session_factory,
+                mailbox=mailbox,
+                audit_log=audit_log,
+                now=now,
+                user_id=user_id,
+                customer_id=customer_id,
+                note=note,
+                parsed=parsed,
+                requested=requested,
+            )
+        except IntegrityError as exc:
+            if attempt == MAX_CREATION_ATTEMPTS:
+                raise RequestCreationError(
+                    "un'altra creazione simultanea ha usato lo stesso "
+                    "numero di richiesta: nulla è stato creato, riprovare"
+                ) from exc
+        except OperationalError as exc:
+            raise RequestCreationError(
+                "il database è occupato: nulla è stato creato, riprovare"
+            ) from exc
+
+    raise RequestCreationError("Richiesta non creata")
+
+
+def _create_and_send_once(
+    session_factory: sessionmaker[Session],
+    mailbox: SimulatedMailbox,
+    audit_log: ConsoleAuditLog,
+    now: datetime,
+    user_id: str,
+    customer_id: object,
+    note: object,
+    parsed: IndicatorListParseResult,
+    requested: tuple[RequestedIndicator, ...],
+) -> SentRequest:
+    """Run one complete creation transaction; see create_and_send_request."""
     written: list[tuple[Path, str]] = []
 
     def send(created: CreatedValidationRequest) -> None:
@@ -171,11 +219,11 @@ def create_and_send_request(
                 },
             )
             session.commit()
-        except BaseException:
+        except BaseException as exc:
             session.rollback()
 
             for path, _ in written:
-                mailbox.discard_written(path)
+                _discard_after_failure(mailbox, path, exc)
 
             raise
 
@@ -277,6 +325,13 @@ def deliver_customer_reply(
 
     with session_factory() as session:
         validation_request = _require_request(session, request_id)
+
+        if validation_request.status not in OPEN_REQUEST_STATUSES:
+            raise SimulatorError(
+                f"Richiesta chiusa: {validation_request.id} è in stato "
+                f"{validation_request.status.value} e non accetta risposte"
+            )
+
         sender = _chosen_sender(session, validation_request.id, sender_key, now)
         _require_within_limit(sender, validation_request.id, reply_body)
 
@@ -328,9 +383,9 @@ def deliver_customer_reply(
                 },
             )
             session.commit()
-        except BaseException:
+        except BaseException as exc:
             session.rollback()
-            mailbox.discard_written(path)
+            _discard_after_failure(mailbox, path, exc)
             raise
 
     return DeliveredReply(
@@ -341,6 +396,24 @@ def deliver_customer_reply(
         eml_sha256=eml_hash,
         source_hash=registered.source_hash,
     )
+
+
+def _discard_after_failure(
+    mailbox: SimulatedMailbox,
+    path: Path,
+    failure: BaseException,
+) -> None:
+    """Remove the file of a failed step without hiding why it failed.
+
+    The original exception stays the one raised to the caller; a failed
+    cleanup is attached to it as a note.
+    """
+    try:
+        mailbox.discard_written(path)
+    except (MailboxError, OSError) as cleanup_error:
+        failure.add_note(
+            f"Il file {path.name} non è stato rimosso: {cleanup_error}"
+        )
 
 
 def normalize_reply_body(raw_body: object) -> str:

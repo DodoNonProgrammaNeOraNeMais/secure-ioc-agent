@@ -6,11 +6,18 @@ File names and every header are generated here, never taken from an
 HTTP request. A file is written under a temporary name and then linked
 to its final name, which fails when the name already exists: a message
 is never overwritten.
+
+The two folders must stay plain directories inside the mailbox: no
+symbolic link, no NTFS junction or other reparse point, checked at start
+and again right before every read, write or listing. A file is read only
+through a descriptor whose own metadata says it is a regular file with a
+single name, so a hard link to a file elsewhere is never shown.
 """
 
 import os
 import re
 import secrets
+import stat
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from email import policy
@@ -31,6 +38,12 @@ COMPANY_SENDER = "validazioni@mountainssecurity.example"
 COMPANY_NAME = "mountainsSecurity S.r.l."
 MAX_EML_BYTES = 1024 * 1024
 MAX_LISTED_FILES = 500
+# Upper bound on the directory entries examined for one listing.
+MAX_SCANNED_ENTRIES = 20_000
+_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+_OPEN_FLAGS = (
+    os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+)
 
 _FILE_STEM_PATTERN = re.compile(r"^[A-Z]{2,6}-[0-9]{4,10}$")
 _FILE_NAME_PATTERN = re.compile(r"^[A-Z]{2,6}-[0-9]{4,10}\.eml$")
@@ -69,6 +82,15 @@ class MailboxEntry:
 
 
 @dataclass(frozen=True, slots=True)
+class MailboxListing:
+    """The newest files of a folder and how many were found in all."""
+
+    entries: tuple[MailboxEntry, ...]
+    total_files: int
+    scan_truncated: bool
+
+
+@dataclass(frozen=True, slots=True)
 class ParsedEmail:
     """Fields read back from an .eml file."""
 
@@ -84,6 +106,9 @@ class SimulatedMailbox:
     """A folder with outbox/ and inbox/, both created when missing."""
 
     def __init__(self, root: str | Path) -> None:
+        # Shown in the pages as given on the command line: the resolved
+        # path would reveal the name of the user's folder.
+        self._display_root = str(Path(root))
         resolved = Path(root).expanduser().resolve()
 
         if resolved.exists() and not resolved.is_dir():
@@ -93,21 +118,55 @@ class SimulatedMailbox:
 
         for folder in MailFolder:
             directory = self._root / folder.value
-            directory.mkdir(parents=True, exist_ok=True)
 
-            if directory.is_symlink() or not directory.is_dir():
-                raise MailboxError(
-                    f"Mail folder {folder.value} is not a plain directory"
-                )
+            if not os.path.lexists(directory):
+                directory.mkdir(parents=True)
+
+            self._plain_directory(folder)
 
     @property
     def root(self) -> Path:
         """Return the resolved mailbox folder."""
         return self._root
 
+    @property
+    def display_root(self) -> str:
+        """Return the mailbox folder as it was given, for display."""
+        return self._display_root
+
     def directory(self, folder: MailFolder) -> Path:
         """Return the path of one folder."""
         return self._root / folder.value
+
+    def _plain_directory(self, folder: MailFolder) -> Path:
+        """Return the folder after checking it is still a plain directory.
+
+        Refused: a missing folder, a symbolic link, an NTFS junction or any
+        other reparse point, and a path that resolves anywhere else than
+        the expected place under the mailbox root.
+        """
+        directory = self.directory(folder)
+
+        try:
+            info = os.lstat(directory)
+            resolved = directory.resolve(strict=True)
+        except OSError as exc:
+            raise MailboxError(
+                f"Mail folder {folder.value} is not available"
+            ) from exc
+
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or stat.S_ISLNK(info.st_mode)
+            or getattr(info, "st_file_attributes", 0) & _REPARSE_POINT
+            or os.path.normcase(resolved) != os.path.normcase(directory)
+        ):
+            raise MailboxError(
+                f"Mail folder {folder.value} is not a plain directory "
+                "inside the mailbox"
+            )
+
+        return directory
 
     def write_new(self, folder: MailFolder, stem: str, data: bytes) -> Path:
         """Write ``stem``.eml atomically; refuse an existing name."""
@@ -117,10 +176,10 @@ class SimulatedMailbox:
         if len(data) > MAX_EML_BYTES:
             raise MailboxError("Message exceeds the mailbox size limit")
 
-        directory = self.directory(folder)
+        directory = self._plain_directory(folder)
         final_path = directory / f"{stem}.eml"
 
-        if final_path.exists():
+        if os.path.lexists(final_path):
             raise MailboxError(
                 f"{folder.value}/{final_path.name} already exists and is "
                 "never overwritten"
@@ -156,61 +215,132 @@ class SimulatedMailbox:
 
         Only called with the path returned by ``write_new`` in the same
         operation, after the database rollback: the message was never
-        delivered and its name must stay free for the next attempt.
+        delivered and its name must stay free for the next attempt. The
+        name itself is removed, never what it might point to.
         """
-        resolved = path.resolve()
+        folder = next(
+            (item for item in MailFolder if path.parent == self.directory(item)),
+            None,
+        )
 
-        if resolved.parent not in {
-            self.directory(folder) for folder in MailFolder
-        } or _FILE_NAME_PATTERN.fullmatch(resolved.name) is None:
+        if folder is None or _FILE_NAME_PATTERN.fullmatch(path.name) is None:
             raise MailboxError("Refusing to remove a file outside the mailbox")
 
-        resolved.unlink(missing_ok=True)
+        directory = self._plain_directory(folder)
+        (directory / path.name).unlink(missing_ok=True)
 
-    def list_folder(self, folder: MailFolder) -> list[MailboxEntry]:
-        """List the .eml files with a server-generated name, newest first."""
-        entries: list[MailboxEntry] = []
+    def list_folder(self, folder: MailFolder) -> MailboxListing:
+        """List the newest files with a server-generated name.
 
-        with os.scandir(self.directory(folder)) as iterator:
+        All the conforming names are collected (up to
+        ``MAX_SCANNED_ENTRIES`` entries examined) and ordered by numeric
+        ID before the limit is applied: the newest files are always the
+        ones shown. Files that are not regular or have more than one name
+        are skipped.
+        """
+        directory = self._plain_directory(folder)
+        names: list[str] = []
+        scanned = 0
+        truncated = False
+
+        with os.scandir(directory) as iterator:
             for item in iterator:
-                if (
-                    _FILE_NAME_PATTERN.fullmatch(item.name) is None
-                    or not item.is_file(follow_symlinks=False)
-                ):
-                    continue
+                scanned += 1
 
-                stat = item.stat(follow_symlinks=False)
-                entries.append(
-                    MailboxEntry(
-                        folder=folder,
-                        name=item.name,
-                        size=stat.st_size,
-                        modified_at=datetime.fromtimestamp(
-                            stat.st_mtime, tz=UTC
-                        ),
-                    )
-                )
-
-                if len(entries) >= MAX_LISTED_FILES:
+                if scanned > MAX_SCANNED_ENTRIES:
+                    truncated = True
                     break
 
-        entries.sort(key=lambda entry: entry.name, reverse=True)
-        return entries
+                if _FILE_NAME_PATTERN.fullmatch(item.name) is not None:
+                    names.append(item.name)
+
+        entries: list[MailboxEntry] = []
+
+        for name in sorted(names, key=_name_order, reverse=True):
+            if len(entries) >= MAX_LISTED_FILES:
+                break
+
+            # DirEntry.stat does not report the number of names on
+            # Windows: lstat does.
+            try:
+                info = os.lstat(directory / name)
+            except OSError:
+                continue
+
+            if not _is_single_regular_file(info):
+                continue
+
+            entries.append(
+                MailboxEntry(
+                    folder=folder,
+                    name=name,
+                    size=info.st_size,
+                    modified_at=datetime.fromtimestamp(info.st_mtime, tz=UTC),
+                )
+            )
+
+        return MailboxListing(
+            entries=tuple(entries),
+            total_files=len(names),
+            scan_truncated=truncated,
+        )
 
     def read(self, folder: MailFolder, name: str) -> bytes:
         """Read one listed file; the name must be a server-generated one."""
         if not isinstance(name, str) or _FILE_NAME_PATTERN.fullmatch(name) is None:
             raise MailboxError("Unknown message")
 
-        path = self.directory(folder) / name
+        path = self._plain_directory(folder) / name
 
-        if path.is_symlink() or not path.is_file():
+        try:
+            link_info = os.lstat(path)
+        except OSError as exc:
+            raise MailboxError("Unknown message") from exc
+
+        if not _is_single_regular_file(link_info):
             raise MailboxError("Unknown message")
 
-        if path.stat().st_size > MAX_EML_BYTES:
+        try:
+            descriptor = os.open(path, _OPEN_FLAGS)
+        except OSError as exc:
+            raise MailboxError("Unknown message") from exc
+
+        with os.fdopen(descriptor, "rb") as handle:
+            # Checked on the descriptor used for reading: the file read is
+            # the one checked, whatever happens to the name meanwhile.
+            info = os.fstat(handle.fileno())
+
+            if not _is_single_regular_file(info) or (
+                info.st_dev,
+                info.st_ino,
+            ) != (link_info.st_dev, link_info.st_ino):
+                raise MailboxError("Unknown message")
+
+            if info.st_size > MAX_EML_BYTES:
+                raise MailboxError("Message exceeds the mailbox size limit")
+
+            data = handle.read(MAX_EML_BYTES + 1)
+
+        if len(data) > MAX_EML_BYTES:
             raise MailboxError("Message exceeds the mailbox size limit")
 
-        return path.read_bytes()
+        return data
+
+
+def _is_single_regular_file(info: os.stat_result) -> bool:
+    """Regular file, not a link or reparse point, with exactly one name."""
+    return (
+        stat.S_ISREG(info.st_mode)
+        and not getattr(info, "st_file_attributes", 0) & _REPARSE_POINT
+        and info.st_nlink == 1
+    )
+
+
+def _name_order(name: str) -> tuple[str, int, str]:
+    """Order file names by prefix and numeric ID, then by spelling."""
+    prefix, _, number = name.removesuffix(".eml").partition("-")
+
+    return prefix, int(number), name
 
 
 def safe_header_value(value: str) -> str:

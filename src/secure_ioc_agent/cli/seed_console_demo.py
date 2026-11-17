@@ -41,6 +41,7 @@ from secure_ioc_agent.backend.decision_validation import (
     CustomerIndicatorDecision,
     validate_indicator_decisions,
 )
+from secure_ioc_agent.backend.demo_marker import mark_demo_database
 from secure_ioc_agent.backend.message_eligibility import (
     require_message_eligible_for_plan,
 )
@@ -497,6 +498,9 @@ def seed_console_demo_database(
             )
 
         _insert_base_records(session, now)
+        # Only this command marks a database as demonstrative: the
+        # simulator refuses to start without the marker.
+        mark_demo_database(session, now)
         session.commit()
 
     for message in _MESSAGES:

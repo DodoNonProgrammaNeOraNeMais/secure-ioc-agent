@@ -7,7 +7,9 @@ from sqlalchemy.orm import Session
 from secure_ioc_agent.backend.models import (
     MessageProcessingStatus,
     ReceivedMessage,
+    ValidationRequest,
 )
+from secure_ioc_agent.backend.request_lifecycle import OPEN_REQUEST_STATUSES
 from secure_ioc_agent.backend.sender_validation import (
     validate_stored_message_sender,
 )
@@ -28,8 +30,8 @@ def require_message_eligible_for_plan(
 ) -> None:
     """Reject plans based on unusable, untrusted or unrelated messages.
 
-    The message must belong to the request, must not have been processed
-    already, must come from a contact authorized for the customer at the
+    The request must still be open (sent and not closed), the message
+    must belong to it, must not have been processed already, must come from a contact authorized for the customer at the
     recorded reception time and must cite every indicator in the decisions.
     Sender and reception time are always read from the database.
     """
@@ -42,6 +44,8 @@ def require_message_eligible_for_plan(
         raise MessageEligibilityError(
             "Received message does not belong to validation request"
         )
+
+    require_request_open(session, request_id)
 
     message = session.get(
         ReceivedMessage,
@@ -74,6 +78,27 @@ def require_message_eligible_for_plan(
                 f"received message: {indicator.indicator_type.value} "
                 f"{indicator.value}"
             )
+
+
+def require_request_open(session: Session, request_id: str) -> None:
+    """Refuse decisions on a request that is not waiting for an answer.
+
+    Only SENT and AWAITING_RESPONSE requests accept decisions: a CLOSED
+    request has no allowed transition left, a CREATED one was never sent
+    to the customer.
+    """
+    validation_request = session.get(ValidationRequest, request_id)
+
+    if validation_request is None:
+        raise MessageEligibilityError(
+            f"Validation request does not exist: {request_id}"
+        )
+
+    if validation_request.status not in OPEN_REQUEST_STATUSES:
+        raise MessageEligibilityError(
+            "Validation request is not open for decisions: "
+            f"{validation_request.status.value}"
+        )
 
 
 def indicators_cited_in(body_text: str) -> set[Indicator]:

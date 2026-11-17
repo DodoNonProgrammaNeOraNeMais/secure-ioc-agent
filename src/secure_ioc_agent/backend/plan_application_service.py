@@ -26,6 +26,7 @@ from secure_ioc_agent.backend.models import (
     RequestIndicator,
     ValidationRequest,
 )
+from secure_ioc_agent.backend.request_lifecycle import OPEN_REQUEST_STATUSES
 from secure_ioc_agent.backend.security_lists import (
     BlocklistEntry,
     ExceptionEntry,
@@ -138,6 +139,14 @@ def apply_approved_decision_plan(
     if validation_request.version != plan.request_version:
         raise PlanApplicationError(
             "Validation request version has changed"
+        )
+
+    # Checked again here, inside the application transaction: the request
+    # may have been closed after the plan was created or approved.
+    if validation_request.status not in OPEN_REQUEST_STATUSES:
+        raise PlanApplicationError(
+            "Validation request is not open for decisions: "
+            f"{validation_request.status.value}"
         )
 
     message = session.get(
@@ -598,10 +607,11 @@ def retire_stale_plan(
     session: Session,
     plan_id: str,
 ) -> bool:
-    """Mark an approved plan FAILED when its request version has changed.
+    """Mark an approved plan FAILED when it can never be applied.
 
-    Such a plan can never be applied; leaving it APPROVED would only keep
-    an unusable plan in the approval queue.
+    That is the case when its request version has changed or the request
+    is no longer open; leaving it APPROVED would only keep an unusable
+    plan in the approval queue.
     """
     plan = session.get(
         DecisionPlan,
@@ -619,6 +629,7 @@ def retire_stale_plan(
     if (
         validation_request is not None
         and validation_request.version == plan.request_version
+        and validation_request.status in OPEN_REQUEST_STATUSES
     ):
         return False
 

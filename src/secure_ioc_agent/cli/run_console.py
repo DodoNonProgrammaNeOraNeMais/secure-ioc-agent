@@ -28,6 +28,7 @@ from secure_ioc_agent.backend.database import (
     create_session_factory,
     create_sqlite_engine,
 )
+from secure_ioc_agent.backend.demo_marker import is_demo_database
 from secure_ioc_agent.backend.operator_accounts import (
     ConsoleKind,
     create_auth_schema,
@@ -61,6 +62,11 @@ DEFAULT_MAIL_DIR = str(Path("data") / "mail")
 DEMO_REQUIRED_MESSAGE = (
     "il simulatore è uno strumento dimostrativo fuori dal sistema: "
     "avviarlo esplicitamente con --demo"
+)
+DEMO_DATABASE_REQUIRED_MESSAGE = (
+    "il simulatore parte solo su un database dimostrativo creato con "
+    "seed_console_demo: il database indicato non ha il marcatore "
+    "dimostrativo"
 )
 
 
@@ -111,6 +117,10 @@ def build_console_app(
             raise ConsoleSettingsError("Database file does not exist")
 
         data_engine = create_sqlite_engine(database_url)
+
+        if kind is ConsoleKind.SIMULATOR and not is_demo_database(data_engine):
+            data_engine.dispose()
+            raise ConsoleSettingsError(DEMO_DATABASE_REQUIRED_MESSAGE)
 
     data_session_factory = create_session_factory(data_engine)
 

@@ -24,6 +24,13 @@
 <p class="direction-line"><span class="badge badge-info">in arrivo</span> da <strong>{{ selected_customer }}</strong> a <strong>mountainsSecurity</strong>: la risposta del cliente.</p>
 {% endif %}
 </div>
+{% if selected_mismatch %}
+<div class="card-body"><div role="alert" class="alert alert-error"><strong>File non corrispondente al messaggio registrato.</strong> Il file {{ selected_name }} nella casella è diverso dal messaggio che il sistema ha registrato con questo numero: qui sotto sono mostrati mittente, oggetto e testo registrati nel database, gli stessi che leggono l'agente e l'operatore.</div></div>
+{% elif selected_registered %}
+<div class="card-body"><p class="hint">Mittente, oggetto e testo come registrati nel database: sono quelli che leggono l'agente e l'operatore.</p></div>
+{% elif selected_folder == "inbox" %}
+<div class="card-body"><p class="hint">Messaggio non registrato nel sistema: contenuto letto solo dal file.</p></div>
+{% endif %}
 <div class="card-body">
 <div class="facts">
 <div><span class="fact-label">Da</span><div class="mono">{{ selected.sender }}</div></div>
@@ -40,6 +47,9 @@
 {% endif %}
 <section class="card">
 <div class="card-head"><h2>In uscita</h2></div>
+{% if outbox_hidden or outbox_scan_truncated %}
+<div class="card-body"><div role="status" class="alert alert-warn">{% if outbox_hidden %}Mostrate le {{ outbox | length }} email più recenti: altre {{ outbox_hidden }} non sono in elenco.{% endif %}{% if outbox_scan_truncated %} La cartella contiene troppe voci: l'elenco considera solo una parte dei file.{% endif %}</div></div>
+{% endif %}
 {% if outbox %}
 <div class="table-scroll">
 <table>
@@ -72,6 +82,9 @@
 </section>
 <section class="card">
 <div class="card-head"><h2>In arrivo</h2></div>
+{% if inbox_hidden or inbox_scan_truncated %}
+<div class="card-body"><div role="status" class="alert alert-warn">{% if inbox_hidden %}Mostrati i {{ inbox | length }} messaggi più recenti: altri {{ inbox_hidden }} non sono in elenco.{% endif %}{% if inbox_scan_truncated %} La cartella contiene troppe voci: l'elenco considera solo una parte dei file.{% endif %}</div></div>
+{% endif %}
 {% if inbox %}
 <div class="table-scroll">
 <table>
@@ -90,7 +103,7 @@
 <td class="mono"><a href="/posta?cartella=inbox&amp;file={{ row.name | urlencode }}">{{ row.name | replace(".eml", "") }}</a></td>
 <td class="mono">{{ row.reference }}</td>
 <td class="mono">{{ row.counterpart }}</td>
-<td>{% if row.authorized is none %}<span class="badge">non verificabile</span>{% elif row.authorized %}<span class="{{ 'autorizzato' | badge }}">autorizzato</span>{% else %}<span class="{{ 'non autorizzato' | badge }}">non autorizzato</span>{% endif %}</td>
+<td>{% if row.file_mismatch %}<span class="badge badge-bad">file non corrispondente</span>{% elif row.authorized is none %}<span class="badge">non verificabile</span>{% elif row.authorized %}<span class="{{ 'autorizzato' | badge }}">autorizzato</span>{% else %}<span class="{{ 'non autorizzato' | badge }}">non autorizzato</span>{% endif %}</td>
 <td class="mono">{{ row.date }}</td>
 <td><span class="{{ row.status | badge }}">{{ row.status }}</span></td>
 </tr>

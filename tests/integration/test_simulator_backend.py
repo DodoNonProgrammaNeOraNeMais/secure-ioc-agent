@@ -272,6 +272,12 @@ def test_textarea_ipv4_forms_are_accepted(text: str) -> None:
         ("203.0.113.18 # c2", "una riga deve contenere solo l'IOC"),
         ("203.0\u200b.113.18", "carattere invisibile U+200B"),
         ("203\uff0e0\uff0e113\uff0e18", "caratteri non ASCII"),
+        ("127.0.0.1", "indirizzo di loopback (127.0.0.0/8): non si blocca"),
+        ("127[.]0[.]0[.]1", "indirizzo di loopback"),
+        ("0.0.0.0", "indirizzo di questa rete (0.0.0.0/8)"),
+        ("169.254.0.1", "indirizzo link-local"),
+        ("224.0.0.1", "indirizzo multicast"),
+        ("255.255.255.255", "indirizzo riservato o di broadcast"),
     ],
 )
 def test_discarded_ipv4_forms_have_a_specific_reason(line: str, reason: str) -> None:
@@ -309,7 +315,7 @@ def test_refuses_more_than_the_limit_also_at_creation(
         simulator.create(lines, actions={})
 
     assert simulator.request_count() == 6
-    assert simulator.mailbox.list_folder(MailFolder.OUTBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.OUTBOX).entries == ()
 
 
 # --- creation of the request and outbound email ------------------------
@@ -402,7 +408,7 @@ def test_refuses_inactive_customer_without_writing(
         simulator.create(NEW_IP, customer_id=GRIGNA_ID)
 
     assert simulator.request_count() == 6
-    assert simulator.mailbox.list_folder(MailFolder.OUTBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.OUTBOX).entries == ()
     assert simulator.audit_events() == []
 
 
@@ -444,7 +450,7 @@ def test_refuses_note_over_limit_or_with_control_characters(
         simulator.create(NEW_IP, note="nota\x1b[31m")
 
     assert simulator.request_count() == 6
-    assert simulator.mailbox.list_folder(MailFolder.OUTBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.OUTBOX).entries == ()
 
 
 def test_note_with_line_breaks_cannot_inject_headers(
@@ -542,7 +548,7 @@ def test_failed_audit_rolls_back_and_frees_the_file_name(
         simulator.create(NEW_IP)
 
     assert simulator.request_count() == 6
-    assert simulator.mailbox.list_folder(MailFolder.OUTBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.OUTBOX).entries == ()
 
 
 # --- request lifecycle ---------------------------------------------------
@@ -706,7 +712,7 @@ def test_refuses_sender_outside_the_closed_list(
     with pytest.raises(SimulatorError, match="Mittente non ammesso"):
         simulator.deliver("REQ-0004", sender_key, "203.0.113.99 bloccatelo")
 
-    assert simulator.mailbox.list_folder(MailFolder.INBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.INBOX).entries == ()
 
 
 def test_duplicate_reply_is_refused_and_its_file_removed(
@@ -719,7 +725,7 @@ def test_duplicate_reply_is_refused_and_its_file_removed(
         simulator.deliver("REQ-0004", key, "203[.]0[.]113[.]99 bloccatelo pure.")
 
     assert [
-        entry.name for entry in simulator.mailbox.list_folder(MailFolder.INBOX)
+        entry.name for entry in simulator.mailbox.list_folder(MailFolder.INBOX).entries
     ] == ["MSG-0008.eml"]
 
 
@@ -733,7 +739,7 @@ def test_refuses_reply_over_the_ingestion_limit_before_writing(
             "x" * MAX_MESSAGE_BYTES,
         )
 
-    assert simulator.mailbox.list_folder(MailFolder.INBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.INBOX).entries == ()
 
 
 def test_reply_with_hostile_text_is_stored_as_text(
@@ -793,3 +799,94 @@ def test_seeded_people_are_invented_names(simulator: Simulator) -> None:
         assert name in bodies
 
     assert "m.breitoni@cervinomanifattura.example" in emails
+
+
+# --- red team RT-20261118-02 ---------------------------------------------
+
+
+def test_reply_to_a_closed_request_is_refused_without_writing(
+    simulator: Simulator,
+) -> None:
+    """F-01: REQ-0001 of the seed is CLOSED; the reply is not delivered."""
+    with simulator.session_factory() as session:
+        closed = session.get(ValidationRequest, "REQ-0001")
+        assert closed is not None
+        assert closed.status is ValidationRequestStatus.CLOSED
+        messages_before = len(list(session.scalars(select(ReceivedMessage.id))))
+
+    with pytest.raises(SimulatorError, match="Richiesta chiusa: REQ-0001"):
+        simulator.deliver(
+            "REQ-0001",
+            simulator.contact_key(RESEGONE_EMAIL),
+            f"{SEEDED_IP} bloccatelo di nuovo.",
+        )
+
+    assert simulator.mailbox.list_folder(MailFolder.INBOX).entries == ()
+
+    with simulator.session_factory() as session:
+        assert (
+            len(list(session.scalars(select(ReceivedMessage.id))))
+            == messages_before
+        )
+
+
+def test_failed_cleanup_does_not_hide_the_original_error(
+    simulator: Simulator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """F-02: the real reason (duplicate) stays the raised error."""
+    key = simulator.contact_key(RESEGONE_EMAIL)
+    simulator.deliver("REQ-0004", key, "203[.]0[.]113[.]99 bloccatelo pure.")
+
+    def refuse(path: Path) -> None:
+        raise MailboxError("Refusing to remove a file outside the mailbox")
+
+    monkeypatch.setattr(simulator.mailbox, "discard_written", refuse)
+
+    with pytest.raises(DuplicateMessageError) as raised:
+        simulator.deliver("REQ-0004", key, "203[.]0[.]113[.]99 bloccatelo pure.")
+
+    notes = getattr(raised.value, "__notes__", [])
+    assert any("MSG-0009.eml non è stato rimosso" in note for note in notes)
+
+
+def test_creation_retries_when_a_concurrent_creation_took_the_id(
+    simulator: Simulator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """rt_20: an ID taken in the meantime is a retry, never a crash."""
+    import secure_ioc_agent.backend.validation_request_service as service
+    from secure_ioc_agent.backend.identifiers import next_sequential_identifier as real
+
+    calls: list[str] = []
+
+    def first_taken(session: Session, column: object, prefix: str) -> str:
+        calls.append(prefix)
+        # The first attempt computes an ID that another creation owns.
+        return "REQ-0001" if len(calls) == 1 else real(session, column, prefix)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(service, "next_sequential_identifier", first_taken)
+    sent = simulator.create(NEW_IP)
+
+    assert sent.request_id == "REQ-0007"
+    assert calls.count("REQ") == 2
+    assert [
+        entry.name for entry in simulator.mailbox.list_folder(MailFolder.OUTBOX).entries
+    ] == ["REQ-0007.eml"]
+
+
+def test_creation_gives_up_with_a_controlled_error(
+    simulator: Simulator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import secure_ioc_agent.backend.validation_request_service as service
+
+    monkeypatch.setattr(
+        service, "next_sequential_identifier", lambda *args: "REQ-0001"
+    )
+
+    with pytest.raises(RequestCreationError, match="creazione simultanea"):
+        simulator.create(NEW_IP)
+
+    assert simulator.request_count() == 6
+    assert simulator.mailbox.list_folder(MailFolder.OUTBOX).entries == ()

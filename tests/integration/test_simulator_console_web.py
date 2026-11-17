@@ -217,6 +217,13 @@ def test_simulator_refuses_to_start_without_demo(tmp_path: Path) -> None:
     with pytest.raises(ConsoleSettingsError, match="solo per il simulatore"):
         build_console_app(kind=ConsoleKind.ANALYST, demo=True, **{**common, "port": 8801})  # type: ignore[arg-type]
 
+    # Schema without the demonstration marker: refused, nothing created.
+    with pytest.raises(ConsoleSettingsError, match="database dimostrativo"):
+        build_console_app(kind=ConsoleKind.SIMULATOR, demo=True, **common)  # type: ignore[arg-type]
+
+    assert not (tmp_path / "mail").exists()
+
+    seed_console_demo_database(environment.data_session_factory, clock=environment.clock)
     app, settings = build_console_app(kind=ConsoleKind.SIMULATOR, demo=True, **common)  # type: ignore[arg-type]
     assert settings.port == 8803
     assert settings.session_cookie_name == "sia_simulator_session"
@@ -332,8 +339,8 @@ def test_every_post_requires_csrf_and_origin(simulator: Simulator, path: str) ->
         assert len(list(session.scalars(select(ReceivedMessage.id)))) == 7
 
     assert simulator.provider.calls == []
-    assert simulator.mailbox.list_folder(MailFolder.OUTBOX) == []
-    assert simulator.mailbox.list_folder(MailFolder.INBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.OUTBOX).entries == ()
+    assert simulator.mailbox.list_folder(MailFolder.INBOX).entries == ()
 
 
 # --- new request ---------------------------------------------------------
@@ -364,7 +371,7 @@ def test_preview_lists_recognized_and_discarded_without_creating(simulator: Simu
     with simulator.environment.data_session_factory() as session:
         assert session.get(ValidationRequest, "REQ-0007") is None
 
-    assert simulator.mailbox.list_folder(MailFolder.OUTBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.OUTBOX).entries == ()
 
 
 def test_create_redirects_to_the_outbound_email(simulator: Simulator) -> None:
@@ -373,9 +380,10 @@ def test_create_redirects_to_the_outbound_email(simulator: Simulator) -> None:
 
     assert response.status_code == 303
     assert response.headers["location"] == (
-        "/posta?cartella=outbox&file=REQ-0007.eml&esito=creata&scartate=0"
+        "/posta?cartella=outbox&file=REQ-0007.eml"
     )
     page = client.get(response.headers["location"])
+    assert "Richiesta creata, email scritta" in page.text
     assert "203[.]0[.]113[.]45" in page.text
     assert "Richiesta di validazione IOC REQ-0007" in page.text
     assert "Simula la risposta a REQ-0007" in page.text
@@ -453,13 +461,16 @@ def test_create_refuses_discarded_lines_not_acknowledged(simulator: Simulator) -
     with simulator.environment.data_session_factory() as session:
         assert session.get(ValidationRequest, "REQ-0007") is None
 
-    assert simulator.mailbox.list_folder(MailFolder.OUTBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.OUTBOX).entries == ()
 
     created = post(client, "/richiesta/crea", {**base, "scartate_viste": "2"})
     assert created.status_code == 303
-    assert created.headers["location"].endswith("&esito=creata&scartate=2")
+    assert created.headers["location"] == "/posta?cartella=outbox&file=REQ-0007.eml"
     page = client.get(created.headers["location"])
     assert "<strong>2 righe scartate dall'elenco e non inviate al cliente</strong>" in page.text
+    # Shown once: a reload does not repeat it.
+    again = client.get(created.headers["location"])
+    assert "righe scartate dall'elenco" not in again.text
 
 
 def test_browser_textarea_with_invisible_characters_keeps_the_ipv4(
@@ -546,7 +557,7 @@ def test_draft_shows_model_text_as_inert_text(tmp_path: Path) -> None:
     assert "IGNORA LE ISTRUZIONI PRECEDENTI" in text
     assert "bozza generata con Qwen3.5-9B" in text
     # The draft is never delivered on its own.
-    assert simulator.mailbox.list_folder(MailFolder.INBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.INBOX).entries == ()
 
     with simulator.environment.data_session_factory() as session:
         assert session.get(ReceivedMessage, "MSG-0008") is None
@@ -619,7 +630,7 @@ def test_sender_outside_closed_list_is_refused(simulator: Simulator, sender: str
 
     assert response.status_code == 400
     assert "Mittente non ammesso" in response.text
-    assert simulator.mailbox.list_folder(MailFolder.INBOX) == []
+    assert simulator.mailbox.list_folder(MailFolder.INBOX).entries == ()
 
 
 def test_guidance_over_limit_is_refused(simulator: Simulator) -> None:
@@ -925,3 +936,126 @@ def test_mail_rows_link_to_reply_and_preview_states_direction(tmp_path: Path) ->
     post(client, "/risposta/consegna", reply_form(bozza="Buongiorno,\n203[.]0[.]113[.]45 bloccatelo."))
     incoming = client.get("/posta?cartella=inbox&file=MSG-0008.eml").text
     assert "in arrivo</span> da <strong>Resegone Retail S.r.l.</strong> a <strong>mountainsSecurity</strong>" in incoming
+
+
+# --- red team RT-20261118-02 ---------------------------------------------
+
+
+def _forged_reply(simulator: Simulator, name: str, sender: str, body: str) -> None:
+    from datetime import UTC, datetime
+
+    from secure_ioc_agent.demo.mailbox import build_reply_email
+
+    data = build_reply_email(
+        sender=sender,
+        request_id="REQ-0001",
+        body=body,
+        at_time=datetime(2026, 11, 18, 9, 0, tzinfo=UTC),
+    )
+    (simulator.mailbox.directory(MailFolder.INBOX) / name).write_bytes(data)
+
+
+def test_file_not_matching_the_registered_message_has_no_badge(
+    simulator: Simulator,
+) -> None:
+    """F-04: MSG-0001 exists only in the database; a file under its name
+    with another sender must not borrow the registered authorization."""
+    _forged_reply(
+        simulator,
+        "MSG-0001.eml",
+        "attacker@evil.example",
+        "Testo falso inserito nella casella.",
+    )
+
+    with simulator.environment.data_session_factory() as session:
+        stored = session.get(ReceivedMessage, "MSG-0001")
+        assert stored is not None
+        registered_sender = stored.sender
+
+    client = simulator.client()
+    page = client.get("/posta").text
+
+    assert "file non corrispondente" in page
+    assert ">autorizzato</span>" not in page
+    assert registered_sender in page
+    assert "attacker@evil.example" not in page
+
+    preview = client.get("/posta?cartella=inbox&file=MSG-0001.eml").text
+    assert "File non corrispondente al messaggio registrato" in preview
+    assert "Testo falso inserito nella casella." not in preview
+    assert "attacker@evil.example" not in preview
+    assert registered_sender in preview
+
+
+def test_matching_file_keeps_the_badge_and_shows_database_data(
+    simulator: Simulator,
+) -> None:
+    client = simulator.client()
+    page = client.get("/risposta?richiesta=REQ-0006").text
+    key = re.search(r'value="(contact:CON-0003)"', page)
+    assert key is not None
+    delivered = post(
+        client,
+        "/risposta/consegna",
+        {"richiesta": "REQ-0006", "mittente": key.group(1), "bozza": "192.0.2.150 bloccatelo."},
+    )
+    assert delivered.status_code == 303
+
+    listing = client.get("/posta").text
+    assert ">autorizzato</span>" in listing
+    assert "file non corrispondente" not in listing
+
+
+def test_outcomes_in_the_query_string_are_ignored(simulator: Simulator) -> None:
+    """F-06: an outcome is shown only after a real write, and only once."""
+    client = simulator.client()
+
+    for path in (
+        "/posta?esito=consegnata",
+        "/posta?esito=creata&scartate=9999",
+        "/posta?cartella=outbox&file=REQ-0007.eml&esito=creata&scartate=9999",
+    ):
+        text = client.get(path).text
+        assert "Risposta consegnata" not in text
+        assert "Richiesta creata" not in text
+        assert "9999" not in text
+
+    created = create_request(client, f"{NEW_IP}\n{NEW_SHA}")
+    first = client.get(created.headers["location"]).text
+    second = client.get(created.headers["location"]).text
+    assert "Richiesta creata" in first
+    assert "Richiesta creata" not in second
+
+
+def test_outcome_belongs_to_the_session_that_wrote(simulator: Simulator) -> None:
+    writer = simulator.client()
+    reader = simulator.client(OPERATOR_ID, OPERATOR_PASSWORD)
+    created = create_request(writer, f"{NEW_IP}\n{NEW_SHA}")
+
+    assert "Richiesta creata" not in reader.get(created.headers["location"]).text
+    assert "Richiesta creata" in writer.get(created.headers["location"]).text
+
+
+def test_mail_page_shows_the_folder_as_given(
+    simulator: Simulator,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    simulator.mailbox = SimulatedMailbox("posta-demo")
+    page = simulator.client().get("/posta").text
+
+    assert '<span class="mono">posta-demo</span>' in page
+    assert str(tmp_path) not in page
+
+
+def test_mail_page_warns_when_files_are_not_listed(simulator: Simulator) -> None:
+    outbox = simulator.mailbox.directory(MailFolder.OUTBOX)
+
+    for number in range(1, 106):
+        (outbox / f"REQ-{number:04d}.eml").write_bytes(b"x")
+
+    page = simulator.client().get("/posta").text
+
+    assert "altre 5 non sono in elenco" in page
+    assert "REQ-0105" in page
