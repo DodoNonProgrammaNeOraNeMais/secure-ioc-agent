@@ -11,6 +11,7 @@ from secure_ioc_agent.backend.models import (
 from secure_ioc_agent.backend.sender_validation import (
     validate_stored_message_sender,
 )
+from secure_ioc_agent.ingestion.defang import refang
 from secure_ioc_agent.ingestion.indicator import Indicator
 from secure_ioc_agent.ingestion.indicator_extractor import extract_indicators
 
@@ -77,19 +78,4 @@ def require_message_eligible_for_plan(
 
 def indicators_cited_in(body_text: str) -> set[Indicator]:
     """Return the indicators cited in a message, defanged forms included."""
-    return set(extract_indicators(_refang(body_text)))
-
-
-_DEFANGED_DOTS = ("[.]", "(.)", "{.}", "[dot]", "(dot)")
-
-
-def _refang(text: str) -> str:
-    """Restore dots in indicators written in the common defanged form.
-
-    Analysts and customers often write 203[.]0[.]113[.]18 so that an
-    address cannot be clicked; the citation check must still recognize it.
-    """
-    for defanged_dot in _DEFANGED_DOTS:
-        text = text.replace(defanged_dot, ".")
-
-    return text
+    return set(extract_indicators(refang(body_text)))

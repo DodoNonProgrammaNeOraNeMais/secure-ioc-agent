@@ -22,8 +22,8 @@ from secure_ioc_agent.backend.models import (
     MessageProcessingStatus,
     ReceivedMessage,
     ValidationRequest,
-    ValidationRequestStatus,
 )
+from secure_ioc_agent.backend.request_lifecycle import OPEN_REQUEST_STATUSES
 from secure_ioc_agent.backend.security_lists import (
     BlocklistEntry,
     ExceptionEntry,
@@ -174,10 +174,7 @@ def load_overview_counters(
         awaiting_requests=count(
             select(func.count())
             .select_from(ValidationRequest)
-            .where(
-                ValidationRequest.status
-                == ValidationRequestStatus.AWAITING_RESPONSE
-            )
+            .where(ValidationRequest.status.in_(OPEN_REQUEST_STATUSES))
         ),
         received_messages=count(
             select(func.count())

@@ -60,6 +60,7 @@ from secure_ioc_agent.backend.models import (
 from secure_ioc_agent.backend.plan_application_service import (
     apply_approved_decision_plan,
 )
+from secure_ioc_agent.backend.request_lifecycle import change_request_status
 from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
@@ -82,6 +83,15 @@ CERVINO_EMAIL = "sistemi@cervinomanifattura.example"
 CERVINO_EXPIRED_EMAIL = "m.breitoni@cervinomanifattura.example"
 # Look-alike of the Grigna domain (note the hyphen): never authorized.
 GRIGNA_LOOKALIKE_EMAIL = "soc@grigna-logistica.example"
+
+# The people of the customers have invented names that recall mountains,
+# not real people. The signatory is the person who answers the requests
+# today; the demonstration simulator signs with the same name.
+DEMO_SIGNATORIES: dict[str, str] = {
+    RESEGONE_ID: "Sara Rosatelli",
+    GRIGNA_ID: "Elena Grignetti",
+    CERVINO_ID: "Paolo Cervini",
+}
 
 # SHA-256 of the fixed ASCII strings
 # "secure-ioc-agent console demo sample A" ... "sample F", computed once
@@ -310,6 +320,7 @@ _MESSAGES = (
         "bloccarlo e di inserirlo tra le eccezioni.\n"
         "\n"
         "Cordiali saluti,\n"
+        "Andrea Avioli\n"
         "Ufficio IT\n"
         "Resegone Retail S.r.l.",
         timedelta(days=-47),
@@ -404,6 +415,7 @@ _MESSAGES = (
         "eccezione.\n"
         "\n"
         "Grazie e buona giornata,\n"
+        "Sara Rosatelli\n"
         "Ufficio IT\n"
         "Resegone Retail S.r.l.",
         timedelta(hours=-6),
@@ -783,7 +795,9 @@ def _apply(
                 f"Validation request not found: {plan.request_id}"
             )
 
-        validation_request.status = ValidationRequestStatus.CLOSED
+        change_request_status(
+            validation_request, ValidationRequestStatus.CLOSED
+        )
         session.commit()
 
 

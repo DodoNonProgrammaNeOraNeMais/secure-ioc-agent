@@ -14,10 +14,13 @@ from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 
 ANALYST_CONSOLE_RUN_ID = "CONSOLE-ANALYST"
 OPERATOR_CONSOLE_RUN_ID = "CONSOLE-OPERATOR"
+# Demonstration tool outside the system (see secure_ioc_agent.demo).
+SIMULATOR_CONSOLE_RUN_ID = "CONSOLE-SIMULATOR"
 APPROVAL_CLI_RUN_ID = "CLI-APPROVE-PLAN"
 
 ANALYST_CONSOLE_AUDIT_FILE = "console-analyst.jsonl"
 OPERATOR_CONSOLE_AUDIT_FILE = "console-operator.jsonl"
+SIMULATOR_CONSOLE_AUDIT_FILE = "console-simulator.jsonl"
 
 # Each console writes its run ID only into its own file. An event with
 # one of these run IDs found in another file was not written by the
@@ -25,12 +28,18 @@ OPERATOR_CONSOLE_AUDIT_FILE = "console-operator.jsonl"
 CONSOLE_RUN_ID_FILES: dict[str, str] = {
     ANALYST_CONSOLE_RUN_ID: ANALYST_CONSOLE_AUDIT_FILE,
     OPERATOR_CONSOLE_RUN_ID: OPERATOR_CONSOLE_AUDIT_FILE,
+    SIMULATOR_CONSOLE_RUN_ID: SIMULATOR_CONSOLE_AUDIT_FILE,
 }
 
 # Run IDs that only the consoles and the approval CLI may write: an
 # agent run must never use them.
 RESERVED_RUN_IDS = frozenset(
-    {ANALYST_CONSOLE_RUN_ID, OPERATOR_CONSOLE_RUN_ID, APPROVAL_CLI_RUN_ID}
+    {
+        ANALYST_CONSOLE_RUN_ID,
+        OPERATOR_CONSOLE_RUN_ID,
+        SIMULATOR_CONSOLE_RUN_ID,
+        APPROVAL_CLI_RUN_ID,
+    }
 )
 
 CHANNEL_CONSOLE = "CONSOLE"
