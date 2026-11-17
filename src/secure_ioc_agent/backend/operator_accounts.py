@@ -35,10 +35,15 @@ class AccountRole(StrEnum):
 
 
 class ConsoleKind(StrEnum):
-    """The two separate web consoles."""
+    """The separate web consoles.
+
+    SIMULATOR is the demonstration tool outside the system, started only
+    with --demo (see secure_ioc_agent.demo).
+    """
 
     ANALYST = "ANALYST"
     OPERATOR = "OPERATOR"
+    SIMULATOR = "SIMULATOR"
 
 
 class SessionEndReason(StrEnum):

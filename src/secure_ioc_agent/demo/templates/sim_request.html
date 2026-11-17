@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% block title %}Nuova richiesta{% endblock %}
+{% block content %}
+<div class="page-head">
+<h1>Nuova richiesta di validazione</h1>
+<p>Gli indicatori da far validare al cliente, come li invierebbe mountainsSecurity.</p>
+</div>
+{% if error %}
+<div role="alert" class="alert alert-error">{{ error }}</div>
+{% endif %}
+<form method="post" action="/richiesta/anteprima" class="card-stack">
+<input type="hidden" name="csrf_token" value="{{ csrf_value }}">
+<section class="card">
+<div class="card-head"><h2>Dati della richiesta</h2></div>
+<div class="card-body">
+<div class="field-row">
+<div class="field">
+<label for="cliente">Cliente</label>
+<select id="cliente" name="cliente" required>
+{% for customer in customers %}
+<option value="{{ customer.customer_id }}"{% if customer.customer_id == customer_id %} selected{% endif %}>{{ customer.customer_id }} · {{ customer.name }}{% if not customer.active %} (non attivo){% elif customer.recipient is none %} (nessun contatto valido){% endif %}</option>
+{% endfor %}
+</select>
+<span class="hint">Destinatario: il primo contatto autorizzato e valido ora del cliente.</span>
+</div>
+<div class="field">
+<label for="nota">Nota per il cliente (facoltativa, max {{ max_note }} caratteri)</label>
+<input id="nota" name="nota" class="input" maxlength="{{ max_note }}" value="{{ note }}">
+</div>
+</div>
+<div class="field">
+<label for="ioc">Indicatori, uno per riga (max {{ max_indicators }})</label>
+<textarea id="ioc" name="ioc" class="textarea" rows="6" maxlength="{{ max_text }}" required>{{ indicator_text }}</textarea>
+<span class="hint">Accettati solo IPv4 e SHA-256, controllati con lo stesso validatore del sistema. Forme defanged ammesse (203[.]0[.]113[.]5). Domini, URL e altro vengono scartati.</span>
+</div>
+<div class="actions">
+<button type="submit" class="button">Anteprima degli indicatori</button>
+</div>
+</div>
+</section>
+{% if parsed %}
+<section class="card">
+<div class="card-head"><h2>Indicatori riconosciuti · {{ parsed.accepted | length }} validi, {{ parsed.rejected | length }} scartati{% if parsed.merged_duplicates %}, {{ parsed.merged_duplicates | length }} duplicati uniti{% endif %}</h2></div>
+{% if rows or parsed.rejected %}
+<div class="table-scroll">
+<table>
+<caption>Indicatori riconosciuti e scartati</caption>
+<thead><tr>
+<th scope="col">Indicatore</th>
+<th scope="col">Tipo rilevato</th>
+<th scope="col">Azione proposta</th>
+<th scope="col">Esito</th>
+</tr></thead>
+<tbody>
+{% for row in rows %}
+<tr>
+<td class="mono">{{ row.value }}</td>
+<td class="nowrap">{{ row.type_label }}</td>
+<td><select name="azione" aria-label="Azione proposta per {{ row.value }}">
+{% for action in actions %}<option value="{{ row.key }}={{ action }}"{% if action == row.selected_action %} selected{% endif %}>{{ action }}</option>{% endfor %}
+</select></td>
+<td><span class="badge badge-ok">valido</span></td>
+</tr>
+{% endfor %}
+{% for line in parsed.rejected %}
+<tr>
+<td class="mono">{{ line.text }}</td>
+<td class="nowrap">riga {{ line.line_number }}</td>
+<td>escluso</td>
+<td><span class="badge badge-bad">scartato: {{ line.reason }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">Nessun indicatore nell'elenco.</div>
+{% endif %}
+<div class="card-body">
+<div class="actions">
+<button type="submit" formaction="/richiesta/crea" class="button button-primary"{% if not rows %} disabled{% endif %}>Crea richiesta e invia</button>
+</div>
+<p class="hint">Crea la richiesta in stato SENT e scrive l'email in uscita nella casella simulata. Se si modifica l'elenco, rifare l'anteprima prima di confermare: il server rilegge comunque tutto.</p>
+</div>
+</section>
+{% endif %}
+</form>
+{% endblock %}

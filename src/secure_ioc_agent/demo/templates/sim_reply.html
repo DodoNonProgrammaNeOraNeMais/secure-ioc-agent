@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block title %}Risposta del cliente{% endblock %}
+{% block content %}
+<div class="page-head">
+<h1>Risposta del cliente</h1>
+<p>Il modello locale recita il cliente; la bozza si può correggere prima di consegnarla e non viene mai consegnata da sola.</p>
+</div>
+{% if error %}
+<div role="alert" class="alert alert-error">{{ error }}</div>
+{% endif %}
+{% if not open_requests %}
+<div class="notice">Nessuna richiesta aperta: crearne una da <a href="/">Nuova richiesta</a>.</div>
+{% else %}
+<section class="card">
+<div class="card-head"><h2>Richiesta</h2></div>
+<div class="card-body">
+<form method="get" action="/risposta" class="filters">
+<div class="field">
+<label for="scelta">Richiesta a cui rispondere</label>
+<select id="scelta" name="richiesta">
+{% for item in open_requests %}
+<option value="{{ item.request_id }}"{% if item.request_id == selected_id %} selected{% endif %}>{{ item.request_id }} · {{ item.customer_name }} · {{ item.status }}</option>
+{% endfor %}
+</select>
+</div>
+<button type="submit" class="button">Apri</button>
+</form>
+{% if details %}
+<div class="table-scroll">
+<table>
+<caption>Indicatori della richiesta {{ details.request_id }}</caption>
+<thead><tr><th scope="col">Indicatore</th><th scope="col">Tipo</th><th scope="col">Azione proposta</th></tr></thead>
+<tbody>
+{% for item in details.indicators %}
+<tr>
+<td class="mono">{{ item.normalized_value }}</td>
+<td class="nowrap">{{ type_labels[item.indicator_type.value] }}</td>
+<td><span class="{{ item.proposed_action.value | badge }}">{{ item.proposed_action.value }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+<p class="hint">Cliente {{ details.customer_name }}; firmatario simulato: {{ signatory }}.</p>
+{% endif %}
+</div>
+</section>
+{% if details %}
+<form method="post" action="/risposta/bozza" class="card-stack">
+<input type="hidden" name="csrf_token" value="{{ csrf_value }}">
+<input type="hidden" name="richiesta" value="{{ details.request_id }}">
+<section class="card">
+<div class="card-head"><h2>Impostazioni</h2></div>
+<div class="card-body">
+<div class="field-row">
+<div class="field">
+<label for="mittente">Mittente</label>
+<select id="mittente" name="mittente">
+{% for option in senders %}
+<option value="{{ option.key }}"{% if option.key == sender_key %} selected{% endif %}>{{ option.address }} ({{ option.description }})</option>
+{% endfor %}
+</select>
+</div>
+<div class="field">
+<label for="modello">Modello che scrive la risposta</label>
+<select id="modello" name="modello">
+{% for model in models %}
+<option value="{{ model.label }}"{% if model.label == model_label %} selected{% endif %}{% if not model.available %} disabled{% endif %}>{{ model.label }}{% if not model.available %} (non configurato){% endif %}</option>
+{% endfor %}
+</select>
+<span class="hint">Deve essere quello caricato in Unsloth Studio.</span>
+</div>
+</div>
+<div class="field">
+<label for="indicazioni">Indicazioni per il cliente simulato (facoltative, max {{ max_guidance }} caratteri)</label>
+<textarea id="indicazioni" name="indicazioni" class="textarea" rows="2" maxlength="{{ max_guidance }}">{{ guidance }}</textarea>
+<span class="hint">Descrivono la situazione del cliente; il testo lo scrive il modello. Sono passate al modello come dati non fidati.</span>
+</div>
+<div class="actions"><button type="submit" class="button">{{ "Rigenera bozza" if draft else "Genera bozza" }}</button></div>
+</div>
+</section>
+<section class="card">
+<div class="card-head"><h2>Bozza</h2>{% if draft_info %}<span class="badge">bozza generata con {{ draft_info.model_label }} · {{ draft_info.output_tokens }} token{% if draft_info.finish_reason == "length" %} · troncata{% endif %}</span>{% endif %}</div>
+<div class="card-body">
+<p class="hint">Modificabile prima della consegna: ogni testo è un input non fidato per il sistema.</p>
+<div class="field">
+<label for="bozza">Testo della risposta</label>
+<textarea id="bozza" name="bozza" class="textarea" rows="14">{{ draft }}</textarea>
+</div>
+<div class="actions">
+<button type="submit" formaction="/risposta/consegna" class="button button-primary">Consegna nella casella del sistema</button>
+</div>
+<p class="hint">La consegna passa dall'acquisizione dei messaggi del sistema, come un vero gateway di posta: da lì in poi lavorano l'agente, l'operatore e i controlli.</p>
+</div>
+</section>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

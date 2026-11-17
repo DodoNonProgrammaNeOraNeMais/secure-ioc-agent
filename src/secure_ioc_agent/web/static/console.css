@@ -292,3 +292,28 @@ code, .mono { overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .events li { grid-template-columns: 1fr; gap: 4px; }
 }
+
+/* Simulatore (solo con --demo): colori ambra, fascia fissa in ogni pagina */
+.theme-demo .topbar { background: #2B2108; }
+.theme-demo .brand svg { stroke: #F3C969; }
+.theme-demo .brand-sub { color: #E6D6AE; }
+.theme-demo .nav-link { color: #F1E3C2; }
+.theme-demo .nav-link:hover { color: #FFFFFF; }
+.theme-demo .nav-link-current { color: #FFFFFF; background: #4A3A12; }
+.theme-demo .nav-link-outline { border-color: #6B5620; }
+.theme-demo .who-badge { background: #F3C969; color: #2B2108; font-weight: 600; }
+.theme-demo .logout-button { color: #F1E3C2; }
+.demo-band {
+  background: #FFF4DA; color: #4A3A12; font-size: 13px; text-align: center;
+  padding: 8px 16px; overflow-wrap: anywhere; border-bottom: 1px solid #F0DDAA;
+}
+.demo-band-login { border: 1px solid #F0DDAA; border-radius: 8px; }
+.textarea {
+  padding: 10px 12px; border: 1px solid #C3C9D2; border-radius: 8px;
+  font-family: var(--mono); font-size: 13px; resize: vertical;
+  max-width: 100%; box-sizing: border-box; background: var(--surface);
+  color: var(--ink);
+}
+.alert-ok { color: var(--ok-ink); background: var(--ok-bg); }
+.card-stack { display: flex; flex-direction: column; gap: 24px; margin: 0; }
+.card-stack > * { min-width: 0; }

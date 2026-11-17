@@ -3,6 +3,7 @@
 {% block body_class %}login-body{% endblock %}
 {% block page %}
 <div class="login-wrap">
+{% if demo_band %}<div class="demo-band demo-band-login" role="note">{{ demo_band }}</div>{% endif %}
 <div class="login-brand">
 <svg aria-hidden="true" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1F5FBF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-12 4 7 3-5 5 10z"></path></svg>
 <div class="brand-text">

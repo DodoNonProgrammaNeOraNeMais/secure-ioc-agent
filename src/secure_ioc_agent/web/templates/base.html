@@ -6,7 +6,7 @@
 <title>{% block title %}{{ console_title }}{% endblock %} · Secure IOC Agent</title>
 <link rel="stylesheet" href="/static/console.css">
 </head>
-<body class="{% block body_class %}{% endblock %}">
+<body class="{% block body_class %}{% endblock %}{% if demo_band %} theme-demo{% endif %}">
 {% block page %}
 <header class="topbar">
 <div class="topbar-inner">
@@ -33,6 +33,7 @@
 {% endif %}
 </div>
 </header>
+{% if demo_band %}<div class="demo-band" role="note">{{ demo_band }}</div>{% endif %}
 <main class="main">
 {% block content %}{% endblock %}
 </main>

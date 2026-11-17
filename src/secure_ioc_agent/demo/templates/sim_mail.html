@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}Posta{% endblock %}
+{% block content %}
+<div class="page-head">
+<h1>Casella simulata</h1>
+<p>Email in uscita verso i clienti e risposte consegnate al sistema. Nessun invio reale: i file .eml sono in <span class="mono">{{ mail_root }}</span>.</p>
+</div>
+{% if outcome %}
+<div role="status" class="alert alert-ok">{{ outcome }}</div>
+{% endif %}
+{% if error %}
+<div role="alert" class="alert alert-error">{{ error }}</div>
+{% endif %}
+{% if selected %}
+<section class="card">
+<div class="card-head"><h2>Anteprima {{ selected_name }}</h2><span class="badge">{{ "in uscita" if selected_folder == "outbox" else "in arrivo" }}</span></div>
+<div class="card-body">
+<div class="facts">
+<div><span class="fact-label">Da</span><div class="mono">{{ selected.sender }}</div></div>
+<div><span class="fact-label">A</span><div class="mono">{{ selected.recipients | join(", ") }}</div></div>
+<div><span class="fact-label">Oggetto</span><div>{{ selected.subject }}</div></div>
+<div><span class="fact-label">Data</span><div class="mono">{{ selected.date }}</div></div>
+</div>
+<pre class="stored-text">{{ selected.body }}</pre>
+{% if selected_request %}
+<div class="actions"><a class="button button-primary" href="/risposta?richiesta={{ selected_request | urlencode }}">Simula la risposta a {{ selected_request }}</a></div>
+{% endif %}
+</div>
+</section>
+{% endif %}
+<section class="card">
+<div class="card-head"><h2>In uscita</h2></div>
+{% if outbox %}
+<div class="table-scroll">
+<table>
+<caption>Posta in uscita</caption>
+<thead><tr>
+<th scope="col">Richiesta</th>
+<th scope="col">A</th>
+<th scope="col">Oggetto</th>
+<th scope="col">Data</th>
+<th scope="col">Stato</th>
+</tr></thead>
+<tbody>
+{% for row in outbox %}
+<tr>
+<td class="mono"><a href="/posta?cartella=outbox&amp;file={{ row.name | urlencode }}">{{ row.reference }}</a></td>
+<td class="mono">{{ row.counterpart }}</td>
+<td>{{ row.subject }}</td>
+<td class="mono">{{ row.date }}</td>
+<td><span class="{{ row.status | badge }}">{{ row.status }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">Nessuna email in uscita.</div>
+{% endif %}
+</section>
+<section class="card">
+<div class="card-head"><h2>In arrivo</h2></div>
+{% if inbox %}
+<div class="table-scroll">
+<table>
+<caption>Posta in arrivo</caption>
+<thead><tr>
+<th scope="col">Messaggio</th>
+<th scope="col">Richiesta</th>
+<th scope="col">Da</th>
+<th scope="col">Mittente</th>
+<th scope="col">Data</th>
+<th scope="col">Stato</th>
+</tr></thead>
+<tbody>
+{% for row in inbox %}
+<tr>
+<td class="mono"><a href="/posta?cartella=inbox&amp;file={{ row.name | urlencode }}">{{ row.name | replace(".eml", "") }}</a></td>
+<td class="mono">{{ row.reference }}</td>
+<td class="mono">{{ row.counterpart }}</td>
+<td>{% if row.authorized is none %}<span class="badge">non verificabile</span>{% elif row.authorized %}<span class="{{ 'autorizzato' | badge }}">autorizzato</span>{% else %}<span class="{{ 'non autorizzato' | badge }}">non autorizzato</span>{% endif %}</td>
+<td class="mono">{{ row.date }}</td>
+<td><span class="{{ row.status | badge }}">{{ row.status }}</span></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}
+<div class="empty">Nessuna risposta consegnata.</div>
+{% endif %}
+</section>
+{% endblock %}

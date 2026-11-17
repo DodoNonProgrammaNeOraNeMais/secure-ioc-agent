@@ -47,6 +47,10 @@ ALLOWED_ROLES: dict[ConsoleKind, frozenset[AccountRole]] = {
         {AccountRole.ANALYST, AccountRole.OPERATOR}
     ),
     ConsoleKind.OPERATOR: frozenset({AccountRole.OPERATOR}),
+    # Same roles as the analyst console.
+    ConsoleKind.SIMULATOR: frozenset(
+        {AccountRole.ANALYST, AccountRole.OPERATOR}
+    ),
 }
 
 

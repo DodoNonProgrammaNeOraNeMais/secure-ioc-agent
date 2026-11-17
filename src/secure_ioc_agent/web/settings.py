@@ -8,12 +8,14 @@ LOOPBACK_HOST = "127.0.0.1"
 DEFAULT_PORTS: dict[ConsoleKind, int] = {
     ConsoleKind.ANALYST: 8801,
     ConsoleKind.OPERATOR: 8802,
+    ConsoleKind.SIMULATOR: 8803,
 }
 # The two consoles share the host 127.0.0.1 and cookies are not separated
 # by port: different names keep the two sessions apart.
 _COOKIE_NAMES: dict[ConsoleKind, str] = {
     ConsoleKind.ANALYST: "sia_analyst_session",
     ConsoleKind.OPERATOR: "sia_operator_session",
+    ConsoleKind.SIMULATOR: "sia_simulator_session",
 }
 
 

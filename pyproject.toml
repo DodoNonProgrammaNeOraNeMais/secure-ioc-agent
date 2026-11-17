@@ -29,7 +29,11 @@ dev = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-secure_ioc_agent = ["web/templates/*.html", "web/static/*.css"]
+secure_ioc_agent = [
+    "web/templates/*.html",
+    "web/static/*.css",
+    "demo/templates/*.html",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

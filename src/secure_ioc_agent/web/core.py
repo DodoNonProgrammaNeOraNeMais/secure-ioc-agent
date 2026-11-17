@@ -52,7 +52,12 @@ LOGIN_ERROR_MESSAGE = (
 CONSOLE_TITLES: dict[ConsoleKind, str] = {
     ConsoleKind.ANALYST: "Console analista",
     ConsoleKind.OPERATOR: "Console operatore",
+    ConsoleKind.SIMULATOR: "Simulatore",
 }
+DEMO_BAND_TEXT = (
+    "Strumento dimostrativo, fuori dal sistema: nessuna email reale viene "
+    "inviata, l'agente non usa questa console."
+)
 ROLE_LABELS: dict[AccountRole, str] = {
     AccountRole.ANALYST: "analista",
     AccountRole.OPERATOR: "operatore",
@@ -141,10 +146,18 @@ def _format_datetime(value: object) -> str:
     return value.astimezone(UTC).strftime("%d/%m/%Y %H:%M UTC")
 
 
-def create_template_environment() -> Environment:
-    """Create the Jinja2 environment used by every console page."""
+def create_template_environment(
+    extra_template_directories: Sequence[Path] = (),
+) -> Environment:
+    """Create the Jinja2 environment used by every console page.
+
+    Extra directories (the simulator's pages) are searched first; the
+    shared base, login and error pages always come from the web package.
+    """
     environment = Environment(
-        loader=FileSystemLoader(_WEB_DIRECTORY / "templates"),
+        loader=FileSystemLoader(
+            [*extra_template_directories, _WEB_DIRECTORY / "templates"]
+        ),
         autoescape=True,
         undefined=StrictUndefined,
         finalize=_neutralize_text,
@@ -165,6 +178,7 @@ class ConsoleCore:
         audit_log: ConsoleAuditLog,
         navigation: Sequence[NavigationItem] = (),
         clock: Clock = system_clock,
+        extra_template_directories: Sequence[Path] = (),
     ) -> None:
         self.settings = settings
         self.clock = clock
@@ -178,7 +192,7 @@ class ConsoleCore:
         self._navigation = tuple(navigation)
         self._login_csrf = LoginCsrf(settings.kind)
         self._templates = Jinja2Templates(
-            env=create_template_environment()
+            env=create_template_environment(extra_template_directories)
         )
         # No interactive API documentation and no OpenAPI schema.
         self.app = FastAPI(
@@ -251,6 +265,11 @@ class ConsoleCore:
             "user_id": None,
             "role_label": None,
             "csrf_value": None,
+            "demo_band": (
+                DEMO_BAND_TEXT
+                if self.settings.kind is ConsoleKind.SIMULATOR
+                else None
+            ),
         }
 
         if session_context is not None:
