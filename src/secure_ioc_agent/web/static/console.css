@@ -113,6 +113,47 @@ code, .mono { font-family: var(--mono); font-size: 13px; }
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 .fact-label { font-size: 12px; color: var(--muted); }
+/* Il mittente email occupa più colonne quando c'è spazio, così non va a
+   capo a metà parola: due da 641 px, tre da 1100 px, dove le colonne sono
+   più numerose e più strette. Sotto i 641 px resta una colonna sola e
+   l'a capo dentro la cella è l'ultima risorsa. */
+@media (min-width: 641px) {
+  .fact-wide { grid-column: span 2; }
+}
+@media (min-width: 1100px) {
+  .fact-wide { grid-column: span 3; }
+}
+
+/* Codice di verifica: gli ultimi 8 caratteri dell'hash del piano */
+.verify-code {
+  align-self: flex-start; display: flex; flex-direction: column; gap: 2px;
+  padding: 12px 18px; border: 2px solid var(--accent); border-radius: 10px;
+  background: var(--info-bg);
+}
+.verify-code-value {
+  font-family: var(--mono); font-size: 30px; font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+/* Blocco richiudibile con hash completo e payload */
+.technical > summary {
+  padding: 14px 18px; cursor: pointer; font-weight: 600; min-height: 44px;
+}
+
+/* Schede (una per cliente) */
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab {
+  min-height: 44px; display: inline-flex; align-items: center; gap: 4px;
+  padding: 0 14px; border: 1px solid #C3C9D2; border-radius: 999px;
+  background: var(--surface); color: var(--ink); text-decoration: none;
+  font-weight: 600;
+}
+/* L'ID cliente resta su una riga: a capo va il nome. */
+.tab > .mono { flex: none; }
+.tab:hover { border-color: var(--accent); color: var(--accent-dark); }
+.tab[aria-current="page"] {
+  background: var(--accent); border-color: var(--accent); color: #FFFFFF;
+}
 
 /* Tabelle */
 .table-scroll { overflow-x: auto; }
@@ -128,6 +169,7 @@ td {
   vertical-align: top; overflow-wrap: anywhere;
 }
 .small { font-size: 12px; color: var(--muted); }
+.nowrap { white-space: nowrap; }
 .empty { padding: 18px; color: var(--muted); }
 
 /* Etichette di stato */
@@ -229,6 +271,7 @@ td {
 .notice > *,
 .actions > *,
 .check > *,
+.tabs > *,
 .who > *,
 .topbar-inner > * { min-width: 0; }
 .facts > *,
@@ -236,6 +279,7 @@ td {
 .card-head > *,
 .notice > *,
 .check > *,
+.tab,
 .page-head,
 .who-badge,
 .alert,

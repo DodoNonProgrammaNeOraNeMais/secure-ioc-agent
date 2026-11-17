@@ -6,7 +6,10 @@ from collections.abc import Callable, Sequence
 from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.models import JsonValue
-from secure_ioc_agent.backend.decision_plans import DecisionPlan
+from secure_ioc_agent.backend.decision_plans import (
+    DecisionPlan,
+    DecisionPlanStatus,
+)
 
 ConfirmationContextProvider = Callable[
     [str, dict[str, JsonValue]],
@@ -52,8 +55,17 @@ def create_plan_confirmation_context(
                     f"cliente {plan.customer_id}, richiesta {plan.request_id}, "
                     f"messaggio {plan.message_id}"
                 ),
-                f"Hash registrato: {plan.payload_hash}",
+                f"SHA-256 del piano: {plan.payload_hash}",
             ]
+
+            if plan.status is not DecisionPlanStatus.APPROVED:
+                # The decision stays with the analyst and the server
+                # checks the state anyway: the line only says in advance
+                # what the server will answer.
+                lines.append(
+                    f"ATTENZIONE: il piano è in stato {plan.status.value}: "
+                    "il server rifiuterà l'applicazione."
+                )
 
             if arguments.get("approved_payload_hash") != plan.payload_hash:
                 lines.append(
@@ -61,7 +73,11 @@ def create_plan_confirmation_context(
                     "registrato; il backend rifiuterà l'applicazione."
                 )
 
-            lines.append("Operazioni che verranno applicate:")
+            lines.append(
+                "Operazioni che verranno applicate:"
+                if plan.status is DecisionPlanStatus.APPROVED
+                else "Operazioni del piano (non applicabili):"
+            )
 
         lines.extend(format_operation_lines(payload.get("operations", [])))
 

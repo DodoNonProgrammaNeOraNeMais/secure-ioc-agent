@@ -18,17 +18,19 @@
 <div><div class="fact-label">Scade</div><div class="mono">{{ approval.expires_at.strftime("%H:%M:%S") }} UTC{% if granted and remaining %} · tra {{ remaining }}{% endif %}</div></div>
 {% endif %}
 </div>
-<div><div class="fact-label">Hash SHA-256 approvato</div><div class="hash">{{ approval.payload_hash }}</div></div>
+<div><div class="fact-label">SHA-256 del piano</div><div class="hash">{{ approval.payload_hash }}</div></div>
 {% if granted and not expired %}
+{% if agent_command %}
 <div>
-<div class="fact-label">Prossimo passo, nel terminale dell'analista (sostituire i valori tra parentesi angolari)</div>
-<pre class="terminal">python -m secure_ioc_agent.cli.run_agent `
-  --database &lt;database&gt; --audit-log &lt;file.jsonl&gt; --run-id &lt;RUN-ID&gt; `
-  --request "Applica il piano {{ approval.plan_id }} con l'approval {{ approval.approval_id }} e hash {{ approval.payload_hash }}"</pre>
+<div class="fact-label">Prossimo passo: comando da eseguire nel terminale dell'analista (PowerShell)</div>
+<pre class="terminal">{{ agent_command.text }}</pre>
 </div>
-<p class="hint">L'agente chiamerà <code>apply_approved_decision_plan</code>: il server verifica hash, scadenza e uso singolo, e il terminale chiede ancora <code>APPROVA</code> prima di modificare le liste. Il tempo residuo è calcolato al caricamento della pagina.</p>
+<p class="hint">Prima di eseguirlo: avvia Unsloth Studio e carica la chiave del modello nel terminale dell'analista. Il terminale chiederà ancora <code>APPROVA</code> prima di modificare le liste. Il tempo residuo è calcolato al caricamento della pagina.</p>
+{% else %}
+<p class="hint">Il comando per l'agente non può essere composto: un identificativo salvato non ha il formato atteso.</p>
+{% endif %}
 {% elif approval.status == "DENIED" %}
-<p class="hint">Il piano è stato negato: nessuna modifica alle liste è possibile con questo piano.</p>
+<p class="hint">Il piano è stato negato: con questo piano non è possibile modificare le liste.</p>
 {% else %}
 <p class="hint">Questa approvazione non è più utilizzabile.</p>
 {% endif %}

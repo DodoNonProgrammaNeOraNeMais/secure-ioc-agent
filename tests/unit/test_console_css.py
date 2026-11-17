@@ -85,3 +85,29 @@ def test_form_controls_never_exceed_their_container() -> None:
 
     assert rules[".input"]["max-width"] == "100%"
     assert rules["select"]["max-width"] == "100%"
+
+
+def test_sender_cell_spans_two_columns_only_on_wide_screens() -> None:
+    text = re.sub(
+        r"/\*.*?\*/",
+        "",
+        CSS_PATH.read_text(encoding="utf-8"),
+        flags=re.DOTALL,
+    )
+    match = re.search(
+        r"@media \(min-width: (\d+)px\) \{\s*\.fact-wide \{([^}]*)\}",
+        text,
+    )
+
+    assert match is not None
+    assert int(match.group(1)) > 390
+    assert "grid-column: span 2" in match.group(2)
+    # Still a cell of .facts: the last-resort wrapping stays.
+    assert load_rules()[".facts > *"]["overflow-wrap"] == "anywhere"
+
+
+def test_active_tab_is_marked() -> None:
+    rules = load_rules()
+
+    assert '.tab[aria-current="page"]' in rules
+    assert rules[".tab"]["min-height"] == "44px"

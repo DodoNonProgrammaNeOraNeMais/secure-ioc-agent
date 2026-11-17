@@ -91,6 +91,9 @@ class AuditRecord:
     total_tokens: int | None
     details: dict[str, object]
     source_file: str
+    # Position of the line in its file, counting from 1: the console runs
+    # always write step 0, so the line is what tells their events apart.
+    line_number: int = 0
 
     @property
     def is_problem(self) -> bool:
@@ -248,6 +251,31 @@ def read_regular_file(path: Path) -> bytes:
     return content
 
 
+def file_contains_run_id(path: Path, run_id: str) -> bool:
+    """Return whether one audit file already holds events of a run.
+
+    The file is read with the limits of the audit viewer. A missing
+    file holds nothing; a file that cannot be read within the limits
+    raises AuditFileError or OSError, so the caller cannot mistake an
+    unchecked file for one without the run.
+    """
+    try:
+        content = read_regular_file(path)
+    except FileNotFoundError:
+        return False
+
+    for raw_line in content.splitlines():
+        try:
+            payload = json.loads(raw_line)
+        except (ValueError, RecursionError):
+            continue
+
+        if isinstance(payload, dict) and payload.get("run_id") == run_id:
+            return True
+
+    return False
+
+
 class AuditDirectoryReader:
     """Keep an index of one audit directory, refreshed incrementally.
 
@@ -285,7 +313,7 @@ class AuditDirectoryReader:
                 continue
 
             for raw_line in content.splitlines():
-                record = _parse_line(raw_line, name)
+                record = _parse_line(raw_line, name, 0)
 
                 if (
                     record is not None
@@ -377,11 +405,11 @@ def _parse_file(entry: _FileEntry, content: bytes) -> _ParsedFile:
     invalid_lines = 0
     misplaced_events = 0
 
-    for raw_line in content.splitlines():
+    for line_number, raw_line in enumerate(content.splitlines(), start=1):
         if not raw_line.strip():
             continue
 
-        record = _parse_line(raw_line, entry.name)
+        record = _parse_line(raw_line, entry.name, line_number)
 
         if record is None:
             invalid_lines += 1
@@ -514,7 +542,11 @@ def filter_records(
     return records
 
 
-def _parse_line(raw_line: bytes, source_file: str) -> AuditRecord | None:
+def _parse_line(
+    raw_line: bytes,
+    source_file: str,
+    line_number: int,
+) -> AuditRecord | None:
     """Parse one JSONL line; return None when it is not a valid event."""
     try:
         payload = json.loads(raw_line)
@@ -555,6 +587,7 @@ def _parse_line(raw_line: bytes, source_file: str) -> AuditRecord | None:
         total_tokens=_as_int(payload.get("total_tokens")),
         details=details if isinstance(details, dict) else {},
         source_file=source_file,
+        line_number=line_number,
     )
 
 

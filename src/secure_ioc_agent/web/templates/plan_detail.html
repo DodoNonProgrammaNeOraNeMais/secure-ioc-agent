@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
 <h1>Piano {{ plan.plan_id }}</h1>
-<p>Operazioni, hash e payload letti dal database, non dichiarati dal modello.</p>
+<p>Operazioni lette dal database, non dichiarate dal modello.</p>
 </div>
 {% if error %}
 <div role="alert" class="alert alert-error">{{ error }}</div>
@@ -12,7 +12,7 @@
 <div role="alert" class="alert alert-error">Il piano non supera il controllo di integrità: il payload salvato non corrisponde all'hash registrato. Non può essere approvato.</div>
 {% endif %}
 <section class="card">
-<div class="card-head"><h2>{{ plan.plan_id }} · operazioni lette dal database</h2><span class="{{ plan.status | badge }}">{{ plan.status }}</span></div>
+<div class="card-head"><h2>Operazioni</h2><span class="{{ plan.status | badge }}">{{ plan.status }}</span></div>
 {% if plan.operations %}
 <div class="table-scroll">
 <table>
@@ -21,6 +21,8 @@
 <th scope="col">Azione</th>
 <th scope="col">Indicatore</th>
 <th scope="col">Tipo</th>
+<th scope="col">Proposta nella richiesta</th>
+<th scope="col">Nel messaggio</th>
 <th scope="col">Motivazione</th>
 <th scope="col">Scadenza</th>
 </tr></thead>
@@ -29,7 +31,9 @@
 <tr>
 <td><span class="{{ operation.action | badge }}">{{ operation.action }}</span></td>
 <td class="mono">{{ operation.value }}</td>
-<td>{{ operation.type_label }}</td>
+<td class="nowrap">{{ operation.type_label }}</td>
+<td>{% if operation.proposed_action is not none %}<span class="{{ operation.proposed_action | badge }}">{{ operation.proposed_action }}</span>{% else %}non presente{% endif %}</td>
+<td>{% if operation.cited %}<span class="{{ 'citato' | badge }}">citato</span>{% else %}<span class="{{ 'in attesa' | badge }}">non citato</span>{% endif %}</td>
 <td>{{ operation.reason if operation.reason is not none else "nessuna" }}</td>
 <td class="mono">{{ operation.valid_until if operation.valid_until is not none else "nessuna" }}</td>
 </tr>
@@ -43,16 +47,26 @@
 <div class="card-body">
 <div class="facts">
 <div><div class="fact-label">Richiesta</div><a class="mono" href="{{ analyst_url }}/requests/{{ plan.request_id | urlencode }}">{{ plan.request_id }} · v{{ plan.request_version }}</a></div>
-<div><div class="fact-label">Messaggio</div><div class="mono">{{ plan.message_id }}</div></div>
 <div><div class="fact-label">Cliente</div><div>{{ plan.customer_name }}</div></div>
 <div><div class="fact-label">Creato</div><div class="mono">{{ plan.created_at | dt }}</div></div>
 </div>
-<div><div class="fact-label">Hash SHA-256 del payload</div><div class="hash">{{ plan.hash_head }}<strong>{{ plan.hash_tail }}</strong></div></div>
-<details>
-<summary>Payload canonico (JSON coperto dall'hash)</summary>
-<pre class="stored-text">{{ plan.payload_json }}</pre>
-</details>
 </div>
+</section>
+<section class="card">
+<div class="card-head"><h2>Risposta del cliente · {{ plan.message_id }}</h2></div>
+{% if plan.message %}
+<div class="card-body">
+<div class="facts">
+<div class="fact-wide"><div class="fact-label">Mittente</div><div class="mono">{{ plan.message.sender }}</div></div>
+<div><div class="fact-label">Mittente alla ricezione</div><div>{% if plan.message.sender_authorized %}<span class="{{ 'autorizzato' | badge }}">autorizzato</span>{% else %}<span class="{{ 'non autorizzato' | badge }}">non autorizzato</span>{% endif %}</div></div>
+<div><div class="fact-label">Ricevuto</div><div class="mono">{{ plan.message.received_at | dt }}</div></div>
+</div>
+<div><span class="fact-label">Oggetto</span><pre class="stored-text">{{ plan.message.subject }}</pre></div>
+<div><span class="fact-label">Testo</span><pre class="stored-text">{{ plan.message.body_text }}</pre></div>
+</div>
+{% else %}
+<div class="empty">Il messaggio collegato al piano non è nel database.</div>
+{% endif %}
 </section>
 {% if plan.can_decide %}
 <section class="card">
@@ -60,16 +74,19 @@
 <form method="post" action="/plans/{{ plan.plan_id | urlencode }}/decision" class="card-body" autocomplete="off">
 <input type="hidden" name="csrf_token" value="{{ csrf_value }}">
 <input type="hidden" name="displayed_hash" value="{{ plan.payload_hash }}">
+<div class="verify-code">
+<span class="fact-label">Codice di verifica</span>
+<span class="verify-code-value">{{ plan.hash_tail }}</span>
+</div>
 <div class="field-row">
 <div class="field">
-<label for="password">Password di {{ user_id }} (nuova conferma)</label>
-<input id="password" name="password" type="password" class="input" autocomplete="current-password" maxlength="256" required>
-<span class="hint">L'operatore è quello della sessione: non si digita. La password si richiede di nuovo per ogni decisione.</span>
+<label for="hash_suffix">Ricopia il codice di verifica</label>
+<input id="hash_suffix" name="hash_suffix" class="input mono" autocomplete="off" maxlength="8" required>
 </div>
 <div class="field">
-<label for="hash_suffix">Ultimi 8 caratteri dell'hash</label>
-<input id="hash_suffix" name="hash_suffix" class="input mono" autocomplete="off" maxlength="8" required>
-<span class="hint">Ricopiarli conferma di aver letto il payload che si sta decidendo.</span>
+<label for="password">Password di {{ user_id }}</label>
+<input id="password" name="password" type="password" class="input" autocomplete="current-password" maxlength="256" required>
+<span class="hint">Richiesta a ogni decisione.</span>
 </div>
 </div>
 <label class="check"><input type="checkbox" name="verified" value="on"><span>Ho verificato che le operazioni corrispondono alla risposta del cliente ({{ plan.message_id }}). Necessario per approvare.</span></label>
@@ -77,7 +94,7 @@
 <button type="submit" name="decision" value="{{ approve_value }}" class="button button-approve">Approva piano</button>
 <button type="submit" name="decision" value="{{ deny_value }}" class="button button-deny">Nega</button>
 </div>
-<p class="hint">L'approvazione vale {{ ttl_seconds }} secondi dalla decisione, una sola volta e solo per questo hash. Non modifica le liste: l'applicazione avviene dall'agente, con una seconda conferma nel terminale.</p>
+<p class="hint">L'approvazione vale {{ ttl_seconds }} secondi, una sola volta, e non modifica le liste: le applica l'agente dopo una seconda conferma nel terminale.</p>
 </form>
 </section>
 {% elif approval %}
@@ -90,4 +107,12 @@
 {% else %}
 <section class="card"><div class="empty">Il piano non è in attesa di approvazione: nessuna decisione possibile.</div></section>
 {% endif %}
+<details class="card technical">
+<summary>Dettagli tecnici</summary>
+<div class="card-body">
+<div><div class="fact-label">SHA-256 del piano</div><div class="hash">{{ plan.hash_head }}<strong>{{ plan.hash_tail }}</strong></div></div>
+<div><div class="fact-label">Payload canonico (JSON coperto dall'hash)</div><pre class="stored-text">{{ plan.payload_json }}</pre></div>
+</div>
+</details>
+<p class="hint">Testi del cliente mostrati come dati: caratteri di controllo e bidirezionali neutralizzati, nessun HTML interpretato.</p>
 {% endblock %}

@@ -323,3 +323,87 @@ def test_wraps_directory_creation_failure(
     assert blocking_file.read_text(
         encoding="utf-8"
     ) == "x"
+
+def test_token_counts_and_limits_are_not_redacted(
+    tmp_path: Path,
+) -> None:
+    log_path = tmp_path / "agent-audit.jsonl"
+    JsonlAuditLogger(log_path).write(
+        AuditEvent(
+            run_id="RUN-0001",
+            step=0,
+            event_type=AuditEventType.RUN_STARTED,
+            details={
+                "max_iterations": 8,
+                "max_total_tokens": 32768,
+                "max_output_tokens": 1024,
+                "usage": {
+                    "input_tokens": 120,
+                    "output_tokens": 30,
+                    "total_tokens": 150,
+                    "prompt_tokens": 120,
+                    "completion_tokens": 30,
+                },
+            },
+        )
+    )
+
+    details = json.loads(log_path.read_text(encoding="utf-8"))["details"]
+
+    assert details["max_total_tokens"] == 32768
+    assert details["max_output_tokens"] == 1024
+    assert details["usage"] == {
+        "input_tokens": 120,
+        "output_tokens": 30,
+        "total_tokens": 150,
+        "prompt_tokens": 120,
+        "completion_tokens": 30,
+    }
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("token", "synthetic-secret"),
+        ("tokens", 3),
+        ("access_token", "synthetic-secret"),
+        ("refresh_token", "synthetic-secret"),
+        ("session_token", 12345),
+        ("csrf_token", "synthetic-secret"),
+        ("session_tokens", 2),
+        ("id_token", 42),
+        ("max_total_tokens", "synthetic-secret"),
+        ("max_total_tokens", True),
+        ("max_total_tokens", 1.5),
+        ("max_total_tokens", [1]),
+        ("total_tokens", {"value": 1}),
+        ("Max_Total_Tokens", 10),
+        ("max-total-tokens", 10),
+        ("max_total_tokens_secret", 10),
+        ("total_tokens_api_key", 10),
+        ("api_key", 10),
+        ("password", 10),
+        ("cookie_token", 10),
+        ("cookie", "sia_operator_session=synthetic"),
+        ("Set-Cookie", "sia_operator_session=synthetic"),
+        ("bearer_tokens", 10),
+    ],
+)
+def test_other_token_fields_stay_redacted(
+    tmp_path: Path,
+    key: str,
+    value: JsonValue,
+) -> None:
+    log_path = tmp_path / "agent-audit.jsonl"
+    JsonlAuditLogger(log_path).write(
+        AuditEvent(
+            run_id="RUN-0001",
+            step=1,
+            event_type=AuditEventType.MODEL_REQUEST,
+            details={key: value},
+        )
+    )
+
+    details = json.loads(log_path.read_text(encoding="utf-8"))["details"]
+
+    assert details[key] == REDACTED_VALUE

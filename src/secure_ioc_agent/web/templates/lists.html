@@ -3,23 +3,21 @@
 {% block content %}
 <div class="page-head">
 <h1>Liste di sicurezza</h1>
-<p>Blocklist ed exception list per cliente, aggiornate solo da piani approvati e applicati.</p>
+<p>Aggiornate solo da piani approvati e applicati.</p>
 </div>
 {% if lists.customers %}
-<form method="get" action="/lists" class="filters">
-<div class="field">
-<label for="customer">Cliente</label>
-<select id="customer" name="customer">
+<nav aria-label="Clienti" class="tabs">
 {% for customer in lists.customers %}
-<option value="{{ customer.customer_id }}"{% if customer.customer_id == lists.selected_customer_id %} selected{% endif %}>{{ customer.customer_id }} · {{ customer.name }}</option>
+<a class="tab" href="/lists?customer={{ customer.customer_id | urlencode }}"{% if customer.customer_id == lists.selected_customer_id %} aria-current="page"{% endif %}><span class="mono">{{ customer.customer_id }}</span> · {{ customer.name }}</a>
 {% endfor %}
-</select>
-</div>
+</nav>
+<form method="get" action="/lists" class="filters">
+<input type="hidden" name="customer" value="{{ lists.selected_customer_id }}">
 <div class="field">
 <label for="q">Cerca indicatore</label>
 <input id="q" name="q" type="search" class="input mono" maxlength="64" placeholder="IPv4 o SHA-256" value="{{ search }}">
 </div>
-<button type="submit" class="button">Mostra</button>
+<button type="submit" class="button">Cerca</button>
 </form>
 <section class="card">
 <div class="card-head"><h2>Blocklist · {{ lists.active_blocklist_count }} {{ "voce attiva" if lists.active_blocklist_count == 1 else "voci attive" }}</h2></div>

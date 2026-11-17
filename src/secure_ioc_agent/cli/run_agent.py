@@ -61,6 +61,10 @@ from secure_ioc_agent.providers.qwen_tool_client import (
 from secure_ioc_agent.providers.tool_models import (
     ToolCallingProviderError,
 )
+from secure_ioc_agent.web.audit_reader import (
+    MAX_LOG_FILE_BYTES,
+    file_contains_run_id,
+)
 
 ENV_BASE_URL = "SECURE_IOC_QWEN_BASE_URL"
 ENV_API_KEY = "SECURE_IOC_QWEN_API_KEY"
@@ -100,6 +104,31 @@ def agent_run_id(raw_value: str) -> str:
         )
 
     return raw_value
+
+
+def require_new_run_id(audit_path: Path, run_id: str) -> None:
+    """Refuse a run ID that the audit file already contains.
+
+    Two executions under the same ID in the same file would read as one
+    run in the audit viewer. The file is read with the viewer's limits;
+    when it cannot be checked, the run does not start either.
+    """
+    try:
+        already_used = file_contains_run_id(audit_path, run_id)
+    except OSError as exc:
+        raise ValueError(
+            "Impossibile verificare il file di audit "
+            f"{audit_path} (non leggibile, non regolare o oltre "
+            f"{MAX_LOG_FILE_BYTES // (1024 * 1024)} MiB): usare un altro "
+            "file di audit."
+        ) from exc
+
+    if already_used:
+        raise ValueError(
+            f"Il file di audit {audit_path} contiene già il run ID "
+            f"{run_id}: usare un nuovo --run-id oppure un altro "
+            "--audit-log."
+        )
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -197,15 +226,18 @@ def main() -> None:
     engine = None
 
     try:
+        # The audit file is checked first: a repeated run ID is refused
+        # before the model configuration is even read.
+        audit_path = _validate_audit_path(
+            arguments.audit_log
+        )
+        require_new_run_id(audit_path, arguments.run_id)
         configuration = _load_model_configuration(
             timeout_seconds=arguments.timeout_seconds,
             max_output_tokens=arguments.max_output_tokens,
         )
         database_path = _validate_database_path(
             arguments.database
-        )
-        audit_path = _validate_audit_path(
-            arguments.audit_log
         )
 
         engine = create_sqlite_engine(

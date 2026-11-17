@@ -400,10 +400,12 @@ def test_approval_is_recorded_like_the_cli(tmp_path: Path) -> None:
     assert "tra 5:00" in outcome
     assert "secure_ioc_agent.cli.run_agent" in outcome
     assert (
-        f"Applica il piano {PLAN_ID} con l'approval {approval.id} "
+        f"Applica il piano {PLAN_ID} con l&#39;approval {approval.id} "
         f"e hash {payload_hash}" in outcome
     )
     assert payload_hash in outcome
+    assert "&lt;database&gt;" not in outcome
+    assert "&lt;RUN-ID&gt;" not in outcome
 
     environment.clock.advance(seconds=61)
     assert "tra 3:59" in client.get(f"/plans/{PLAN_ID}/outcome").text
@@ -437,22 +439,24 @@ def test_denial_is_recorded_without_the_verification_box(
 
     assert "Diniego registrato" in outcome
     assert "run_agent" not in outcome
+    assert "SHA-256 del piano" in outcome
+    assert "approvato" not in outcome
 
 
 @pytest.mark.parametrize(
     ("changes", "status_code", "reason"),
     [
         ({"hash_suffix": "00000000"}, 409, "HASH_MISMATCH"),
-        ({"hash_suffix": ""}, 400, "INVALID_FORM"),
-        ({"hash_suffix": "zzzzzzzz"}, 400, "INVALID_FORM"),
+        ({"hash_suffix": ""}, 400, "INVALID_HASH_SUFFIX"),
+        ({"hash_suffix": "zzzzzzzz"}, 400, "INVALID_HASH_SUFFIX"),
         ({"hash_suffix": "a" * 64}, 400, None),
         ({"displayed_hash": "0" * 64}, 409, "PLAN_CHANGED"),
         ({"displayed_hash": ""}, 400, "INVALID_FORM"),
-        ({"decision": ""}, 400, "INVALID_FORM"),
-        ({"decision": "approva"}, 400, "INVALID_FORM"),
-        ({"decision": "SI"}, 400, "INVALID_FORM"),
-        ({"verified": ""}, 400, "INVALID_FORM"),
-        ({"verified": "off"}, 400, "INVALID_FORM"),
+        ({"decision": ""}, 400, "MISSING_DECISION"),
+        ({"decision": "approva"}, 400, "MISSING_DECISION"),
+        ({"decision": "SI"}, 400, "MISSING_DECISION"),
+        ({"verified": ""}, 400, "MISSING_VERIFICATION"),
+        ({"verified": "off"}, 400, "MISSING_VERIFICATION"),
     ],
 )
 def test_invalid_decisions_record_nothing(

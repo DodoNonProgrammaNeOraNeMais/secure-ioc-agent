@@ -48,14 +48,13 @@
 <div class="card-body">
 <div class="facts">
 <div><div class="fact-label">Messaggio</div><div class="mono">{{ message.message_id }}</div></div>
-<div><div class="fact-label">Mittente</div><div class="mono">{{ message.sender }}</div></div>
+<div class="fact-wide"><div class="fact-label">Mittente</div><div class="mono">{{ message.sender }}</div></div>
 <div><div class="fact-label">Ricevuto</div><div class="mono">{{ message.received_at | dt }}</div></div>
-<div><div class="fact-label">Mittente al momento della ricezione</div><div>{% if message.sender_authorized %}<span class="{{ 'autorizzato' | badge }}">autorizzato</span>{% else %}<span class="{{ 'non autorizzato' | badge }}">non autorizzato</span>{% endif %}</div></div>
+<div><div class="fact-label">Mittente alla ricezione</div><div>{% if message.sender_authorized %}<span class="{{ 'autorizzato' | badge }}">autorizzato</span>{% else %}<span class="{{ 'non autorizzato' | badge }}">non autorizzato</span>{% endif %}</div></div>
 <div><div class="fact-label">Stato elaborazione</div><div><span class="{{ message.processing_status | badge }}">{{ message.processing_status }}</span></div></div>
 </div>
 <div><span class="fact-label">Oggetto</span><pre class="stored-text">{{ message.subject }}</pre></div>
 <div><span class="fact-label">Testo</span><pre class="stored-text">{{ message.body_text }}</pre></div>
-<p class="hint">Testo mostrato come dato: caratteri di controllo e bidirezionali neutralizzati, nessun HTML interpretato.</p>
 </div>
 {% else %}
 <div class="empty">Nessun messaggio ricevuto per questa richiesta.</div>
@@ -71,7 +70,7 @@
 <th scope="col">Piano</th>
 <th scope="col">Stato</th>
 <th scope="col">Operazioni</th>
-<th scope="col">Hash SHA-256 del payload</th>
+<th scope="col">SHA-256 del piano</th>
 <th scope="col">Creato</th>
 </tr></thead>
 <tbody>
@@ -87,9 +86,12 @@
 </tbody>
 </table>
 </div>
-<p class="hint card-body">L'approvazione o il diniego di un piano avviene nella console operatore, mai da qui.</p>
+<p class="hint card-body">I piani si approvano o si negano nella console operatore.</p>
 {% else %}
 <div class="empty">Nessun piano generato per questa richiesta.</div>
 {% endif %}
 </section>
+{% if detail.messages %}
+<p class="hint">Testi del cliente mostrati come dati: caratteri di controllo e bidirezionali neutralizzati, nessun HTML interpretato.</p>
+{% endif %}
 {% endblock %}

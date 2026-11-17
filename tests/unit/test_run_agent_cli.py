@@ -201,3 +201,80 @@ def test_exit_code_for_stop_reason(reason: str, expected: int) -> None:
     )
 
     assert exit_code_for(ToolAgentStopReason(reason)) == expected
+
+
+def _audit_line(run_id: str) -> str:
+    return (
+        '{"event":"RUN_STARTED","run_id":"' + run_id + '","step":0,'
+        '"timestamp":"2026-11-16T17:00:00+00:00","details":{}}\n'
+    )
+
+
+def test_new_run_id_is_accepted(tmp_path: Path) -> None:
+    from secure_ioc_agent.cli.run_agent import require_new_run_id
+
+    audit_path = tmp_path / "agent.jsonl"
+    require_new_run_id(audit_path, "RUN-0001")
+
+    audit_path.write_text(_audit_line("RUN-0002"), encoding="utf-8")
+    require_new_run_id(audit_path, "RUN-0001")
+
+
+def test_run_id_already_in_the_audit_file_is_refused(tmp_path: Path) -> None:
+    from secure_ioc_agent.cli.run_agent import require_new_run_id
+
+    audit_path = tmp_path / "agent.jsonl"
+    audit_path.write_text(_audit_line("RUN-0001"), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="contiene già il run ID RUN-0001"):
+        require_new_run_id(audit_path, "RUN-0001")
+
+
+def test_audit_file_that_cannot_be_checked_is_refused(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from secure_ioc_agent.cli.run_agent import require_new_run_id
+    from secure_ioc_agent.web import audit_reader
+
+    monkeypatch.setattr(audit_reader, "MAX_LOG_FILE_BYTES", 32)
+    audit_path = tmp_path / "agent.jsonl"
+    audit_path.write_text(_audit_line("RUN-0002"), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Impossibile verificare"):
+        require_new_run_id(audit_path, "RUN-0001")
+
+
+def test_main_refuses_a_repeated_run_id_before_anything_else(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from secure_ioc_agent.cli.run_agent import main
+
+    audit_path = tmp_path / "agent.jsonl"
+    audit_path.write_text(_audit_line("RUN-0001"), encoding="utf-8")
+    before = audit_path.read_bytes()
+    database_path = tmp_path / "ioc.db"
+
+    for name in (ENV_API_KEY, ENV_BASE_URL, ENV_MODEL):
+        monkeypatch.delenv(name, raising=False)
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "run_agent",
+            "--database", str(database_path),
+            "--audit-log", str(audit_path),
+            "--run-id", "RUN-0001",
+            "--request", "r",
+        ],
+    )
+
+    with pytest.raises(SystemExit) as raised:
+        main()
+
+    assert raised.value.code == 1
+    assert "contiene già il run ID RUN-0001" in capsys.readouterr().err
+    assert audit_path.read_bytes() == before
+    assert not database_path.exists()

@@ -13,7 +13,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import Response
 from sqlalchemy.orm import Session, sessionmaker
 
-from secure_ioc_agent.audit.console_audit import ConsoleAuditLog
+from secure_ioc_agent.audit.console_audit import (
+    RESERVED_RUN_IDS,
+    ConsoleAuditLog,
+)
 from secure_ioc_agent.backend.operator_accounts import ConsoleKind
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.input_limits import MAX_LOOKUP_LENGTH
@@ -243,6 +246,7 @@ def create_analyst_app(
                 "page": current_page,
                 "page_count": page_count,
                 "audit_index": index,
+                "reserved_run_ids": RESERVED_RUN_IDS,
             },
             session_context=context,
         )

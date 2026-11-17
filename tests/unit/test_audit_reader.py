@@ -203,3 +203,51 @@ def test_console_events_count_only_from_the_console_file(
     ]
     assert index.misplaced_events == 1
     assert b"PLAN_DECISION_RECORDED" not in reader.run_lines(index, run_id)
+
+
+def test_records_keep_their_line_number(tmp_path: Path) -> None:
+    (tmp_path / "console-operator.jsonl").write_text(
+        event_line("CONSOLE-OPERATOR", "LOGIN_SUCCEEDED")
+        + "\n\nnon json\n"
+        + event_line("CONSOLE-OPERATOR", "LOGOUT")
+        + "\n",
+        encoding="utf-8",
+    )
+
+    records = AuditDirectoryReader(tmp_path).index().runs["CONSOLE-OPERATOR"]
+
+    assert [(record.event, record.line_number) for record in records] == [
+        ("LOGIN_SUCCEEDED", 1),
+        ("LOGOUT", 4),
+    ]
+    assert {record.step for record in records} == {0}
+
+
+def test_file_contains_run_id(tmp_path: Path) -> None:
+    path = tmp_path / "agent.jsonl"
+
+    assert audit_reader.file_contains_run_id(path, "RUN-1") is False
+
+    path.write_text(
+        "riga non valida\n" + event_line("RUN-1", "RUN_STARTED") + "\n",
+        encoding="utf-8",
+    )
+
+    assert audit_reader.file_contains_run_id(path, "RUN-1") is True
+    assert audit_reader.file_contains_run_id(path, "RUN-2") is False
+    assert audit_reader.file_contains_run_id(path, "run-1") is False
+
+
+def test_file_contains_run_id_refuses_files_it_cannot_check(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(audit_reader, "MAX_LOG_FILE_BYTES", 64)
+    large = tmp_path / "large.jsonl"
+    large.write_text(event_line("RUN-2", "RUN_STARTED") * 3, encoding="utf-8")
+
+    with pytest.raises(audit_reader.AuditFileError):
+        audit_reader.file_contains_run_id(large, "RUN-1")
+
+    with pytest.raises(audit_reader.AuditFileError):
+        audit_reader.file_contains_run_id(tmp_path, "RUN-1")

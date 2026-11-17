@@ -119,6 +119,8 @@ def build_console_app(
             data_session_factory=data_session_factory,
             audit_log=audit_log,
             analyst_port=analyst_port,
+            agent_database=database,
+            agent_log_directory=log_directory,
         ),
         settings,
     )

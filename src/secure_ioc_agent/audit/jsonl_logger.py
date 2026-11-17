@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,10 +25,18 @@ SENSITIVE_KEY_PARTS = (
     "authorization",
     "bearer",
     "client_secret",
+    "cookie",
     "credential",
     "password",
     "secret",
     "token",
+)
+
+# Token counts and token limits of the model: numbers, not secrets. The
+# names are listed in full, so that "token" keeps redacting every other
+# field (access_token, session_token, csrf_token, tokens, ...).
+_TOKEN_COUNT_KEY_PATTERN = re.compile(
+    r"^(?:max_)?(?:input|output|total|prompt|completion)_tokens$"
 )
 
 
@@ -226,6 +235,7 @@ def _redact_value(
     if (
         key_name is not None
         and _is_sensitive_key(key_name)
+        and not _is_token_count(key_name, value)
     ):
         return REDACTED_VALUE
 
@@ -261,6 +271,23 @@ def _redact_value(
 
     raise AuditLoggingError(
         "Audit event details contain an unsupported value"
+    )
+
+
+def _is_token_count(
+    key_name: str,
+    value: object,
+) -> bool:
+    """Return whether one field is a token count or a token limit.
+
+    Both the name and the value must match: an integer (never a bool)
+    under one of the listed names. Text under the same name, which could
+    hold anything, stays redacted.
+    """
+    return (
+        isinstance(value, int)
+        and not isinstance(value, bool)
+        and _TOKEN_COUNT_KEY_PATTERN.fullmatch(key_name) is not None
     )
 
 

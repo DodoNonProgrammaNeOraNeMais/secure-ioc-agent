@@ -298,7 +298,7 @@ def load_request_detail(
                 body_text=message.body_text,
                 received_at=as_utc(message.received_at),
                 processing_status=message.processing_status.value,
-                sender_authorized=_sender_authorized(session, message.id),
+                sender_authorized=sender_authorized(session, message.id),
             )
             for message in messages
         ),
@@ -475,7 +475,7 @@ def _type_label(record: IndicatorRecord) -> str:
     return INDICATOR_TYPE_LABELS.get(value, value)
 
 
-def _sender_authorized(
+def sender_authorized(
     session: Session,
     message_id: str,
 ) -> bool:

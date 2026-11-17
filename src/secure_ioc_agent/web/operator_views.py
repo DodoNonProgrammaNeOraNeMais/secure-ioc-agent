@@ -18,13 +18,23 @@ from secure_ioc_agent.backend.decision_plans import (
     DecisionPlan,
     DecisionPlanStatus,
 )
-from secure_ioc_agent.backend.models import Customer
+from secure_ioc_agent.backend.message_eligibility import indicators_cited_in
+from secure_ioc_agent.backend.models import (
+    Customer,
+    ReceivedMessage,
+    ValidationRequest,
+)
 from secure_ioc_agent.backend.plan_approvals import PlanApproval
+from secure_ioc_agent.ingestion.indicator_extractor import (
+    IndicatorExtractionError,
+)
 from secure_ioc_agent.web.analyst_views import (
     INDICATOR_TYPE_LABELS,
     MAX_ROWS,
+    MessageView,
     as_utc,
     plan_operations,
+    sender_authorized,
 )
 
 HASH_SUFFIX_LENGTH = 8
@@ -51,6 +61,8 @@ class OperationRow:
     type_label: str
     reason: str | None
     valid_until: str | None
+    proposed_action: str | None
+    cited: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,6 +85,7 @@ class PlanDetailView:
     operations: tuple[OperationRow, ...]
     integrity_ok: bool
     can_decide: bool
+    message: MessageView | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,19 +134,27 @@ def load_plan_detail(
     if plan is None:
         return None
 
-    operations = tuple(
-        OperationRow(
-            action=str(operation.get("action")),
-            value=str(operation.get("normalized_value")),
-            type_label=INDICATOR_TYPE_LABELS.get(
-                str(operation.get("indicator_type")),
-                str(operation.get("indicator_type")),
-            ),
-            reason=_optional_text(operation.get("reason")),
-            valid_until=_optional_text(operation.get("valid_until")),
+    stored_message = session.get(ReceivedMessage, plan.message_id)
+    cited = _cited_keys(stored_message)
+    proposed = _proposed_actions(session, plan.request_id)
+    operations = []
+
+    for operation in plan_operations(plan.payload_json):
+        key = (
+            str(operation.get("indicator_type")),
+            str(operation.get("normalized_value")),
         )
-        for operation in plan_operations(plan.payload_json)
-    )
+        operations.append(
+            OperationRow(
+                action=str(operation.get("action")),
+                value=key[1],
+                type_label=INDICATOR_TYPE_LABELS.get(key[0], key[0]),
+                reason=_optional_text(operation.get("reason")),
+                valid_until=_optional_text(operation.get("valid_until")),
+                proposed_action=proposed.get(key),
+                cited=key in cited,
+            )
+        )
     integrity_ok = (
         verify_decision_plan_integrity(plan)
         and len(operations) == plan.operation_count
@@ -153,11 +174,27 @@ def load_plan_detail(
         payload_hash=plan.payload_hash,
         hash_head=plan.payload_hash[:-HASH_SUFFIX_LENGTH],
         hash_tail=plan.payload_hash[-HASH_SUFFIX_LENGTH:],
-        operations=operations,
+        operations=tuple(operations),
         integrity_ok=integrity_ok,
         can_decide=(
             integrity_ok
             and plan.status is DecisionPlanStatus.AWAITING_APPROVAL
+        ),
+        message=(
+            MessageView(
+                message_id=stored_message.id,
+                sender=stored_message.sender,
+                subject=stored_message.subject,
+                body_text=stored_message.body_text,
+                received_at=as_utc(stored_message.received_at),
+                processing_status=stored_message.processing_status.value,
+                sender_authorized=sender_authorized(
+                    session,
+                    stored_message.id,
+                ),
+            )
+            if stored_message is not None
+            else None
         ),
     )
 
@@ -198,6 +235,49 @@ def _customer_name(
     customer = session.get(Customer, customer_id)
 
     return customer.name if customer is not None else customer_id
+
+
+def _cited_keys(
+    message: ReceivedMessage | None,
+) -> set[tuple[str, str]]:
+    """Return type and value of the indicators cited in one message.
+
+    The same extraction that decides whether a message is eligible:
+    defanged forms count as cited.
+    """
+    if message is None:
+        return set()
+
+    try:
+        indicators = indicators_cited_in(message.body_text)
+    except IndicatorExtractionError:
+        return set()
+
+    return {
+        (indicator.indicator_type.value, str(indicator.value))
+        for indicator in indicators
+    }
+
+
+def _proposed_actions(
+    session: Session,
+    request_id: str,
+) -> dict[tuple[str, str], str]:
+    """Return the action proposed to the customer for each indicator."""
+    request = session.get(ValidationRequest, request_id)
+
+    if request is None:
+        return {}
+
+    proposed: dict[tuple[str, str], str] = {}
+
+    for link in request.indicator_links:
+        indicator = link.indicator.to_indicator()
+        proposed[
+            (indicator.indicator_type.value, str(indicator.value))
+        ] = link.proposed_action.value
+
+    return proposed
 
 
 def _optional_text(value: object) -> str | None:

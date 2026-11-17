@@ -44,6 +44,7 @@ from secure_ioc_agent.mcp_server.input_limits import (
     MAX_LOOKUP_LENGTH,
     NEW_IDENTIFIER_PATTERN,
 )
+from secure_ioc_agent.web.agent_command import build_agent_command
 from secure_ioc_agent.web.auth import SessionContext, tokens_match
 from secure_ioc_agent.web.core import (
     HOME_PATH,
@@ -71,10 +72,24 @@ _FULL_HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 # Default of optional form fields: a missing field is handled as empty
 # text and refused by the checks below.
 _EMPTY = ""
+DEFAULT_AGENT_DATABASE = r"data\secure-ioc-agent.db"
+DEFAULT_AGENT_LOG_DIRECTORY = "logs"
 
 MESSAGE_FORM = (
-    "Dati della decisione non validi: servono la scelta, gli ultimi 8 "
-    "caratteri dell'hash e, per approvare, la casella di verifica."
+    "Dati della decisione non validi: ricaricare la pagina del piano. "
+    "Nessuna decisione è stata registrata."
+)
+MESSAGE_MISSING_DECISION = (
+    "Scegli se approvare o negare il piano. Nessuna decisione è stata "
+    "registrata."
+)
+MESSAGE_INVALID_HASH_SUFFIX = (
+    "Il codice di verifica è di 8 caratteri esadecimali (cifre 0-9 e "
+    "lettere a-f). Nessuna decisione è stata registrata."
+)
+MESSAGE_MISSING_VERIFICATION = (
+    "Per approvare spunta la casella di verifica. Nessuna decisione è "
+    "stata registrata."
 )
 MESSAGE_PLAN_STATE = (
     "Il piano non è più in attesa di approvazione oppure non supera il "
@@ -85,13 +100,43 @@ MESSAGE_PLAN_CHANGED = (
     "prima di decidere. Nessuna decisione è stata registrata."
 )
 MESSAGE_HASH = (
-    "Gli ultimi 8 caratteri dell'hash non corrispondono al piano. "
+    "Il codice di verifica non corrisponde al piano. "
     "Nessuna decisione è stata registrata."
 )
 MESSAGE_REAUTH = (
     "Password non valida. Nessuna decisione è stata registrata. Dopo 5 "
     "tentativi l'account resta bloccato 15 minuti."
 )
+
+
+def form_error(
+    decision: str,
+    hash_suffix: str,
+    displayed_hash: str,
+    verified: str,
+) -> tuple[str, str] | None:
+    """Return audit reason and message of the first invalid form field.
+
+    The operator is already authenticated: a precise message reveals
+    nothing that the page does not already show. The hidden field with
+    the displayed hash is never typed, so its message stays generic.
+    """
+    if decision not in {
+        HumanApprovalDecision.APPROVE.value,
+        HumanApprovalDecision.DENY.value,
+    }:
+        return "MISSING_DECISION", MESSAGE_MISSING_DECISION
+
+    if _FULL_HASH_PATTERN.fullmatch(displayed_hash) is None:
+        return "INVALID_FORM", MESSAGE_FORM
+
+    if _HASH_SUFFIX_PATTERN.fullmatch(hash_suffix) is None:
+        return "INVALID_HASH_SUFFIX", MESSAGE_INVALID_HASH_SUFFIX
+
+    if decision == HumanApprovalDecision.APPROVE.value and verified != "on":
+        return "MISSING_VERIFICATION", MESSAGE_MISSING_VERIFICATION
+
+    return None
 
 
 def new_approval_id() -> str:
@@ -115,8 +160,15 @@ def create_operator_app(
     audit_log: ConsoleAuditLog,
     clock: Clock = system_clock,
     analyst_port: int = DEFAULT_PORTS[ConsoleKind.ANALYST],
+    agent_database: str = DEFAULT_AGENT_DATABASE,
+    agent_log_directory: str = DEFAULT_AGENT_LOG_DIRECTORY,
 ) -> FastAPI:
-    """Create the operator console: only OPERATOR accounts can log in."""
+    """Create the operator console: only OPERATOR accounts can log in.
+
+    agent_database and agent_log_directory are the paths given to the
+    console at start-up, as typed: they only appear in the command
+    suggested to the analyst after an approval.
+    """
     if settings.kind is not ConsoleKind.OPERATOR:
         raise ConsoleSettingsError(
             "Operator console requires operator settings"
@@ -215,6 +267,7 @@ def create_operator_app(
         if approval is None:
             return core.not_found(request, context)
 
+        granted = approval.status == PlanApprovalStatus.GRANTED.value
         now = read_clock(clock)
         remaining = int((approval.expires_at - now).total_seconds())
 
@@ -223,8 +276,18 @@ def create_operator_app(
             "plan_outcome.html",
             {
                 "approval": approval,
-                "granted": (
-                    approval.status == PlanApprovalStatus.GRANTED.value
+                "granted": granted,
+                "agent_command": (
+                    build_agent_command(
+                        database=agent_database,
+                        log_directory=agent_log_directory,
+                        plan_id=approval.plan_id,
+                        approval_id=approval.approval_id,
+                        payload_hash=approval.payload_hash,
+                        decided_at=approval.created_at,
+                    )
+                    if granted
+                    else None
                 ),
                 "expired": remaining <= 0,
                 "remaining": (
@@ -273,21 +336,10 @@ def create_operator_app(
             )
 
         suffix = hash_suffix.strip().lower()
+        invalid = form_error(decision, suffix, displayed_hash, verified)
 
-        if (
-            decision
-            not in {
-                HumanApprovalDecision.APPROVE.value,
-                HumanApprovalDecision.DENY.value,
-            }
-            or _HASH_SUFFIX_PATTERN.fullmatch(suffix) is None
-            or _FULL_HASH_PATTERN.fullmatch(displayed_hash) is None
-            or (
-                decision == HumanApprovalDecision.APPROVE.value
-                and verified != "on"
-            )
-        ):
-            return refuse("INVALID_FORM", MESSAGE_FORM, 400)
+        if invalid is not None:
+            return refuse(invalid[0], invalid[1], 400)
 
         # First pass without writing: plan state, integrity and hash are
         # checked before the password, so a stale page does not consume

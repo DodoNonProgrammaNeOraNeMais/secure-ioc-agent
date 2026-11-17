@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
 <h1>Audit delle esecuzioni</h1>
-<p>Eventi JSON Lines registrati dall'harness e dalle console, uno per riga. I file si leggono dalla cartella di audit configurata all'avvio.</p>
+<p>Eventi registrati dall'harness, dalle console e dalla CLI di approvazione, letti dalla cartella di audit configurata all'avvio.</p>
 </div>
 {% if selected %}
 <form method="get" action="/audit" class="filters">
@@ -43,7 +43,7 @@
 <ol class="events">
 {% for record in records %}
 <li>
-<span class="mono">#{{ record.step if record.step is not none else "—" }}</span>
+<span class="mono">{% if record.run_id in reserved_run_ids %}riga {{ record.line_number }}{% else %}#{{ record.step if record.step is not none else "—" }}{% endif %}</span>
 <span><span class="{% if record.is_problem %}badge badge-bad{% elif record.success %}badge badge-ok{% else %}badge{% endif %}">{{ record.event }}</span><br><span class="small mono">{{ record.timestamp | dt }}</span><br><span class="small mono">{{ record.source_file }}</span></span>
 <span class="mono">{{ record.summary }}</span>
 </li>

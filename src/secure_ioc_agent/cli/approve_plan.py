@@ -303,7 +303,7 @@ def _display_plan(
     show("Payload canonico:")
     show(summary.payload_json)
     show("")
-    show("SHA-256 del payload:")
+    show("SHA-256 del piano:")
     show(summary.payload_hash)
     output_function("")
     output_function(

@@ -165,7 +165,7 @@ def test_approves_plan_with_exact_human_input(
         + timedelta(minutes=10, seconds=300)
     )
     assert any(
-        "SHA-256 del payload" in line
+        "SHA-256 del piano:" in line
         for line in output_lines
     )
     assert any(
