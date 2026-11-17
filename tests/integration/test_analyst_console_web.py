@@ -635,6 +635,159 @@ def test_audit_download_returns_the_run_as_ndjson_attachment(
     )
 
 
+@pytest.mark.parametrize(
+    "timestamp",
+    ["0001-01-01T00:00:00+23:59", "9999-12-31T23:59:59-23:59"],
+)
+def test_unrepresentable_timestamp_is_an_invalid_line_not_an_error(
+    tmp_path: Path,
+    timestamp: str,
+) -> None:
+    environment, client = prepared(tmp_path)
+    edge = json.loads(audit_line("RUN-EDGE", "RUN_STARTED"))
+    edge["timestamp"] = timestamp
+    write_run(
+        environment,
+        "edge.jsonl",
+        [
+            json.dumps(edge),
+            audit_line("RUN-EDGE", "TOOL_RESULT", step=1),
+        ],
+    )
+
+    overview = client.get("/")
+    audit = client.get("/audit", params={"run": "RUN-EDGE"})
+    download = client.get("/audit/download", params={"run": "RUN-EDGE"})
+
+    assert overview.status_code == 200
+    assert audit.status_code == 200
+    assert download.status_code == 200
+    assert "Righe non valide ignorate: 1" in audit.text
+    assert "1 eventi, pagina 1 di 1" in audit.text
+    assert timestamp.encode() not in download.content
+
+
+def test_run_spread_over_several_files_is_flagged_with_origins(
+    tmp_path: Path,
+) -> None:
+    environment, client = prepared(tmp_path)
+    write_run(
+        environment,
+        "run-vero.jsonl",
+        [
+            audit_line("RUN-VERO", "RUN_STARTED"),
+            audit_line(
+                "RUN-VERO",
+                "STOP_CONDITION",
+                step=1,
+                details={"reason": "RUN_FAILED"},
+            ),
+        ],
+    )
+    write_run(
+        environment,
+        "zz-altro.jsonl",
+        [
+            audit_line(
+                "RUN-VERO",
+                "STOP_CONDITION",
+                step=2,
+                details={"reason": "COMPLETED"},
+            ),
+        ],
+    )
+
+    page = client.get("/audit", params={"run": "RUN-VERO"}).text
+    overview = client.get("/").text
+
+    assert "compare in 2 file diversi" in page
+    assert "run-vero.jsonl, zz-altro.jsonl" in page
+    assert page.count('<span class="small mono">zz-altro.jsonl</span>') == 1
+    assert page.count('<span class="small mono">run-vero.jsonl</span>') == 2
+    assert "RUN-VERO · ESITI DISCORDANTI · più file" in page
+    assert "più file" in overview
+    assert 'badge badge-warn">ESITI DISCORDANTI' in overview
+    single = client.get("/audit", params={"run": "RUN-ONE"}).text
+    assert "file diversi" not in single
+    assert "run-one.jsonl" in single
+
+
+def test_console_events_from_another_file_stay_out_of_the_timeline(
+    tmp_path: Path,
+) -> None:
+    environment, client = prepared(tmp_path)
+    write_run(
+        environment,
+        "console-operator.jsonl",
+        [audit_line("CONSOLE-OPERATOR", "LOGIN_SUCCEEDED")],
+    )
+    write_run(
+        environment,
+        "falso.jsonl",
+        [
+            audit_line(
+                "CONSOLE-OPERATOR",
+                "PLAN_DECISION_RECORDED",
+                details={"decision": "DECISIONE-INVENTATA"},
+            ),
+            audit_line(
+                "CONSOLE-ANALYST",
+                "LOGIN_SUCCEEDED",
+                details={"user_id": "AN-INVENTATO"},
+            ),
+        ],
+    )
+
+    operator = client.get("/audit", params={"run": "CONSOLE-OPERATOR"})
+    analyst = client.get("/audit", params={"run": "CONSOLE-ANALYST"})
+    download = client.get(
+        "/audit/download",
+        params={"run": "CONSOLE-OPERATOR"},
+    )
+
+    assert operator.status_code == 200
+    assert "DECISIONE-INVENTATA" not in operator.text
+    assert "AN-INVENTATO" not in analyst.text
+    assert b"DECISIONE-INVENTATA" not in download.content
+    assert "Eventi delle console ignorati" in operator.text
+    assert (
+        "fuori dal file della rispettiva console: 2, nei file "
+        '<span class="mono">falso.jsonl</span>'
+    ) in operator.text
+
+
+def test_pages_answer_while_files_wait_for_a_later_read(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    environment, client = prepared(tmp_path)
+    for number in range(6):
+        write_run(
+            environment,
+            f"many-{number}.jsonl",
+            [audit_line(f"RUN-MANY-{number}", "TOOL_RESULT")] * 30,
+        )
+    monkeypatch.setattr(
+        "secure_ioc_agent.web.audit_reader.MAX_BYTES_READ_PER_REFRESH",
+        20_000,
+    )
+    client = logged_in_client(environment)
+
+    first = client.get("/audit")
+
+    assert first.status_code == 200
+    assert "File non ancora letti" in first.text
+
+    for _ in range(10):
+        page = client.get("/audit")
+        assert page.status_code == 200
+        if "File non ancora letti" not in page.text:
+            break
+
+    assert "File non ancora letti" not in page.text
+    assert "RUN-MANY-5" in page.text
+
+
 def test_audit_download_requires_the_run_parameter(tmp_path: Path) -> None:
     _, client = prepared(tmp_path)
 

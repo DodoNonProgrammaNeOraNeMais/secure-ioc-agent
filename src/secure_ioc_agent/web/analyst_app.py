@@ -28,9 +28,8 @@ from secure_ioc_agent.web.audit_reader import (
     EVENTS_PAGE_SIZE,
     FILTER_ALL,
     RUN_ID_PATTERN,
+    AuditDirectoryReader,
     filter_records,
-    read_audit_directory,
-    summarize_run,
 )
 from secure_ioc_agent.web.auth import SessionContext
 from secure_ioc_agent.web.core import (
@@ -77,6 +76,8 @@ def create_analyst_app(
     if not audit_directory.is_dir():
         raise ConsoleSettingsError("Log directory does not exist")
 
+    audit_reader = AuditDirectoryReader(audit_directory)
+
     core = ConsoleCore(
         settings=settings,
         auth_session_factory=auth_session_factory,
@@ -115,7 +116,7 @@ def create_analyst_app(
             )
             requests = load_request_rows(session)
 
-        runs = read_audit_directory(audit_directory).summaries()
+        audit_index = audit_reader.index()
 
         return core.render(
             request,
@@ -123,7 +124,8 @@ def create_analyst_app(
             {
                 "counters": counters,
                 "requests": requests,
-                "runs": runs[:RECENT_RUNS],
+                "runs": audit_index.summaries()[:RECENT_RUNS],
+                "audit_index": audit_index,
             },
             session_context=context,
         )
@@ -205,7 +207,7 @@ def create_analyst_app(
         tipo: Annotated[str, Query(max_length=20)] = FILTER_ALL,
         page: Annotated[int, Query(ge=1, le=MAX_PAGE_NUMBER)] = 1,
     ) -> Response:
-        index = read_audit_directory(audit_directory)
+        index = audit_reader.index()
         summaries = index.summaries()
         event_filter = tipo if tipo in EVENT_FILTERS else FILTER_ALL
 
@@ -232,9 +234,7 @@ def create_analyst_app(
                 "summaries": summaries,
                 "selected": selected,
                 "summary": (
-                    summarize_run(selected, index.runs[selected])
-                    if selected is not None
-                    else None
+                    index.summary(selected) if selected is not None else None
                 ),
                 "filters": EVENT_FILTERS,
                 "event_filter": event_filter,
@@ -242,8 +242,7 @@ def create_analyst_app(
                 "record_count": len(records),
                 "page": current_page,
                 "page_count": page_count,
-                "invalid_lines": index.invalid_lines,
-                "skipped_files": index.skipped_files,
+                "audit_index": index,
             },
             session_context=context,
         )
@@ -254,7 +253,7 @@ def create_analyst_app(
         context: Annotated[SessionContext, session_dependency],
         run: Annotated[str, Query(max_length=100)],
     ) -> Response:
-        index = read_audit_directory(audit_directory)
+        index = audit_reader.index()
 
         if RUN_ID_PATTERN.fullmatch(run) is None or run not in index.runs:
             return core.not_found(request, context)
@@ -262,9 +261,7 @@ def create_analyst_app(
         # The run ID matched RUN_ID_PATTERN: only letters, digits, dot,
         # underscore and hyphen can reach the header below.
         return Response(
-            content=b"".join(
-                record.raw_line + b"\n" for record in index.runs[run]
-            ),
+            content=audit_reader.run_lines(index, run),
             media_type="application/x-ndjson",
             headers={
                 "Content-Disposition": (

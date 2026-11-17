@@ -16,6 +16,23 @@ ANALYST_CONSOLE_RUN_ID = "CONSOLE-ANALYST"
 OPERATOR_CONSOLE_RUN_ID = "CONSOLE-OPERATOR"
 APPROVAL_CLI_RUN_ID = "CLI-APPROVE-PLAN"
 
+ANALYST_CONSOLE_AUDIT_FILE = "console-analyst.jsonl"
+OPERATOR_CONSOLE_AUDIT_FILE = "console-operator.jsonl"
+
+# Each console writes its run ID only into its own file. An event with
+# one of these run IDs found in another file was not written by the
+# console, and the audit viewer leaves it out of the timeline.
+CONSOLE_RUN_ID_FILES: dict[str, str] = {
+    ANALYST_CONSOLE_RUN_ID: ANALYST_CONSOLE_AUDIT_FILE,
+    OPERATOR_CONSOLE_RUN_ID: OPERATOR_CONSOLE_AUDIT_FILE,
+}
+
+# Run IDs that only the consoles and the approval CLI may write: an
+# agent run must never use them.
+RESERVED_RUN_IDS = frozenset(
+    {ANALYST_CONSOLE_RUN_ID, OPERATOR_CONSOLE_RUN_ID, APPROVAL_CLI_RUN_ID}
+)
+
 CHANNEL_CONSOLE = "CONSOLE"
 CHANNEL_CLI = "CLI"
 

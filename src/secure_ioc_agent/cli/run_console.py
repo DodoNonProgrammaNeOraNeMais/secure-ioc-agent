@@ -13,7 +13,9 @@ import uvicorn
 from fastapi import FastAPI
 
 from secure_ioc_agent.audit.console_audit import (
+    ANALYST_CONSOLE_AUDIT_FILE,
     ANALYST_CONSOLE_RUN_ID,
+    OPERATOR_CONSOLE_AUDIT_FILE,
     OPERATOR_CONSOLE_RUN_ID,
     ConsoleAuditLog,
 )
@@ -41,8 +43,8 @@ _CONSOLE_CHOICES: dict[str, ConsoleKind] = {
     "operator": ConsoleKind.OPERATOR,
 }
 _AUDIT_FILE_NAMES: dict[ConsoleKind, str] = {
-    ConsoleKind.ANALYST: "console-analyst.jsonl",
-    ConsoleKind.OPERATOR: "console-operator.jsonl",
+    ConsoleKind.ANALYST: ANALYST_CONSOLE_AUDIT_FILE,
+    ConsoleKind.OPERATOR: OPERATOR_CONSOLE_AUDIT_FILE,
 }
 _AUDIT_RUN_IDS: dict[ConsoleKind, str] = {
     ConsoleKind.ANALYST: ANALYST_CONSOLE_RUN_ID,

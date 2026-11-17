@@ -229,10 +229,15 @@ def test_hash_is_computed_also_for_disabled_and_locked_accounts(
     environment = create_console_environment(tmp_path)
     calls: list[str] = []
     original = password_hashing.verify_password
+    original_burn = password_hashing.burn_verification_time
 
     def recording_verify(password: str, record: PasswordRecord) -> bool:
         calls.append("verify")
         return original(password, record)
+
+    def recording_burn(password: str) -> None:
+        calls.append("burn")
+        original_burn(password)
 
     with environment.auth_session_factory() as session:
         disable_account(session, ANALYST_ID, now=START_TIME)
@@ -245,6 +250,10 @@ def test_hash_is_computed_also_for_disabled_and_locked_accounts(
         "secure_ioc_agent.backend.account_service.verify_password",
         recording_verify,
     )
+    monkeypatch.setattr(
+        "secure_ioc_agent.backend.account_service.burn_verification_time",
+        recording_burn,
+    )
 
     assert (
         check(environment, ANALYST_ID, ANALYST_PASSWORD)
@@ -254,7 +263,9 @@ def test_hash_is_computed_also_for_disabled_and_locked_accounts(
         check(environment, OPERATOR_ID, OPERATOR_PASSWORD)
         is CredentialOutcome.LOCKED
     )
-    assert calls == ["verify", "verify"]
+    # One discarded hash per request, as slow as a real verification:
+    # the stored hash of a locked or disabled account is never compared.
+    assert calls == ["burn", "burn"]
 
 
 def test_account_locks_after_five_failures_for_fifteen_minutes(

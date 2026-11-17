@@ -148,6 +148,41 @@ def test_default_max_output_tokens_is_1024(
 
 
 @pytest.mark.parametrize(
+    "run_id",
+    [
+        "CONSOLE-OPERATOR",
+        "CONSOLE-ANALYST",
+        "CLI-APPROVE-PLAN",
+        "console-operator",
+        "Console-Analyst",
+    ],
+)
+def test_run_ids_reserved_to_consoles_and_cli_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    run_id: str,
+) -> None:
+    from secure_ioc_agent.cli.run_agent import parse_arguments
+
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "run_agent",
+            "--database", "x.db",
+            "--audit-log", "x.jsonl",
+            "--run-id", run_id,
+            "--request", "r",
+        ],
+    )
+
+    with pytest.raises(SystemExit) as raised:
+        parse_arguments()
+
+    assert raised.value.code == 2
+    assert "reserved" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
     ("reason", "expected"),
     [
         ("COMPLETED", 0),

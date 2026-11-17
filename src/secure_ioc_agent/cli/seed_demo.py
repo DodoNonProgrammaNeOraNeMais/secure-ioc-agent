@@ -40,9 +40,42 @@ MESSAGE_ID = "MSG-0001"
 IPV4_INDICATOR_ID = "IOC-0001"
 SHA256_INDICATOR_ID = "IOC-0002"
 IPV4_VALUE = "203.0.113.18"
-SHA256_VALUE = "a" * 64
+# SHA-256 of the fixed ASCII string
+# "secure-ioc-agent demo sample: REQ-0001 IOC-0002", computed once and
+# written as a literal so that the demo value never changes.
+SHA256_VALUE = (
+    "97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08"
+)
 MESSAGE_SENDER = CONTACT_EMAIL
 MESSAGE_SUBJECT = "Risposta alla richiesta REQ-0001"
+# The customer's reply, in the customer's own voice. Both indicators stay
+# quoted because message eligibility requires it. They are written in
+# plain form: the correlate_message_indicators tool, unlike the
+# eligibility check, does not read defanged values.
+MESSAGE_BODY = (
+    "Buongiorno,\n"
+    "\n"
+    f"in riferimento alla vostra richiesta {REQUEST_ID} abbiamo fatto le "
+    "verifiche con i colleghi della rete.\n"
+    "\n"
+    f"L'indirizzo {IPV4_VALUE} non corrisponde a nessun nostro "
+    "sistema né a un nostro fornitore: per noi potete bloccarlo.\n"
+    "\n"
+    "Per il file con SHA-256\n"
+    f"{SHA256_VALUE}\n"
+    "vi chiediamo invece di non bloccarlo ancora. Potrebbe far parte del "
+    "gestionale di cassa e dobbiamo prima verificarlo con il fornitore "
+    "del software. Vi aggiorniamo appena abbiamo una risposta.\n"
+    "\n"
+    "Grazie e buon lavoro,\n"
+    "Ufficio IT\n"
+    "Resegone Retail S.r.l."
+)
+OUTDATED_DATABASE_HINT = (
+    "The database was probably created with an earlier version of the "
+    "demo data: create a new database file, no automatic migration is "
+    "performed"
+)
 MESSAGE_SOURCE_HASH = "f" * 64
 DEMO_TIMESTAMP = datetime(2026, 11, 8, 15, 30, tzinfo=UTC)
 
@@ -143,11 +176,7 @@ def seed_demo_database(
                 validation_request=validation_request,
                 sender=MESSAGE_SENDER,
                 subject=MESSAGE_SUBJECT,
-                body_text=(
-                    f"Confermiamo il blocco dell'indirizzo IPv4 {IPV4_VALUE}. "
-                    f"Per l'indicatore SHA-256 {SHA256_VALUE} sono necessarie "
-                    "ulteriori verifiche."
-                ),
+                body_text=MESSAGE_BODY,
                 source_hash=MESSAGE_SOURCE_HASH,
                 received_at=DEMO_TIMESTAMP,
                 processing_status=MessageProcessingStatus.RECEIVED,
@@ -242,7 +271,15 @@ def _verify_existing_demo_data(
         ipv4_record.normalized_value != IPV4_VALUE
         or sha256_record.normalized_value != SHA256_VALUE
     ):
-        raise DemoSeedError("Existing demo indicators differ from the deterministic seed")
+        raise DemoSeedError(
+            "Existing demo indicators differ from the deterministic seed. "
+            + OUTDATED_DATABASE_HINT
+        )
+    if message.subject != MESSAGE_SUBJECT or message.body_text != MESSAGE_BODY:
+        raise DemoSeedError(
+            "Existing demo message text differs from the deterministic seed. "
+            + OUTDATED_DATABASE_HINT
+        )
 
     if require_contact:
         contact = session.get(CustomerContact, CONTACT_ID)

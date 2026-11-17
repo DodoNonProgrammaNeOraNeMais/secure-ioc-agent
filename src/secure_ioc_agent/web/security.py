@@ -1,9 +1,12 @@
 """Request filtering and security headers shared by both consoles."""
 
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 MAX_FORM_BODY_BYTES = 16_384
+BODY_TOO_LARGE_TEXT = "Corpo della richiesta troppo grande"
+_SERVER_ERROR_TEXT = "Errore interno"
 ALLOWED_METHODS = frozenset({"GET", "POST"})
 FORM_CONTENT_TYPE = "application/x-www-form-urlencoded"
 
@@ -72,13 +75,41 @@ class ConsoleSecurityMiddleware:
             await _send_plain(send, status, text)
             return
 
+        response_started = False
+
         async def send_with_headers(message: Message) -> None:
+            nonlocal response_started
+
             if message["type"] == "http.response.start":
+                response_started = True
                 _apply_security_headers(MutableHeaders(scope=message))
 
             await send(message)
 
-        await self._app(scope, receive, send_with_headers)
+        if scope["method"] == "POST":
+            # _rejection accepted exactly one decimal Content-Length.
+            receive = _counting_receive(
+                receive,
+                limit=min(
+                    MAX_FORM_BODY_BYTES,
+                    int(headers["content-length"]),
+                ),
+            )
+
+        try:
+            await self._app(scope, receive, send_with_headers)
+        except BodyTooLargeError:
+            if not response_started:
+                await _send_plain(send, 413, BODY_TOO_LARGE_TEXT)
+        except Exception:
+            # Errors raised outside the routes would otherwise leave as
+            # Starlette's 500 without the security headers. The text is
+            # fixed: no exception name or file path reaches the client.
+            # The exception is raised again so that the server logs it;
+            # Starlette sends nothing more once a response has started.
+            if not response_started:
+                await _send_plain(send, 500, _SERVER_ERROR_TEXT)
+            raise
 
     def _rejection(
         self,
@@ -97,13 +128,19 @@ class ConsoleSecurityMiddleware:
         if method != "POST":
             return None
 
+        if "transfer-encoding" in headers:
+            # Browser forms always declare Content-Length. A chunked body,
+            # alone or next to Content-Length, would be read past the
+            # declared size by the HTTP server.
+            return 411, "Lunghezza del corpo richiesta"
+
         content_lengths = headers.getlist("content-length")
 
         if len(content_lengths) != 1 or not content_lengths[0].isdecimal():
             return 411, "Lunghezza del corpo richiesta"
 
         if int(content_lengths[0]) > MAX_FORM_BODY_BYTES:
-            return 413, "Corpo della richiesta troppo grande"
+            return 413, BODY_TOO_LARGE_TEXT
 
         content_type = headers.get("content-type", "")
 
@@ -114,6 +151,40 @@ class ConsoleSecurityMiddleware:
             return 403, "Origine della richiesta non ammessa"
 
         return None
+
+
+class BodyTooLargeError(HTTPException):
+    """The body received is longer than allowed or than declared.
+
+    It derives from HTTPException so that FastAPI raises it again while
+    reading a form, instead of turning it into a generic 400.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(status_code=413, detail=BODY_TOO_LARGE_TEXT)
+
+
+def _counting_receive(receive: Receive, limit: int) -> Receive:
+    """Wrap receive and stop once the body bytes exceed the limit.
+
+    The Content-Length check alone trusts a header: this counts the
+    bytes actually received before any of them reaches the application.
+    """
+    received = 0
+
+    async def counted() -> Message:
+        nonlocal received
+        message = await receive()
+
+        if message["type"] == "http.request":
+            received += len(message.get("body", b""))
+
+            if received > limit:
+                raise BodyTooLargeError
+
+        return message
+
+    return counted
 
 
 def _same_origin(

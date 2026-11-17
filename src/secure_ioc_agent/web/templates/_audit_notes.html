@@ -1,0 +1,3 @@
+{% if audit_index.invalid_lines or audit_index.skipped_files or audit_index.deferred_files or audit_index.misplaced_events %}
+<p class="hint">Righe non valide ignorate: {{ audit_index.invalid_lines }}. File non letti perché troppo grandi, oltre i limiti o non leggibili: {{ audit_index.skipped_files }}.{% if audit_index.deferred_files %} File non ancora letti, rimandati alle prossime richieste per limitare la lettura: {{ audit_index.deferred_files }}.{% endif %}{% if audit_index.misplaced_events %} Eventi delle console ignorati perché trovati fuori dal file della rispettiva console: {{ audit_index.misplaced_events }}, nei file <span class="mono">{{ audit_index.misplaced_files | join(", ") }}</span>.{% endif %}</p>
+{% endif %}

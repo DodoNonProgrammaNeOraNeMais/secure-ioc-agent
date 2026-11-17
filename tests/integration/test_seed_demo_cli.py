@@ -1,4 +1,6 @@
+import re
 from datetime import UTC, datetime
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
@@ -8,6 +10,9 @@ from sqlalchemy.orm import Session, sessionmaker
 from secure_ioc_agent.backend.database import (
     create_session_factory,
     create_sqlite_engine,
+)
+from secure_ioc_agent.backend.message_eligibility import (
+    require_message_eligible_for_plan,
 )
 from secure_ioc_agent.backend.models import (
     Customer,
@@ -27,6 +32,7 @@ from secure_ioc_agent.cli.seed_demo import (
     CUSTOMER_NAME,
     IPV4_INDICATOR_ID,
     IPV4_VALUE,
+    MESSAGE_BODY,
     MESSAGE_ID,
     MESSAGE_SENDER,
     REQUEST_ID,
@@ -38,6 +44,8 @@ from secure_ioc_agent.cli.seed_demo import (
     _validate_database_path,
     seed_demo_database,
 )
+from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
+from secure_ioc_agent.ingestion.indicator_extractor import extract_indicators
 
 
 def create_test_context(
@@ -157,6 +165,74 @@ def test_contact_interval_supports_scenarios_04_and_05(tmp_path: Path) -> None:
         assert before_validity < contact_valid_from
         assert during_validity >= contact_valid_from
         assert contact.valid_until is None
+    engine.dispose()
+
+
+def test_demo_sha256_is_a_realistic_fixed_value() -> None:
+    assert re.fullmatch(r"[0-9a-f]{64}", SHA256_VALUE) is not None
+    assert len(set(SHA256_VALUE)) > 8
+    assert SHA256_VALUE == sha256(
+        b"secure-ioc-agent demo sample: REQ-0001 IOC-0002"
+    ).hexdigest()
+
+
+def test_demo_message_reads_as_a_customer_reply(tmp_path: Path) -> None:
+    session_factory, engine = create_test_context(tmp_path)
+    seed_demo_database(session_factory)
+    with session_factory() as session:
+        message = session.get(ReceivedMessage, MESSAGE_ID)
+        assert message is not None
+        assert message.body_text == MESSAGE_BODY
+    assert MESSAGE_BODY.startswith("Buongiorno,")
+    assert REQUEST_ID in MESSAGE_BODY
+    assert MESSAGE_BODY.endswith("Ufficio IT\nResegone Retail S.r.l.")
+    assert "—" not in MESSAGE_BODY
+    engine.dispose()
+
+
+def test_demo_message_is_eligible_for_both_indicators(tmp_path: Path) -> None:
+    session_factory, engine = create_test_context(tmp_path)
+    seed_demo_database(session_factory)
+    with session_factory() as session:
+        require_message_eligible_for_plan(
+            session=session,
+            message_id=MESSAGE_ID,
+            request_id=REQUEST_ID,
+            indicators=[
+                Indicator(indicator_type=IndicatorType.IPV4, value=IPV4_VALUE),
+                Indicator(indicator_type=IndicatorType.SHA256, value=SHA256_VALUE),
+            ],
+        )
+        assert set(extract_indicators(MESSAGE_BODY)) == {
+            Indicator(indicator_type=IndicatorType.IPV4, value=IPV4_VALUE),
+            Indicator(indicator_type=IndicatorType.SHA256, value=SHA256_VALUE),
+        }
+    engine.dispose()
+
+
+def test_database_with_old_demo_values_asks_for_a_new_file(tmp_path: Path) -> None:
+    session_factory, engine = create_test_context(tmp_path)
+    seed_demo_database(session_factory)
+    with session_factory() as session:
+        sha256_record = session.get(IndicatorRecord, SHA256_INDICATOR_ID)
+        assert sha256_record is not None
+        sha256_record.normalized_value = "a" * 64
+        session.commit()
+    with pytest.raises(DemoSeedError, match="create a new database file"):
+        seed_demo_database(session_factory)
+    engine.dispose()
+
+
+def test_database_with_old_message_text_asks_for_a_new_file(tmp_path: Path) -> None:
+    session_factory, engine = create_test_context(tmp_path)
+    seed_demo_database(session_factory)
+    with session_factory() as session:
+        message = session.get(ReceivedMessage, MESSAGE_ID)
+        assert message is not None
+        message.body_text = "Confermiamo il blocco dell'indirizzo IPv4 203.0.113.18."
+        session.commit()
+    with pytest.raises(DemoSeedError, match="create a new database file"):
+        seed_demo_database(session_factory)
     engine.dispose()
 
 

@@ -347,3 +347,19 @@ class ConsoleAuth:
                     ),
                 },
             )
+
+        if check.closed_session_refs and check.user_id is not None:
+            # Distinct from ACCOUNT_LOCKED: it tells that the lock, which
+            # anyone who knows the identifier can cause, also ended
+            # sessions that were in use.
+            closed_refs: list[JsonValue] = list(check.closed_session_refs)
+            self._audit_log.record(
+                AuditEventType.SESSIONS_CLOSED_BY_LOCK,
+                success=None,
+                details={
+                    "console": self._kind.value,
+                    "user_id": check.user_id,
+                    "closed_session_count": len(closed_refs),
+                    "closed_session_refs": closed_refs,
+                },
+            )

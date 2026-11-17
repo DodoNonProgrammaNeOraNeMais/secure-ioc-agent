@@ -5,6 +5,7 @@ import os
 import sys
 from pathlib import Path
 
+from secure_ioc_agent.audit.console_audit import RESERVED_RUN_IDS
 from secure_ioc_agent.audit.jsonl_logger import (
     AuditLoggingError,
     JsonlAuditLogger,
@@ -85,6 +86,22 @@ DEFAULT_SYSTEM_PROMPT = (
 )
 
 
+def agent_run_id(raw_value: str) -> str:
+    """Refuse the run IDs reserved to the consoles and the approval CLI.
+
+    An agent run written under one of them would mix its events into
+    the timeline of the console or of the human approvals.
+    """
+    reserved = {run_id.casefold() for run_id in RESERVED_RUN_IDS}
+
+    if raw_value.strip().casefold() in reserved:
+        raise argparse.ArgumentTypeError(
+            "run ID reserved to the consoles and the approval CLI"
+        )
+
+    return raw_value
+
+
 def parse_arguments() -> argparse.Namespace:
     """Parse CLI arguments."""
     parser = argparse.ArgumentParser(
@@ -106,6 +123,7 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--run-id",
         required=True,
+        type=agent_run_id,
         help="Canonical technical identifier for this run.",
     )
     parser.add_argument(

@@ -11,7 +11,7 @@
 <label for="run">Esecuzione</label>
 <select id="run" name="run">
 {% for item in summaries %}
-<option value="{{ item.run_id }}"{% if item.run_id == selected %} selected{% endif %}>{{ item.run_id }} · {{ item.outcome }}</option>
+<option value="{{ item.run_id }}"{% if item.run_id == selected %} selected{% endif %}>{{ item.run_id }} · {{ item.outcome }}{% if item.spans_several_files %} · più file{% endif %}</option>
 {% endfor %}
 </select>
 </div>
@@ -32,7 +32,11 @@
 <div class="tile"><span class="tile-label">Tool call</span><span class="tile-value">{{ summary.tool_calls if summary.tool_calls is not none else "—" }}</span>{% if summary.max_tool_calls is not none %}<span class="tile-note">di {{ summary.max_tool_calls }}</span>{% endif %}</div>
 <div class="tile"><span class="tile-label">Token</span><span class="tile-value">{{ summary.total_tokens if summary.total_tokens is not none else "—" }}</span>{% if summary.max_total_tokens is not none %}<span class="tile-note">di {{ summary.max_total_tokens }}</span>{% endif %}</div>
 <div class="tile"><span class="tile-label">Risposte respinte</span><span class="tile-value">{{ summary.rejected_responses }}</span></div>
+<div class="tile"><span class="tile-label">File di origine</span><span class="mono">{{ summary.source_files | join(", ") }}</span></div>
 </div>
+{% if summary.spans_several_files %}
+<div role="alert" class="alert alert-error">Questa esecuzione compare in {{ summary.source_files | length }} file diversi. Gli eventi sono mostrati insieme, ciascuno con il proprio file di origine: verificare che appartengano davvero alla stessa esecuzione prima di fidarsi dell'esito.</div>
+{% endif %}
 <section class="card">
 <div class="card-head"><h2>Eventi · {{ selected }}</h2><span class="small">{{ record_count }} eventi, pagina {{ page }} di {{ page_count }}</span></div>
 {% if records %}
@@ -40,7 +44,7 @@
 {% for record in records %}
 <li>
 <span class="mono">#{{ record.step if record.step is not none else "—" }}</span>
-<span><span class="{% if record.is_problem %}badge badge-bad{% elif record.success %}badge badge-ok{% else %}badge{% endif %}">{{ record.event }}</span><br><span class="small mono">{{ record.timestamp | dt }}</span></span>
+<span><span class="{% if record.is_problem %}badge badge-bad{% elif record.success %}badge badge-ok{% else %}badge{% endif %}">{{ record.event }}</span><br><span class="small mono">{{ record.timestamp | dt }}</span><br><span class="small mono">{{ record.source_file }}</span></span>
 <span class="mono">{{ record.summary }}</span>
 </li>
 {% endfor %}
@@ -58,7 +62,5 @@
 {% else %}
 <div class="card"><div class="empty">Nessun file di audit nella cartella configurata.</div></div>
 {% endif %}
-{% if invalid_lines or skipped_files %}
-<p class="hint">Righe non valide ignorate: {{ invalid_lines }}. File non letti perché troppo grandi o non leggibili: {{ skipped_files }}.</p>
-{% endif %}
+{% include "_audit_notes.html" %}
 {% endblock %}

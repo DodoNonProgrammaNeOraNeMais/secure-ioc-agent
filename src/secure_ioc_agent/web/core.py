@@ -30,7 +30,11 @@ from secure_ioc_agent.web.auth import (
     SessionContext,
     tokens_match,
 )
-from secure_ioc_agent.web.security import ConsoleSecurityMiddleware
+from secure_ioc_agent.web.security import (
+    BODY_TOO_LARGE_TEXT,
+    BodyTooLargeError,
+    ConsoleSecurityMiddleware,
+)
 from secure_ioc_agent.web.settings import ConsoleSettings
 
 _WEB_DIRECTORY = Path(__file__).resolve().parent
@@ -360,6 +364,22 @@ class ConsoleCore:
                 status_code=400,
             )
 
+        def body_too_large(
+            request: Request,
+            exc: Exception,
+        ) -> Response:
+            del exc
+            return self.render(
+                request,
+                "error.html",
+                {
+                    "heading": "Richiesta troppo grande",
+                    "message": BODY_TOO_LARGE_TEXT + ".",
+                },
+                status_code=413,
+            )
+
+        self.app.add_exception_handler(BodyTooLargeError, body_too_large)
         self.app.add_exception_handler(LoginRequiredError, login_required)
         self.app.add_exception_handler(
             RequestValidationError,

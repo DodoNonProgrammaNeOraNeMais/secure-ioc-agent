@@ -9,8 +9,17 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from typing import Any, cast
 
-from sqlalchemy import select, update
+from sqlalchemy import (
+    ColumnElement,
+    CursorResult,
+    and_,
+    case,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.orm import Session
 
 from secure_ioc_agent.backend.operator_accounts import (
@@ -91,6 +100,8 @@ class CredentialCheck:
     user_id: str | None
     role: AccountRole | None
     locked_now: bool
+    # Audit references of the sessions that the lock has just closed.
+    closed_session_refs: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,6 +206,18 @@ def check_credentials(
 ) -> CredentialCheck:
     """Verify identifier and password, updating the attempt counters.
 
+    The attempt is reserved before the password is compared with the
+    stored hash: one conditional UPDATE takes one of the five slots of
+    the lock window and is committed at once. Requests that overlap in
+    time therefore cannot evaluate more than five passwords, however
+    they interleave. When no slot is left the account is treated as
+    locked and the real hash is never computed.
+
+    The session must have no pending change when this function is
+    called, because the reservation is committed here. The changes made
+    after the comparison are only flushed: the caller commits them
+    together with its audit events.
+
     A hash is always computed, also for unknown, disabled or locked
     accounts, so that the response time is similar in every case.
     """
@@ -217,6 +240,41 @@ def check_credentials(
             locked_now=False,
         )
 
+    def result(
+        outcome: CredentialOutcome,
+        locked_now: bool = False,
+        closed_session_refs: tuple[str, ...] = (),
+    ) -> CredentialCheck:
+        return CredentialCheck(
+            outcome=outcome,
+            user_id=account.user_id,
+            role=account.role,
+            locked_now=locked_now,
+            closed_session_refs=closed_session_refs,
+        )
+
+    # Read-only shortcuts: an account already locked or disabled needs
+    # no write. The reservation below remains the authoritative check.
+    if (
+        account.locked_until is not None
+        and current_time < as_utc(account.locked_until)
+    ):
+        burn_verification_time(password_text)
+
+        return result(CredentialOutcome.LOCKED)
+
+    if not account.active:
+        burn_verification_time(password_text)
+
+        return result(CredentialOutcome.DISABLED)
+
+    reservation = _reserve_attempt(session, account, current_time)
+
+    if reservation is None:
+        burn_verification_time(password_text)
+
+        return result(CredentialOutcome.LOCKED)
+
     password_matches = verify_password(
         password_text,
         PasswordRecord(
@@ -226,64 +284,187 @@ def check_credentials(
         ),
     )
 
-    def result(
-        outcome: CredentialOutcome,
-        locked_now: bool = False,
-    ) -> CredentialCheck:
-        return CredentialCheck(
-            outcome=outcome,
-            user_id=account.user_id,
-            role=account.role,
-            locked_now=locked_now,
-        )
-
-    if account.locked_until is not None:
-        if current_time < as_utc(account.locked_until):
-            return result(CredentialOutcome.LOCKED)
-
-        account.locked_until = None
-        account.failed_attempts = 0
-        session.flush()
-
-    if not account.active:
-        return result(CredentialOutcome.DISABLED)
-
     if not password_matches:
-        # The counter is incremented in SQL: two concurrent wrong
-        # attempts both count.
-        session.execute(
-            update(OperatorAccount)
-            .where(OperatorAccount.user_id == account.user_id)
-            .values(
-                failed_attempts=OperatorAccount.failed_attempts + 1
+        # The slot stays taken. The attempt that took the last slot has
+        # already locked the account in its reservation.
+        closed_session_refs: tuple[str, ...] = ()
+
+        if reservation.took_last_slot:
+            closed_session_refs = _end_account_sessions(
+                session,
+                account.user_id,
+                current_time,
             )
-        )
-        session.refresh(account)
-
-        locked_now = account.failed_attempts >= MAX_FAILED_ATTEMPTS
-
-        if locked_now:
-            account.locked_until = current_time + LOCK_DURATION
-            _end_account_sessions(session, account.user_id, current_time)
-
-        session.flush()
+            session.flush()
 
         return result(
             CredentialOutcome.WRONG_CREDENTIAL,
-            locked_now=locked_now,
+            locked_now=reservation.took_last_slot,
+            closed_session_refs=closed_session_refs,
         )
 
     if account.role not in ALLOWED_ROLES[console]:
+        # As before the reservation existed, a correct password on the
+        # wrong console is not counted as a failed attempt.
+        _release_attempt(session, account.user_id, reservation)
+
         return result(CredentialOutcome.ROLE_NOT_ALLOWED)
 
-    account.failed_attempts = 0
+    if not _complete_successful_attempt(
+        session,
+        account.user_id,
+        reservation,
+        last_login_at=current_time if record_login else None,
+    ):
+        # Other attempts locked the account while this password was
+        # being verified: a locked account never logs in.
+        return result(CredentialOutcome.LOCKED)
 
-    if record_login:
-        account.last_login_at = current_time
-
-    session.flush()
+    session.refresh(account)
 
     return result(CredentialOutcome.SUCCESS)
+
+
+@dataclass(frozen=True, slots=True)
+class _AttemptReservation:
+    """One slot of the lock window, taken before the hash is computed."""
+
+    took_last_slot: bool
+    lock_set: datetime | None
+
+
+def _reserve_attempt(
+    session: Session,
+    account: OperatorAccount,
+    current_time: datetime,
+) -> _AttemptReservation | None:
+    """Take one attempt slot atomically; None when none is available.
+
+    A single UPDATE both checks and increments the counter, so two
+    overlapping requests cannot take the same slot. The attempt that
+    takes the last slot also sets the lock in the same statement: the
+    committed state never has a full counter without a lock, even if
+    the request is interrupted before the password is compared. A lock
+    that has expired is cleared here and the counter starts again.
+    """
+    lock_expired = and_(
+        OperatorAccount.locked_until.is_not(None),
+        OperatorAccount.locked_until <= current_time,
+    )
+    new_count = case(
+        (lock_expired, 1),
+        else_=OperatorAccount.failed_attempts + 1,
+    )
+    update_result = cast(
+        CursorResult[Any],
+        session.execute(
+            update(OperatorAccount)
+            .where(
+                OperatorAccount.user_id == account.user_id,
+                OperatorAccount.active.is_(True),
+                or_(
+                    lock_expired,
+                    and_(
+                        OperatorAccount.locked_until.is_(None),
+                        OperatorAccount.failed_attempts
+                        < MAX_FAILED_ATTEMPTS,
+                    ),
+                ),
+            )
+            .values(
+                failed_attempts=new_count,
+                locked_until=case(
+                    (
+                        new_count >= MAX_FAILED_ATTEMPTS,
+                        current_time + LOCK_DURATION,
+                    ),
+                    else_=None,
+                ),
+            )
+            .execution_options(synchronize_session=False)
+        ),
+    )
+
+    if update_result.rowcount != 1:
+        session.rollback()
+
+        return None
+
+    session.refresh(account)
+    reservation = _AttemptReservation(
+        took_last_slot=account.failed_attempts >= MAX_FAILED_ATTEMPTS,
+        lock_set=account.locked_until,
+    )
+    session.commit()
+
+    return reservation
+
+
+def _own_lock_or_no_lock(
+    reservation: _AttemptReservation,
+) -> ColumnElement[bool]:
+    """Match the account only if no other attempt has locked it."""
+    if reservation.took_last_slot and reservation.lock_set is not None:
+        return OperatorAccount.locked_until == reservation.lock_set
+
+    return OperatorAccount.locked_until.is_(None)
+
+
+def _complete_successful_attempt(
+    session: Session,
+    user_id: str,
+    reservation: _AttemptReservation,
+    last_login_at: datetime | None,
+) -> bool:
+    """Clear the counter after a correct password, unless locked."""
+    values: dict[str, object] = {
+        "failed_attempts": 0,
+        "locked_until": None,
+    }
+
+    if last_login_at is not None:
+        values["last_login_at"] = last_login_at
+
+    update_result = cast(
+        CursorResult[Any],
+        session.execute(
+            update(OperatorAccount)
+            .where(
+                OperatorAccount.user_id == user_id,
+                OperatorAccount.active.is_(True),
+                _own_lock_or_no_lock(reservation),
+            )
+            .values(**values)
+            .execution_options(synchronize_session=False)
+        ),
+    )
+
+    return update_result.rowcount == 1
+
+
+def _release_attempt(
+    session: Session,
+    user_id: str,
+    reservation: _AttemptReservation,
+) -> None:
+    """Give back the slot of an attempt that must not be counted."""
+    values: dict[str, object] = {
+        "failed_attempts": OperatorAccount.failed_attempts - 1,
+    }
+
+    if reservation.took_last_slot:
+        values["locked_until"] = None
+
+    session.execute(
+        update(OperatorAccount)
+        .where(
+            OperatorAccount.user_id == user_id,
+            OperatorAccount.failed_attempts > 0,
+            _own_lock_or_no_lock(reservation),
+        )
+        .values(**values)
+        .execution_options(synchronize_session=False)
+    )
 
 
 def open_session(
@@ -470,8 +651,17 @@ def _end_account_sessions(
     session: Session,
     user_id: str,
     now: datetime,
-) -> None:
-    """End every open session of one account."""
+) -> tuple[str, ...]:
+    """End every open session of one account; return their references."""
+    token_hashes = session.scalars(
+        select(ConsoleSession.token_hash)
+        .where(
+            ConsoleSession.user_id == user_id,
+            ConsoleSession.ended_at.is_(None),
+        )
+        .order_by(ConsoleSession.created_at, ConsoleSession.token_hash)
+    ).all()
+
     session.execute(
         update(ConsoleSession)
         .where(
@@ -482,6 +672,10 @@ def _end_account_sessions(
             ended_at=now,
             end_reason=SessionEndReason.ACCOUNT_UNAVAILABLE,
         )
+    )
+
+    return tuple(
+        session_reference(token_hash) for token_hash in token_hashes
     )
 
 

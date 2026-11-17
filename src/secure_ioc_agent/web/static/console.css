@@ -213,6 +213,38 @@ td {
 .login-card { padding: 24px; gap: 16px; }
 .login-heading { font-size: 20px; }
 
+/* Valori lunghi (email, hash, ID, percorsi, nomi cliente).
+   Un elemento di una griglia o di una riga flessibile non si restringe
+   sotto la larghezza del proprio contenuto, a meno di "min-width: 0":
+   senza questa regola un valore lungo invade la cella accanto. Con
+   "overflow-wrap: anywhere" il valore va a capo dentro la propria cella.
+   Le tabelle larghe restano scorrevoli nel riquadro .table-scroll. */
+.facts > *,
+.tiles > *,
+.field-row > *,
+.events li > *,
+.card-head > *,
+.card-body > *,
+.filters > *,
+.notice > *,
+.actions > *,
+.check > *,
+.who > *,
+.topbar-inner > * { min-width: 0; }
+.facts > *,
+.tile,
+.card-head > *,
+.notice > *,
+.check > *,
+.page-head,
+.who-badge,
+.alert,
+.empty,
+.hint { overflow-wrap: anywhere; }
+code, .mono { overflow-wrap: anywhere; }
+.input, select { max-width: 100%; }
+.events .badge { white-space: normal; overflow-wrap: anywhere; }
+
 @media (max-width: 640px) {
   .events li { grid-template-columns: 1fr; gap: 4px; }
 }

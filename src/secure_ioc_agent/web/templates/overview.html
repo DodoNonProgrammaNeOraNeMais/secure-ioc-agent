@@ -36,7 +36,7 @@
 <tbody>
 {% for run in runs %}
 <tr>
-<td class="mono"><a href="/audit?run={{ run.run_id | urlencode }}">{{ run.run_id }}</a></td>
+<td class="mono"><a href="/audit?run={{ run.run_id | urlencode }}">{{ run.run_id }}</a>{% if run.spans_several_files %} <span class="badge badge-warn">più file</span>{% endif %}</td>
 <td><span class="{{ run.outcome | badge }}">{{ run.outcome }}</span></td>
 <td>{{ run.iterations if run.iterations is not none else "—" }}</td>
 <td>{{ run.tool_calls if run.tool_calls is not none else "—" }}</td>
@@ -50,5 +50,6 @@
 {% else %}
 <div class="empty">Nessuna esecuzione registrata nella cartella di audit.</div>
 {% endif %}
+{% include "_audit_notes.html" %}
 </section>
 {% endblock %}
