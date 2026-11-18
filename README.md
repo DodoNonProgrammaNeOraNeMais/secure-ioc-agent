@@ -143,6 +143,8 @@ $env:SECURE_IOC_QWEN_API_KEY  = "<chiave locale di Unsloth Studio>"
 
 Sostituire `<porta>` con la porta mostrata da Unsloth Studio (nel progetto `8888`, la stessa usata da `compose.yaml`). Se l'URL non termina con `/v1`, il client lo aggiunge prima di `/chat/completions`.
 
+Anche il simulatore dimostrativo (`run_console simulator --demo`) usa questa configurazione per scrivere le risposte del cliente: le variabili vanno impostate nel terminale da cui lo si avvia. La sua casella di posta simulata sta in una sottocartella di `--mail-dir` (predefinita `data\mail`) che ha per nome l'identificativo casuale del database dimostrativo, stampato da `seed_console_demo`: due database dimostrativi non condividono mai la posta.
+
 ## 9. Esecuzione
 
 ### 9.1 Seed del database demo

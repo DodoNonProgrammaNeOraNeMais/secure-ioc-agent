@@ -28,7 +28,10 @@ from secure_ioc_agent.backend.database import (
     create_session_factory,
     create_sqlite_engine,
 )
-from secure_ioc_agent.backend.demo_marker import is_demo_database
+from secure_ioc_agent.backend.demo_marker import (
+    demo_database_id,
+    is_demo_database,
+)
 from secure_ioc_agent.backend.operator_accounts import (
     ConsoleKind,
     create_auth_schema,
@@ -42,6 +45,7 @@ from secure_ioc_agent.web.settings import (
     ConsoleSettings,
     ConsoleSettingsError,
 )
+from secure_ioc_agent.web.user_messages import user_message
 
 _CONSOLE_CHOICES: dict[str, ConsoleKind] = {
     "analyst": ConsoleKind.ANALYST,
@@ -67,6 +71,11 @@ DEMO_DATABASE_REQUIRED_MESSAGE = (
     "il simulatore parte solo su un database dimostrativo creato con "
     "seed_console_demo: il database indicato non ha il marcatore "
     "dimostrativo"
+)
+DEMO_DATABASE_ID_REQUIRED_MESSAGE = (
+    "il database dimostrativo è stato creato con una versione precedente "
+    "e non ha l'identificativo che lega la casella della posta al "
+    "database: crearne uno nuovo con seed_console_demo"
 )
 
 
@@ -108,6 +117,8 @@ def build_console_app(
             "Log directory does not exist"
         )
 
+    database_id: str | None = None
+
     if kind is ConsoleKind.ANALYST:
         data_engine = create_readonly_sqlite_engine(database)
     else:
@@ -121,6 +132,16 @@ def build_console_app(
         if kind is ConsoleKind.SIMULATOR and not is_demo_database(data_engine):
             data_engine.dispose()
             raise ConsoleSettingsError(DEMO_DATABASE_REQUIRED_MESSAGE)
+
+        database_id = (
+            demo_database_id(data_engine)
+            if kind is ConsoleKind.SIMULATOR
+            else None
+        )
+
+        if kind is ConsoleKind.SIMULATOR and database_id is None:
+            data_engine.dispose()
+            raise ConsoleSettingsError(DEMO_DATABASE_ID_REQUIRED_MESSAGE)
 
     data_session_factory = create_session_factory(data_engine)
 
@@ -138,19 +159,21 @@ def build_console_app(
             configured_models,
             environment_provider_factory,
         )
-        from secure_ioc_agent.demo.mailbox import (
-            SimulatedMailbox,
-        )
+        from secure_ioc_agent.demo.mailbox import open_database_mailbox
         from secure_ioc_agent.demo.simulator_app import (
             create_simulator_app,
         )
+
+        if database_id is None:
+            raise ConsoleSettingsError(DEMO_DATABASE_ID_REQUIRED_MESSAGE)
 
         return (
             create_simulator_app(
                 settings=settings,
                 auth_session_factory=auth_session_factory,
                 data_session_factory=data_session_factory,
-                mailbox=SimulatedMailbox(mail_directory),
+                # --mail-dir is the root: each database has its own folder.
+                mailbox=open_database_mailbox(mail_directory, database_id),
                 audit_log=audit_log,
                 models=configured_models(qwen_model, ministral_model),
                 provider_factory=environment_provider_factory,
@@ -209,8 +232,9 @@ def parse_arguments(
     parser.add_argument(
         "--mail-dir",
         default=DEFAULT_MAIL_DIR,
-        help="Simulator only: folder of the simulated mailbox "
-        "(outbox/ and inbox/), default data/mail.",
+        help="Simulator only: root folder of the simulated mailboxes, "
+        "default data/mail. Each demo database uses its own subfolder "
+        "(outbox/ and inbox/), named after the database identifier.",
     )
     parser.add_argument(
         "--qwen-model",
@@ -293,7 +317,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
     except (ConsoleSettingsError, TypeError, ValueError) as exc:
         print(
-            f"Errore: {exc}",
+            f"Errore: {user_message(exc)}",
             file=sys.stderr,
         )
         raise SystemExit(1) from exc

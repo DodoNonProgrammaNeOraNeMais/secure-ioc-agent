@@ -36,6 +36,7 @@ from secure_ioc_agent.backend.password_hashing import (
 )
 from secure_ioc_agent.harness.console_text import printable_for_console
 from secure_ioc_agent.mcp_server.read_stdio import build_database_url
+from secure_ioc_agent.web.user_messages import user_message
 
 PasswordPrompt = Callable[[str], str]
 
@@ -261,7 +262,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         EOFError,
     ) as exc:
         print(
-            f"Errore: {exc}",
+            f"Errore: {user_message(exc)}",
             file=sys.stderr,
         )
         raise SystemExit(1) from exc

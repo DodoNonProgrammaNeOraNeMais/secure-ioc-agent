@@ -180,7 +180,7 @@ def test_run_ids_reserved_to_consoles_and_cli_are_refused(
         parse_arguments()
 
     assert raised.value.code == 2
-    assert "reserved" in capsys.readouterr().err
+    assert "riservato" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

@@ -17,6 +17,7 @@ from secure_ioc_agent.backend.database import (
 from secure_ioc_agent.backend.schema import (
     create_database_schema,
 )
+from secure_ioc_agent.cli.agent_outcome import write_outcome_lines
 from secure_ioc_agent.cli.console_encoding import (
     configure_utf8_console,
 )
@@ -65,6 +66,7 @@ from secure_ioc_agent.web.audit_reader import (
     MAX_LOG_FILE_BYTES,
     file_contains_run_id,
 )
+from secure_ioc_agent.web.user_messages import user_message
 
 ENV_BASE_URL = "SECURE_IOC_QWEN_BASE_URL"
 ENV_API_KEY = "SECURE_IOC_QWEN_API_KEY"
@@ -109,7 +111,7 @@ def agent_run_id(raw_value: str) -> str:
 
     if raw_value.strip().casefold() in reserved:
         raise argparse.ArgumentTypeError(
-            "run ID reserved to the consoles and the approval CLI"
+            "run ID riservato alle console e alla CLI di approvazione"
         )
 
     return raw_value
@@ -335,9 +337,15 @@ def main() -> None:
             f"{result.token_usage.total_tokens} totali"
         )
         print(f"Audit log: {audit_path}")
+        print()
+        print("Operazioni con effetti sui dati (dal registro di audit):")
+
+        for line in write_outcome_lines(audit_path, result.run_id):
+            print(printable_for_console(line))
 
         if result.final_content is not None:
             print()
+            print("Risposta del modello:")
             print(printable_for_console(result.final_content))
 
         if result.stop_reason is ToolAgentStopReason.AUDIT_ERROR:
@@ -357,7 +365,7 @@ def main() -> None:
         ValueError,
     ) as exc:
         print(
-            f"Errore: {exc}",
+            f"Errore: {user_message(exc)}",
             file=sys.stderr,
         )
         raise SystemExit(1) from exc

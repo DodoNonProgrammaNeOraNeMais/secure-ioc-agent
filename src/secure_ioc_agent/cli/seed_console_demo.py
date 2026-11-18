@@ -67,6 +67,7 @@ from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.input_limits import require_new_identifier
 from secure_ioc_agent.mcp_server.read_stdio import build_database_url
+from secure_ioc_agent.web.user_messages import user_message
 
 DEMO_OPERATOR_ID = "OP-MTROSA"
 
@@ -137,6 +138,7 @@ class ConsoleDemoSeedResult:
     request_ids: tuple[str, ...]
     message_ids: tuple[str, ...]
     plan_ids: tuple[str, ...]
+    database_id: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -494,7 +496,7 @@ def seed_console_demo_database(
         _insert_base_records(session, now)
         # Only this command marks a database as demonstrative: the
         # simulator refuses to start without the marker.
-        mark_demo_database(session, now)
+        database_id = mark_demo_database(session, now)
         session.commit()
 
     for message in _MESSAGES:
@@ -638,6 +640,7 @@ def seed_console_demo_database(
 
     return ConsoleDemoSeedResult(
         created_at=now,
+        database_id=database_id,
         customer_ids=tuple(item.customer_id for item in _CUSTOMERS),
         request_ids=tuple(item.request_id for item in _REQUESTS),
         message_ids=tuple(item.message_id for item in _MESSAGES),
@@ -890,11 +893,16 @@ def main() -> None:
         print("Messaggi: " + ", ".join(result.message_ids))
         print("Piani: " + ", ".join(result.plan_ids))
         print(
+            f"Identificativo del database: {result.database_id} (la posta "
+            "del simulatore va nella sottocartella con questo nome dentro "
+            "--mail-dir)"
+        )
+        print(
             "Nessun account creato: usare "
             "python -m secure_ioc_agent.cli.manage_accounts"
         )
     except (ConsoleDemoSeedError, TypeError, ValueError) as exc:
-        print(f"Errore: {exc}", file=sys.stderr)
+        print(f"Errore: {user_message(exc)}", file=sys.stderr)
 
         if engine is not None and database_path is not None:
             print(

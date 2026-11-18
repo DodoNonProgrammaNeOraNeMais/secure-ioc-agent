@@ -1,5 +1,5 @@
-/* Foglio di stile unico delle due console. Nessuna risorsa esterna:
-   i caratteri sono quelli già installati sul computer. */
+/* Single style sheet of the consoles. No external resource: the
+   fonts are the ones already installed on the computer. */
 
 :root {
   --ink: #14181F;
@@ -39,7 +39,7 @@ h1 { margin: 0; font-size: 26px; font-weight: 700; }
 h2 { margin: 0; font-size: 16px; font-weight: 600; }
 code, .mono { font-family: var(--mono); font-size: 13px; }
 
-/* Barra superiore */
+/* Top bar */
 .topbar { background: var(--ink); color: #FFFFFF; }
 .topbar-inner {
   max-width: 1240px; margin: 0 auto; padding: 10px 24px;
@@ -71,7 +71,7 @@ code, .mono { font-family: var(--mono); font-size: 13px; }
 }
 .logout-button:hover { color: #FFFFFF; }
 
-/* Contenuto */
+/* Content */
 .main {
   max-width: 1240px; margin: 0 auto; padding: 28px 24px 48px;
   display: flex; flex-direction: column; gap: 24px;
@@ -113,10 +113,10 @@ code, .mono { font-family: var(--mono); font-size: 13px; }
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 .fact-label { font-size: 12px; color: var(--muted); }
-/* Il mittente email occupa più colonne quando c'è spazio, così non va a
-   capo a metà parola: due da 641 px, tre da 1100 px, dove le colonne sono
-   più numerose e più strette. Sotto i 641 px resta una colonna sola e
-   l'a capo dentro la cella è l'ultima risorsa. */
+/* The sender email spans more columns when there is room, so that it
+   does not wrap in the middle of a word: two from 641 px, three from
+   1100 px, where the columns are more and narrower. Below 641 px there
+   is one column and wrapping inside the cell is the last resort. */
 @media (min-width: 641px) {
   .fact-wide { grid-column: span 2; }
 }
@@ -124,7 +124,7 @@ code, .mono { font-family: var(--mono); font-size: 13px; }
   .fact-wide { grid-column: span 3; }
 }
 
-/* Codice di verifica: gli ultimi 8 caratteri dell'hash del piano */
+/* Verification code: the last 8 characters of the plan hash */
 .verify-code {
   align-self: flex-start; display: flex; flex-direction: column; gap: 2px;
   padding: 12px 18px; border: 2px solid var(--accent); border-radius: 10px;
@@ -135,12 +135,12 @@ code, .mono { font-family: var(--mono); font-size: 13px; }
   letter-spacing: 0.08em;
 }
 
-/* Blocco richiudibile con hash completo e payload */
+/* Collapsible block with the full hash and the payload */
 .technical > summary {
   padding: 14px 18px; cursor: pointer; font-weight: 600; min-height: 44px;
 }
 
-/* Schede (una per cliente) */
+/* Tabs (one per customer) */
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
 .tab {
   min-height: 44px; display: inline-flex; align-items: center; gap: 4px;
@@ -148,14 +148,14 @@ code, .mono { font-family: var(--mono); font-size: 13px; }
   background: var(--surface); color: var(--ink); text-decoration: none;
   font-weight: 600;
 }
-/* L'ID cliente resta su una riga: a capo va il nome. */
+/* The customer ID stays on one line: the name wraps. */
 .tab > .mono { flex: none; }
 .tab:hover { border-color: var(--accent); color: var(--accent-dark); }
 .tab[aria-current="page"] {
   background: var(--accent); border-color: var(--accent); color: #FFFFFF;
 }
 
-/* Tabelle */
+/* Tables */
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; min-width: 720px; }
 caption { position: absolute; left: -9999px; }
@@ -172,7 +172,7 @@ td {
 .nowrap { white-space: nowrap; }
 .empty { padding: 18px; color: var(--muted); }
 
-/* Etichette di stato */
+/* State badges */
 .badge {
   display: inline-block; font-size: 12px; font-weight: 600;
   padding: 3px 8px; border-radius: 999px; white-space: nowrap;
@@ -182,7 +182,7 @@ td {
 .badge-warn { background: var(--warn-bg); color: var(--warn-ink); }
 .badge-bad { background: var(--bad-bg); color: var(--bad-ink); }
 
-/* Testi provenienti dal database, mostrati come dati */
+/* Texts read from the database, shown as data */
 .stored-text {
   margin: 0; white-space: pre-wrap; overflow-wrap: anywhere;
   font-family: var(--mono); font-size: 13px; background: var(--ground);
@@ -193,7 +193,7 @@ td {
   font-family: var(--mono); font-size: 13px; background: var(--ink);
   color: #E8ECF1; border-radius: 8px; padding: 14px;
 }
-/* Motivazione di un'eccezione: citazione del cliente estratta dal server */
+/* Motivation of an exception: customer quotation extracted by the server */
 .statement { min-width: 16rem; }
 .statement-source { display: block; font-size: 12px; color: var(--muted); }
 .statement-text {
@@ -208,7 +208,7 @@ td {
   border-radius: 8px; padding: 10px 12px;
 }
 
-/* Moduli */
+/* Forms */
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { font-size: 13px; font-weight: 600; }
 .field-row {
@@ -253,7 +253,7 @@ td {
 .check-field label { display: flex; gap: 8px; align-items: flex-start; }
 .check-field input { margin-top: 2px; flex: none; }
 
-/* Elenco degli eventi di audit */
+/* List of audit events */
 .events { list-style: none; margin: 0; padding: 0; }
 .events li {
   display: grid; grid-template-columns: 56px minmax(200px, 280px) 1fr;
@@ -262,7 +262,7 @@ td {
 }
 .pager { display: flex; gap: 12px; align-items: center; padding: 14px 18px; }
 
-/* Accesso */
+/* Login */
 .login-body {
   display: flex; align-items: center; justify-content: center;
   padding: 40px 16px;
@@ -277,12 +277,12 @@ td {
 .login-card { padding: 24px; gap: 16px; }
 .login-heading { font-size: 20px; }
 
-/* Valori lunghi (email, hash, ID, percorsi, nomi cliente).
-   Un elemento di una griglia o di una riga flessibile non si restringe
-   sotto la larghezza del proprio contenuto, a meno di "min-width: 0":
-   senza questa regola un valore lungo invade la cella accanto. Con
-   "overflow-wrap: anywhere" il valore va a capo dentro la propria cella.
-   Le tabelle larghe restano scorrevoli nel riquadro .table-scroll. */
+/* Long values (emails, hashes, IDs, paths, customer names).
+   A grid or flex item does not shrink below the width of its own
+   content unless it has "min-width: 0": without this rule a long
+   value spills into the next cell. With "overflow-wrap: anywhere"
+   the value wraps inside its own cell. Wide tables stay scrollable
+   inside .table-scroll. */
 .facts > *,
 .tiles > *,
 .field-row > *,
@@ -315,7 +315,7 @@ code, .mono { overflow-wrap: anywhere; }
   .events li { grid-template-columns: 1fr; gap: 4px; }
 }
 
-/* Simulatore (solo con --demo): colori ambra, fascia fissa in ogni pagina */
+/* Simulator (--demo only): amber colours, fixed band on every page */
 .theme-demo .topbar { background: #2B2108; }
 .theme-demo .brand svg { stroke: #F3C969; }
 .theme-demo .brand-sub { color: #E6D6AE; }

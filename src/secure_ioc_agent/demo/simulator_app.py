@@ -95,6 +95,7 @@ from secure_ioc_agent.web.settings import (
     ConsoleSettings,
     ConsoleSettingsError,
 )
+from secure_ioc_agent.web.user_messages import user_message
 
 PREVIEW_PATH = "/richiesta/anteprima"
 CREATE_PATH = "/richiesta/crea"
@@ -271,7 +272,7 @@ def create_simulator_app(
             try:
                 parsed = parse_indicator_lines(indicator_text)
             except RequestCreationError as exc:
-                parse_error = str(exc)
+                parse_error = _shown_error(exc)
 
         with data_session_factory() as session:
             customers = _load_customers(session, read_clock(clock))
@@ -361,7 +362,7 @@ def create_simulator_app(
                 indicator_text=ioc,
                 chosen_actions=actions,
                 show_preview=True,
-                error=f"Richiesta non creata: {exc}",
+                error=f"Richiesta non creata: {_shown_error(exc)}",
                 status_code=400,
             )
 
@@ -592,7 +593,7 @@ def create_simulator_app(
                     "error_type": type(exc.__cause__ or exc).__name__,
                 },
             )
-            return fail(str(exc), status_code=502)
+            return fail(_shown_error(exc), status_code=502)
 
         # Model, usage and timing only: the text of the draft is never
         # written to the audit.
@@ -662,7 +663,7 @@ def create_simulator_app(
         except DuplicateMessageError:
             error = "Un messaggio identico è già stato registrato: modificare il testo."
         except (SimulatorError, MailboxError, MessageIngestionError) as exc:
-            error = f"Risposta non consegnata: {exc}"
+            error = f"Risposta non consegnata: {_shown_error(exc)}"
         else:
             outcomes.put(context.session_ref, MailOutcome(_OUTCOME_DELIVERED))
 
@@ -684,6 +685,19 @@ def create_simulator_app(
         )
 
     return core.app
+
+
+# Services of the simulator and of request creation write their messages
+# in Italian for the person using the page: they are shown as raised.
+_ITALIAN_ERRORS = (RequestCreationError, SimulatorError, CustomerSimulatorError)
+
+
+def _shown_error(error: Exception) -> str:
+    """Return the Italian text of an error shown on a simulator page."""
+    if isinstance(error, _ITALIAN_ERRORS):
+        return str(error)
+
+    return user_message(error)
 
 
 def _parse_action_fields(raw_values: list[str] | None) -> dict[str, str]:

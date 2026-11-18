@@ -29,6 +29,7 @@ from secure_ioc_agent.backend.models import (
 from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.mcp_server.read_stdio import build_database_url
+from secure_ioc_agent.web.user_messages import user_message
 
 CUSTOMER_ID = "CUS-0001"
 CUSTOMER_NAME = "Resegone Retail S.r.l."
@@ -351,7 +352,7 @@ def main() -> None:
         print(f"IPv4: {IPV4_VALUE}")
         print(f"SHA-256: {SHA256_VALUE}")
     except (DemoSeedError, TypeError, ValueError) as exc:
-        print(f"Errore: {exc}", file=sys.stderr)
+        print(f"Errore: {user_message(exc)}", file=sys.stderr)
         raise SystemExit(1) from exc
     finally:
         if engine is not None:

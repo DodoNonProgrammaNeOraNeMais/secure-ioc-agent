@@ -36,7 +36,7 @@
 {% for entry in lists.blocklist %}
 <tr>
 <td class="mono">{{ entry.value }}</td>
-<td>{{ entry.type_label }}</td>
+<td class="nowrap">{{ entry.type_label }}</td>
 <td class="mono"><a href="/requests/{{ entry.source_request_id | urlencode }}">{{ entry.source_request_id }}</a></td>
 <td class="mono">{{ entry.created_at | dt }}</td>
 <td>{% if entry.active %}<span class="{{ 'attiva' | badge }}">attiva</span>{% else %}<span class="{{ 'chiusa' | badge }}">chiusa</span>{% endif %}</td>
@@ -71,7 +71,7 @@
 {% for entry in entries %}
 <tr>
 <td class="mono">{{ entry.value }}</td>
-<td>{{ entry.type_label }}</td>
+<td class="nowrap">{{ entry.type_label }}</td>
 <td class="statement">{% if entry.statement_message_id is not none %}<span class="statement-source">Motivazione del cliente (da {{ entry.statement_message_id }})</span><q class="statement-text">{{ entry.reason }}</q>{% else %}<span class="statement-source statement-missing">Motivazione registrata (formato precedente, non è una citazione del cliente)</span><span class="statement-text">{{ entry.reason }}</span>{% endif %}</td>
 <td class="mono">{{ entry.valid_from | dt }}</td>
 <td class="mono">{{ entry.valid_until | dt }}</td>

@@ -43,6 +43,7 @@ from secure_ioc_agent.mcp_server.input_limits import (
     NEW_IDENTIFIER_PATTERN,
 )
 from secure_ioc_agent.mcp_server.read_stdio import build_database_url
+from secure_ioc_agent.web.user_messages import user_message
 
 DEFAULT_AUDIT_LOG = "logs/approve-plan.jsonl"
 
@@ -464,7 +465,7 @@ def main() -> None:
         ValueError,
     ) as exc:
         print(
-            f"Errore: {exc}",
+            f"Errore: {user_message(exc)}",
             file=sys.stderr,
         )
         raise SystemExit(1) from exc

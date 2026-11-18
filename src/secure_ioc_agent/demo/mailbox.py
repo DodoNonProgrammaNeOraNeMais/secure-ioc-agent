@@ -2,6 +2,9 @@
 
 ``outbox/`` holds the requests written to customers, ``inbox/`` the
 replies that the system reads like messages arrived from a mail gateway.
+Each demonstration database has its own mailbox, a subfolder of the
+--mail-dir root named after the database identifier (see
+``open_database_mailbox``).
 File names and every header are generated here, never taken from an
 HTTP request. A file is written under a temporary name and then linked
 to its final name, which fails when the name already exists: a message
@@ -27,6 +30,7 @@ from email.utils import format_datetime, make_msgid
 from enum import StrEnum
 from pathlib import Path
 
+from secure_ioc_agent.backend.demo_marker import DATABASE_ID_PATTERN
 from secure_ioc_agent.backend.validation_request_service import (
     CreatedValidationRequest,
 )
@@ -38,6 +42,9 @@ DEFAULT_MAIL_DIR = Path("data") / "mail"
 COMPANY_SENDER = "validazioni@mountainssecurity.example"
 COMPANY_NAME = "mountainsSecurity S.r.l."
 MAX_EML_BYTES = 1024 * 1024
+# File, inside the mailbox of one database, that names the database.
+MAILBOX_OWNER_FILE = "database-id.txt"
+_MAX_OWNER_BYTES = 64
 MAX_LISTED_FILES = 500
 # Upper bound on the directory entries examined for one listing.
 MAX_SCANNED_ENTRIES = 20_000
@@ -326,6 +333,90 @@ class SimulatedMailbox:
             raise MailboxError("Message exceeds the mailbox size limit")
 
         return data
+
+
+def open_database_mailbox(root: str | Path, database_id: str) -> SimulatedMailbox:
+    """Open the mailbox of one demonstration database under ``root``.
+
+    ``root`` is the folder given with --mail-dir; the mailbox of a
+    database is the subfolder named after its identifier, with a
+    ``MAILBOX_OWNER_FILE`` that repeats the identifier. Refused: a root
+    that is itself the mailbox of a database, and a subfolder that is not
+    a plain directory or whose owner file names another database.
+    """
+    if DATABASE_ID_PATTERN.fullmatch(database_id) is None:
+        raise MailboxError("Invalid database ID for the mailbox")
+
+    resolved_root = Path(root).expanduser().resolve()
+
+    if resolved_root.exists() and not resolved_root.is_dir():
+        raise MailboxError("Mail folder is not a directory")
+
+    if os.path.lexists(resolved_root / MAILBOX_OWNER_FILE):
+        raise MailboxError("Mail root is the mailbox of a database")
+
+    folder = resolved_root / database_id
+
+    if not os.path.lexists(folder):
+        folder.mkdir(parents=True)
+        _write_owner(folder, database_id)
+
+    _require_plain_folder(folder)
+
+    if _read_owner(folder) != database_id:
+        raise MailboxError("Mailbox folder belongs to another database")
+
+    return SimulatedMailbox(Path(root) / database_id)
+
+
+def _require_plain_folder(folder: Path) -> None:
+    """Refuse a mailbox folder that is a link, junction or reparse point."""
+    try:
+        info = os.lstat(folder)
+        resolved = folder.resolve(strict=True)
+    except OSError as exc:
+        raise MailboxError(
+            "Mailbox folder of the database is not a plain directory"
+        ) from exc
+
+    if (
+        not stat.S_ISDIR(info.st_mode)
+        or stat.S_ISLNK(info.st_mode)
+        or getattr(info, "st_file_attributes", 0) & _REPARSE_POINT
+        or os.path.normcase(resolved) != os.path.normcase(folder)
+    ):
+        raise MailboxError(
+            "Mailbox folder of the database is not a plain directory"
+        )
+
+
+def _write_owner(folder: Path, database_id: str) -> None:
+    """Create the owner file of a new mailbox; never replace one."""
+    try:
+        with (folder / MAILBOX_OWNER_FILE).open("x", encoding="ascii") as handle:
+            handle.write(database_id + "\n")
+    except OSError as exc:
+        raise MailboxError("Mailbox owner file cannot be written") from exc
+
+
+def _read_owner(folder: Path) -> str | None:
+    """Return the identifier written in the owner file, if it is valid."""
+    path = folder / MAILBOX_OWNER_FILE
+
+    try:
+        info = os.lstat(path)
+    except OSError:
+        return None
+
+    if not _is_single_regular_file(info) or info.st_size > _MAX_OWNER_BYTES:
+        return None
+
+    try:
+        text = path.read_text(encoding="ascii").strip()
+    except (OSError, UnicodeError) as exc:
+        raise MailboxError("Mailbox owner file cannot be read") from exc
+
+    return text if DATABASE_ID_PATTERN.fullmatch(text) else None
 
 
 def _is_single_regular_file(info: os.stat_result) -> bool:

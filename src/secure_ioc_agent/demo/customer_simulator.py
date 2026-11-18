@@ -42,6 +42,10 @@ from secure_ioc_agent.providers.qwen_client import (
 ENV_BASE_URL = "SECURE_IOC_QWEN_BASE_URL"
 ENV_API_KEY = "SECURE_IOC_QWEN_API_KEY"
 ENV_MODEL = "SECURE_IOC_QWEN_MODEL"
+MODEL_NOT_CONFIGURED_MESSAGE = (
+    "Modello non configurato: nel terminale da cui si avvia il simulatore "
+    "va caricata la chiave del modello (vedi README)"
+)
 
 QWEN_LABEL = "Qwen3.5-9B"
 MINISTRAL_LABEL = "Ministral-3-8B"
@@ -189,11 +193,8 @@ def environment_provider_factory(model_id: str) -> ModelProvider:
     api_key = os.environ.get(ENV_API_KEY)
 
     if not base_url or not api_key:
-        raise CustomerSimulatorError(
-            "Endpoint del modello non configurato: impostare "
-            f"{ENV_BASE_URL} e {ENV_API_KEY} nel terminale da cui si "
-            "avvia la console simulatore."
-        )
+        # The page never names the variables of the key.
+        raise CustomerSimulatorError(MODEL_NOT_CONFIGURED_MESSAGE)
 
     try:
         return QwenOpenAICompatibleProvider(

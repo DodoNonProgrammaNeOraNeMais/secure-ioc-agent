@@ -230,11 +230,13 @@ def test_simulator_refuses_to_start_without_demo(tmp_path: Path) -> None:
 
     assert not (tmp_path / "mail").exists()
 
-    seed_console_demo_database(environment.data_session_factory, clock=environment.clock)
+    seeded = seed_console_demo_database(environment.data_session_factory, clock=environment.clock)
     app, settings = build_console_app(kind=ConsoleKind.SIMULATOR, demo=True, **common)  # type: ignore[arg-type]
     assert settings.port == 8803
     assert settings.session_cookie_name == "sia_simulator_session"
-    assert (tmp_path / "mail" / "outbox").is_dir()
+    # --mail-dir is the root: the mailbox is the folder of this database.
+    assert (tmp_path / "mail" / seeded.database_id / "outbox").is_dir()
+    assert not (tmp_path / "mail" / "outbox").exists()
     assert isinstance(app, FastAPI)
 
 
