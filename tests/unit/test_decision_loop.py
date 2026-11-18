@@ -83,8 +83,7 @@ def create_valid_response() -> ModelResponse:
             '{"decisions":['
             '{"indicator_type":"IPV4",'
             '"normalized_value":"203.0.113.18",'
-            '"action":"BLOCK",'
-            '"reason":null}'
+            '\"action\":\"BLOCK\"}'
             ']}'
         ),
         usage=ModelUsage(

@@ -138,7 +138,6 @@ def create_test_context() -> tuple[
             CustomerIndicatorDecision(
                 indicator=sha256_indicator,
                 action=CustomerDecisionAction.EXCEPTION,
-                reason="Servizio autorizzato del cliente",
             ),
         ],
         at_time=current_time,

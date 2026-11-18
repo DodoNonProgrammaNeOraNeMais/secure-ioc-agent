@@ -18,7 +18,6 @@ from secure_ioc_agent.ingestion.indicator_validator import (
 )
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.input_limits import (
-    normalize_reason,
     require_decision_count,
     require_lookup_text,
 )
@@ -35,7 +34,6 @@ class CustomerDecisionToolInput(BaseModel):
     indicator_type: str
     normalized_value: str
     action: str
-    reason: str | None = None
 
 
 class ValidatedDecisionToolOutput(BaseModel):
@@ -47,7 +45,6 @@ class ValidatedDecisionToolOutput(BaseModel):
     normalized_value: str
     action: str
     status: str
-    reason: str | None
     blocking: bool
 
 
@@ -139,20 +136,11 @@ def _to_domain_decision(
             "action must be BLOCK, EXCEPTION, or PENDING"
         ) from exc
 
-    reason = _normalize_reason(decision.reason)
-
     return CustomerIndicatorDecision(
         indicator=indicator,
         action=action,
-        reason=reason,
     )
 
-
-def _normalize_reason(
-    raw_value: str | None,
-) -> str | None:
-    """Normalize an optional reason within the server-side limits."""
-    return normalize_reason(raw_value)
 
 def _require_non_blank_text(
     raw_value: str,
@@ -192,7 +180,6 @@ def _to_tool_output(
                 ),
                 action=decision.action.value,
                 status=decision.status.value,
-                reason=decision.reason,
                 blocking=decision.blocking,
             )
             for decision in result.decisions

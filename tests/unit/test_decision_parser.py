@@ -45,23 +45,16 @@ def test_parses_block_exception_and_pending_decisions() -> None:
                         "indicator_type": "IPV4",
                         "normalized_value": "203.0.113.18",
                         "action": "BLOCK",
-                        "reason": None,
                     },
                     {
                         "indicator_type": "SHA256",
                         "normalized_value": "A" * 64,
                         "action": "EXCEPTION",
-                        "reason": (
-                            "Servizio autorizzato del cliente"
-                        ),
                     },
                     {
                         "indicator_type": "IPV4",
                         "normalized_value": "198.51.100.24",
                         "action": "PENDING",
-                        "reason": (
-                            "Sono necessarie ulteriori verifiche"
-                        ),
                     },
                 ]
             },
@@ -82,7 +75,6 @@ def test_parses_block_exception_and_pending_decisions() -> None:
     )
     assert block_decision.indicator.value == "203.0.113.18"
     assert block_decision.action is CustomerDecisionAction.BLOCK
-    assert block_decision.reason is None
 
     assert exception_decision.indicator.indicator_type is (
         IndicatorType.SHA256
@@ -91,33 +83,10 @@ def test_parses_block_exception_and_pending_decisions() -> None:
     assert exception_decision.action is (
         CustomerDecisionAction.EXCEPTION
     )
-    assert exception_decision.reason == (
-        "Servizio autorizzato del cliente"
-    )
 
     assert pending_decision.action is (
         CustomerDecisionAction.PENDING
     )
-    assert pending_decision.reason == (
-        "Sono necessarie ulteriori verifiche"
-    )
-
-
-def test_accepts_pending_without_reason() -> None:
-    response = create_response(
-        
-            '{"decisions":['
-            '{"indicator_type":"IPV4",'
-            '"normalized_value":"203.0.113.18",'
-            '"action":"PENDING",'
-            '"reason":null}'
-            ']}'
-        
-    )
-
-    parsed = parse_candidate_decisions(response)
-
-    assert parsed.decisions[0].reason is None
 
 
 @pytest.mark.parametrize(
@@ -160,8 +129,7 @@ def test_rejects_extra_top_level_field() -> None:
             '{"decisions":['
             '{"indicator_type":"IPV4",'
             '"normalized_value":"203.0.113.18",'
-            '"action":"BLOCK",'
-            '"reason":null}'
+            '\"action\":\"BLOCK\"}'
             '],'
             '"summary":"extra"}'
         
@@ -181,7 +149,6 @@ def test_rejects_extra_decision_field() -> None:
             '{"indicator_type":"IPV4",'
             '"normalized_value":"203.0.113.18",'
             '"action":"BLOCK",'
-            '"reason":null,'
             '"confidence":0.99}'
             ']}'
         
@@ -201,8 +168,7 @@ def test_rejects_duplicate_json_field() -> None:
             '{"indicator_type":"IPV4",'
             '"indicator_type":"SHA256",'
             '"normalized_value":"203.0.113.18",'
-            '"action":"BLOCK",'
-            '"reason":null}'
+            '\"action\":\"BLOCK\"}'
             ']}'
         
     )
@@ -253,7 +219,6 @@ def test_rejects_invalid_indicator(
                     "indicator_type": indicator_type,
                     "normalized_value": normalized_value,
                     "action": "BLOCK",
-                    "reason": None,
                 }
             ]
         },
@@ -285,7 +250,6 @@ def test_rejects_invalid_action(
                     "indicator_type": "IPV4",
                     "normalized_value": "203.0.113.18",
                     "action": action,
-                    "reason": None,
                 }
             ]
         },
@@ -301,26 +265,20 @@ def test_rejects_invalid_action(
         )
 
 
-@pytest.mark.parametrize(
-    "reason",
-    [
-        None,
-        "",
-        "   ",
-        " reason",
-        "reason ",
-    ],
-)
-def test_rejects_exception_without_canonical_reason(
+@pytest.mark.parametrize("action", ["BLOCK", "EXCEPTION", "PENDING"])
+@pytest.mark.parametrize("reason", [None, "", "Servizio autorizzato"])
+def test_rejects_any_model_written_reason(
+    action: str,
     reason: str | None,
 ) -> None:
+    """The motivation is quoted by the server, never written by the model."""
     content = json.dumps(
         {
             "decisions": [
                 {
                     "indicator_type": "IPV4",
                     "normalized_value": "203.0.113.18",
-                    "action": "EXCEPTION",
+                    "action": action,
                     "reason": reason,
                 }
             ]
@@ -328,26 +286,13 @@ def test_rejects_exception_without_canonical_reason(
         separators=(",", ":"),
     )
 
-    with pytest.raises(DecisionOutputParseError):
+    with pytest.raises(
+        DecisionOutputParseError,
+        match="required schema",
+    ):
         parse_candidate_decisions(
             create_response(content)
         )
-
-
-def test_rejects_block_with_reason() -> None:
-    response = create_response(
-        
-            '{"decisions":['
-            '{"indicator_type":"IPV4",'
-            '"normalized_value":"203.0.113.18",'
-            '"action":"BLOCK",'
-            '"reason":"Not allowed for BLOCK"}'
-            ']}'
-        
-    )
-
-    with pytest.raises(DecisionOutputParseError):
-        parse_candidate_decisions(response)
 
 
 def test_rejects_empty_decision_collection() -> None:
@@ -368,7 +313,6 @@ def test_rejects_too_many_decisions() -> None:
             "indicator_type": "IPV4",
             "normalized_value": "203.0.113.18",
             "action": "PENDING",
-            "reason": None,
         }
         for _ in range(
             MAX_CANDIDATE_DECISIONS + 1

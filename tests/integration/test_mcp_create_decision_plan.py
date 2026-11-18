@@ -173,15 +173,11 @@ async def test_creates_immutable_decision_plan(
                         "indicator_type": "IPV4",
                         "normalized_value": "203.0.113.18",
                         "action": "BLOCK",
-                        "reason": None,
                     },
                     {
                         "indicator_type": "SHA256",
                         "normalized_value": "A" * 64,
                         "action": "EXCEPTION",
-                        "reason": (
-                            "Servizio autorizzato del cliente"
-                        ),
                     },
                 ],
             },
@@ -218,6 +214,19 @@ async def test_creates_immutable_decision_plan(
     assert exception_operation["valid_until"] == (
         SERVER_TIME + timedelta(days=30)
     ).isoformat()
+    # The model learns only that the quotation exists and its length.
+    quotation = f"Eccezione per {'a' * 64}."
+    assert exception_operation["customer_statement_recorded"] is True
+    assert exception_operation["customer_statement_length"] == len(quotation)
+    block_operation = result.structured_content["operations"][0]
+    assert block_operation["customer_statement_recorded"] is False
+    assert block_operation["customer_statement_length"] is None
+    assert "reason" not in exception_operation
+    assert "Eccezione per" not in str(result.structured_content)
+    assert all(
+        "Eccezione per" not in getattr(item, "text", "")
+        for item in result.content
+    )
 
     engine.dispose()
 
@@ -239,7 +248,6 @@ async def test_rejects_blocking_decisions_without_persisting_plan(
                         "indicator_type": "IPV4",
                         "normalized_value": "198.51.100.24",
                         "action": "BLOCK",
-                        "reason": None,
                     }
                 ],
             },
@@ -472,7 +480,6 @@ async def test_rejects_message_for_different_request(
                         "indicator_type": "IPV4",
                         "normalized_value": "203.0.113.18",
                         "action": "BLOCK",
-                        "reason": None,
                     }
                 ],
             },
@@ -524,7 +531,6 @@ def _block_ipv4_arguments(message_id: str = "MSG-0001") -> dict[str, object]:
                 "indicator_type": "IPV4",
                 "normalized_value": "203.0.113.18",
                 "action": "BLOCK",
-                "reason": None,
             }
         ],
     }
@@ -681,25 +687,26 @@ async def test_accepts_defanged_indicator_in_message(
 
 @pytest.mark.anyio
 @pytest.mark.parametrize(
-    ("decision_reason", "decision_count", "expected_text"),
+    ("extra_fields", "decision_count", "expected_text"),
     [
-        ("x" * 501, 1, "reason must be printable"),
-        ("fattura\u202egnp.exe", 1, "reason must be printable"),
-        (None, 129, "at most 128 items"),
+        ({"reason": "Servizio autorizzato"}, 1, "reason"),
+        ({"reason": None}, 1, "reason"),
+        ({}, 129, "at most 128 items"),
     ],
 )
 async def test_rejects_inputs_outside_server_limits(
     tmp_path: Path,
-    decision_reason: str | None,
+    extra_fields: dict[str, object],
     decision_count: int,
     expected_text: str,
 ) -> None:
+    """A model-written reason is an undeclared field and is refused."""
     server, engine = create_seeded_server(tmp_path)
     decision = {
         "indicator_type": "SHA256",
         "normalized_value": "a" * 64,
         "action": "EXCEPTION",
-        "reason": decision_reason or "Servizio autorizzato",
+        **extra_fields,
     }
 
     await _assert_rejected_without_plan(

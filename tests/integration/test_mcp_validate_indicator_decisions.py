@@ -130,15 +130,11 @@ async def test_validates_block_and_exception_decisions(
                         "indicator_type": "IPV4",
                         "normalized_value": "203.0.113.18",
                         "action": "BLOCK",
-                        "reason": None,
                     },
                     {
                         "indicator_type": "SHA256",
                         "normalized_value": "A" * 64,
                         "action": "EXCEPTION",
-                        "reason": (
-                            "Servizio autorizzato del cliente"
-                        ),
                     },
                 ],
             },
@@ -155,7 +151,6 @@ async def test_validates_block_and_exception_decisions(
                 "normalized_value": "203.0.113.18",
                 "action": "BLOCK",
                 "status": "VALID",
-                "reason": None,
                 "blocking": False,
             },
             {
@@ -163,9 +158,6 @@ async def test_validates_block_and_exception_decisions(
                 "normalized_value": "a" * 64,
                 "action": "EXCEPTION",
                 "status": "VALID",
-                "reason": (
-                    "Servizio autorizzato del cliente"
-                ),
                 "blocking": False,
             },
         ],
@@ -190,7 +182,6 @@ async def test_marks_unexpected_indicator_as_blocking(
                         "indicator_type": "IPV4",
                         "normalized_value": "198.51.100.24",
                         "action": "BLOCK",
-                        "reason": None,
                     }
                 ],
             },
@@ -227,7 +218,6 @@ async def test_rejects_invalid_indicator_type(
                         "indicator_type": "DOMAIN",
                         "normalized_value": "example.test",
                         "action": "BLOCK",
-                        "reason": None,
                     }
                 ],
             },
@@ -260,7 +250,6 @@ async def test_rejects_invalid_action(
                         "indicator_type": "IPV4",
                         "normalized_value": "203.0.113.18",
                         "action": "DELETE",
-                        "reason": None,
                     }
                 ],
             },
@@ -349,5 +338,37 @@ def test_tool_does_not_write_to_database(
         )
         assert request_after is not None
         assert request_after.version == version_before
+
+    engine.dispose()
+
+
+@pytest.mark.anyio
+async def test_rejects_a_model_written_reason(
+    tmp_path: Path,
+) -> None:
+    """The model cannot write a motivation, not even to have it checked."""
+    server, engine = create_seeded_server(tmp_path)
+
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "validate_indicator_decisions",
+            {
+                "request_id": "REQ-0001",
+                "decisions": [
+                    {
+                        "indicator_type": "SHA256",
+                        "normalized_value": "a" * 64,
+                        "action": "EXCEPTION",
+                        "reason": "Contatto autorizzato",
+                    }
+                ],
+            },
+        )
+
+    assert result.is_error is True
+    assert result.structured_content is None
+    error_content = result.content[0]
+    assert isinstance(error_content, TextContent)
+    assert "reason" in error_content.text
 
     engine.dispose()

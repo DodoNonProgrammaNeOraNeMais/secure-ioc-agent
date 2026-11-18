@@ -29,7 +29,6 @@ _DECISION = {
     "indicator_type": "IPV4",
     "normalized_value": "203.0.113.18",
     "action": "BLOCK",
-    "reason": None,
 }
 
 # Arguments of the right shape for each tool: the unknown field must be

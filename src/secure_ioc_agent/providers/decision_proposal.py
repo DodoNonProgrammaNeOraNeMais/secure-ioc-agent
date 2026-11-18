@@ -219,13 +219,10 @@ def _build_messages(
             "The required schema is: "
             '{"decisions":[{"indicator_type":"IPV4|SHA256",'
             '"normalized_value":"string",'
-            '"action":"BLOCK|EXCEPTION|PENDING",'
-            '"reason":"string or null"}]}. '
-            "BLOCK requires reason null. "
-            "EXCEPTION requires a concise non-blank reason. "
-            "PENDING may use reason null or a concise reason. "
-            "Do not add fields. Do not decide whether an IOC is "
-            "authorized or safe. The deterministic backend will "
+            '"action":"BLOCK|EXCEPTION|PENDING"}]}. '
+            "Do not add fields and do not write motivations: the "
+            "server quotes the customer's own words. "
+            "Do not decide whether an IOC is authorized or safe.The deterministic backend will "
             "perform final validation."
         ),
     )

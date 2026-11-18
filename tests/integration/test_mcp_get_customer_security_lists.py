@@ -171,7 +171,6 @@ async def test_returns_active_security_lists(
                 "indicator_id": "IOC-0002",
                 "indicator_type": "SHA256",
                 "normalized_value": "a" * 64,
-                "reason": "Servizio autorizzato del cliente",
                 "valid_from": "2026-11-07T14:00:00+00:00",
                 "valid_until": "2026-12-08T14:00:00+00:00",
                 "source_request_id": "REQ-0001",

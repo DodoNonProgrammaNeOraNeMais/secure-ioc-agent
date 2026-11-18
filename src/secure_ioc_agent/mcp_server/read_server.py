@@ -93,7 +93,11 @@ class BlocklistEntryToolOutput(BaseModel):
 
 
 class ExceptionEntryToolOutput(BaseModel):
-    """Structured active exception entry exposed through MCP."""
+    """Structured active exception entry exposed through MCP.
+
+    The stored motivation is not included: it quotes the customer's
+    message, and the model never reads message text.
+    """
 
     model_config = ConfigDict(frozen=True)
 
@@ -101,7 +105,6 @@ class ExceptionEntryToolOutput(BaseModel):
     indicator_id: str
     indicator_type: str
     normalized_value: str
-    reason: str
     valid_from: str
     valid_until: str | None
     source_request_id: str
@@ -393,7 +396,6 @@ def _to_security_lists_tool_output(
                 indicator_id=item.indicator_id,
                 indicator_type=item.indicator_type.value,
                 normalized_value=item.normalized_value,
-                reason=item.reason,
                 valid_from=item.valid_from.isoformat(),
                 valid_until=(
                     item.valid_until.isoformat()

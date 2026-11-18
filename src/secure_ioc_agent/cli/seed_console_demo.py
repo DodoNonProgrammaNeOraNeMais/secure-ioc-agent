@@ -65,10 +65,7 @@ from secure_ioc_agent.backend.request_lifecycle import change_request_status
 from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
-from secure_ioc_agent.mcp_server.input_limits import (
-    normalize_reason,
-    require_new_identifier,
-)
+from secure_ioc_agent.mcp_server.input_limits import require_new_identifier
 from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 
 DEMO_OPERATOR_ID = "OP-MTROSA"
@@ -199,14 +196,11 @@ def _pending(indicator: Indicator) -> CustomerIndicatorDecision:
     )
 
 
-def _exception(
-    indicator: Indicator,
-    reason: str,
-) -> CustomerIndicatorDecision:
+def _exception(indicator: Indicator) -> CustomerIndicatorDecision:
+    # The motivation is quoted by the plan service from the message.
     return CustomerIndicatorDecision(
         indicator=indicator,
         action=CustomerDecisionAction.EXCEPTION,
-        reason=normalize_reason(reason),
     )
 
 
@@ -525,11 +519,7 @@ def seed_console_demo_database(
         "MSG-0001",
         (
             _block(IP_RESEGONE_OLD),
-            _exception(
-                _sha256(SHA_A),
-                "Agente di inventario installato dal fornitore sulle casse "
-                "dei punti vendita, confermato dall'Ufficio IT del cliente.",
-            ),
+            _exception(_sha256(SHA_A)),
         ),
         now + timedelta(days=-45),
     )
@@ -556,12 +546,7 @@ def seed_console_demo_database(
         (
             _block(IP_GRIGNA_A),
             _block(IP_GRIGNA_B),
-            _exception(
-                _sha256(SHA_B),
-                "Strumento di telediagnosi dei lettori di codici a barre "
-                "del magazzino, fornito dal produttore e confermato dal "
-                "responsabile del magazzino di Lecco.",
-            ),
+            _exception(_sha256(SHA_B)),
         ),
         now + timedelta(minutes=-20),
     )
@@ -646,11 +631,7 @@ def seed_console_demo_database(
         "MSG-0005",
         (
             _block(IP_RESEGONE_NEW),
-            _exception(
-                _sha256(SHA_E),
-                "Programma interno di aggiornamento dei listini, "
-                "ricompilato dal cliente la settimana precedente.",
-            ),
+            _exception(_sha256(SHA_E)),
         ),
         now + timedelta(hours=-1),
     )

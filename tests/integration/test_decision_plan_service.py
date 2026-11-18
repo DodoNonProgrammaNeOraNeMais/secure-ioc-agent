@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -151,7 +152,6 @@ def create_valid_validation_result(
             CustomerIndicatorDecision(
                 indicator=sha256_indicator,
                 action=CustomerDecisionAction.EXCEPTION,
-                reason="Servizio autorizzato del cliente",
             ),
         ],
         at_time=created_at,
@@ -197,7 +197,19 @@ def test_creates_immutable_plan_with_block_and_exception() -> None:
     assert plan_details.operations[1].valid_until == (
         created_at + timedelta(days=30)
     )
+    assert plan_details.operations[0].customer_statement is None
+    statement = plan_details.operations[1].customer_statement
+    assert statement is not None
+    assert statement.message_id == "MSG-0001"
+    assert statement.text == f"Eccezione per {'a' * 64}."
     assert len(plan_details.payload_hash) == 64
+    payload = json.loads(plan_details.payload_json)
+    assert payload["operations"][1]["customer_statement"] == {
+        "message_id": "MSG-0001",
+        "text": f"Eccezione per {'a' * 64}.",
+    }
+    assert payload["operations"][0]["customer_statement"] is None
+    assert all("reason" not in item for item in payload["operations"])
 
     stored_plan = session.get(
         DecisionPlan,
@@ -266,7 +278,6 @@ def test_rejects_plan_without_effective_operations() -> None:
             CustomerIndicatorDecision(
                 indicator=ipv4_indicator,
                 action=CustomerDecisionAction.PENDING,
-                reason="Sono necessarie ulteriori verifiche",
             )
         ],
         at_time=created_at,
@@ -413,6 +424,39 @@ def test_rejects_duplicate_plan_id() -> None:
         DecisionPlanError,
         match="already exists",
     ):
+        create_decision_plan(
+            session=session,
+            plan_id="PLAN-0001",
+            message_id="MSG-0001",
+            validation_result=validation_result,
+            created_at=created_at,
+        )
+
+    close_test_context(session, engine)
+
+
+def test_rejects_exception_for_an_indicator_the_message_does_not_cite() -> None:
+    """Without the customer's words there is no motivation to record."""
+    (
+        session,
+        engine,
+        created_at,
+        ipv4_indicator,
+        sha256_indicator,
+    ) = create_test_context()
+    message = session.get(ReceivedMessage, "MSG-0001")
+    assert message is not None
+    message.body_text = "Bloccare 203.0.113.18."
+    session.commit()
+
+    validation_result = create_valid_validation_result(
+        session,
+        created_at,
+        ipv4_indicator,
+        sha256_indicator,
+    )
+
+    with pytest.raises(DecisionPlanError, match="not cited"):
         create_decision_plan(
             session=session,
             plan_id="PLAN-0001",

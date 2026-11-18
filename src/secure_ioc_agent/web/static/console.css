@@ -193,6 +193,15 @@ td {
   font-family: var(--mono); font-size: 13px; background: var(--ink);
   color: #E8ECF1; border-radius: 8px; padding: 14px;
 }
+/* Motivazione di un'eccezione: citazione del cliente estratta dal server */
+.statement { min-width: 16rem; }
+.statement-source { display: block; font-size: 12px; color: var(--muted); }
+.statement-text {
+  display: block; margin: 2px 0 0; padding-left: 10px;
+  border-left: 3px solid var(--line); overflow-wrap: anywhere;
+}
+.statement-missing { color: var(--warn-ink); }
+.statements { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .hash {
   font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere;
   background: var(--ground); border: 1px solid var(--line);

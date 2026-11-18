@@ -8,6 +8,10 @@ from hashlib import sha256
 
 from sqlalchemy.orm import Session
 
+from secure_ioc_agent.backend.customer_statement import (
+    CustomerStatement,
+    extract_customer_statement,
+)
 from secure_ioc_agent.backend.decision_plans import (
     DecisionPlan,
     DecisionPlanStatus,
@@ -45,12 +49,16 @@ class DecisionPlanIdConflictError(DecisionPlanError):
 
 @dataclass(frozen=True, slots=True)
 class DecisionPlanOperation:
-    """Immutable operation stored inside a decision plan."""
+    """Immutable operation stored inside a decision plan.
+
+    An exception carries the customer's own words quoted by the server
+    from the stored message; a blocklist operation carries none.
+    """
 
     indicator_type: str
     normalized_value: str
     action: PlanOperationAction
-    reason: str | None
+    customer_statement: CustomerStatement | None
     valid_until: datetime | None
 
 
@@ -155,6 +163,7 @@ def create_decision_plan(
 
     operations = _build_operations(
         validation_result=validation_result,
+        message=message,
         created_at=validated_created_at,
         exception_duration_days=exception_duration_days,
     )
@@ -239,6 +248,7 @@ def verify_decision_plan_integrity(
 
 def _build_operations(
     validation_result: DecisionValidationResult,
+    message: ReceivedMessage,
     created_at: datetime,
     exception_duration_days: int,
 ) -> tuple[DecisionPlanOperation, ...]:
@@ -269,7 +279,7 @@ def _build_operations(
                     action=(
                         PlanOperationAction.ADD_TO_BLOCKLIST
                     ),
-                    reason=None,
+                    customer_statement=None,
                     valid_until=None,
                 )
             )
@@ -288,7 +298,10 @@ def _build_operations(
                     action=(
                         PlanOperationAction.ADD_TO_EXCEPTION_LIST
                     ),
-                    reason=decision.reason,
+                    customer_statement=_quote_customer(
+                        message,
+                        decision.indicator,
+                    ),
                     valid_until=(
                         created_at
                         + timedelta(
@@ -299,6 +312,22 @@ def _build_operations(
             )
 
     return tuple(operations)
+
+
+def _quote_customer(
+    message: ReceivedMessage,
+    indicator: Indicator,
+) -> CustomerStatement:
+    """Quote the stored message about one excepted indicator."""
+    text = extract_customer_statement(message.body_text, indicator)
+
+    if text is None:
+        raise DecisionPlanError(
+            "Decision refers to an indicator not cited in the received "
+            f"message: {indicator.indicator_type.value} {indicator.value}"
+        )
+
+    return CustomerStatement(message_id=message.id, text=text)
 
 
 def _validated_indicator_value(
@@ -321,7 +350,11 @@ def _operation_to_payload(
         "indicator_type": operation.indicator_type,
         "normalized_value": operation.normalized_value,
         "action": operation.action.value,
-        "reason": operation.reason,
+        "customer_statement": (
+            operation.customer_statement.to_payload()
+            if operation.customer_statement is not None
+            else None
+        ),
         "valid_until": (
             operation.valid_until.isoformat()
             if operation.valid_until is not None

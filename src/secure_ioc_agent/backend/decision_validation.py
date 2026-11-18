@@ -37,7 +37,6 @@ class DecisionValidationStatus(StrEnum):
     EXCEPTION_CONFLICTS_WITH_BLOCKLIST = (
         "EXCEPTION_CONFLICTS_WITH_BLOCKLIST"
     )
-    MISSING_EXCEPTION_REASON = "MISSING_EXCEPTION_REASON"
 
 
 class DecisionValidationError(ValueError):
@@ -46,11 +45,14 @@ class DecisionValidationError(ValueError):
 
 @dataclass(frozen=True, slots=True)
 class CustomerIndicatorDecision:
-    """Structured customer decision received from an external interpreter."""
+    """Structured customer decision received from an external interpreter.
+
+    It carries no motivation: the motivation of an exception is quoted by
+    the server from the stored message when the plan is created.
+    """
 
     indicator: Indicator
     action: CustomerDecisionAction
-    reason: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +62,6 @@ class ValidatedIndicatorDecision:
     indicator: Indicator
     action: CustomerDecisionAction
     status: DecisionValidationStatus
-    reason: str | None
     blocking: bool
 
 
@@ -150,15 +151,11 @@ def _validate_single_decision(
 ) -> ValidatedIndicatorDecision:
     """Validate one decision using deterministic business rules."""
     indicator = decision.indicator
-    normalized_reason = _normalize_optional_reason(
-        decision.reason
-    )
 
     if indicator in conflicting_indicators:
         return _result(
             decision,
             DecisionValidationStatus.CONFLICTING_DECISION,
-            normalized_reason,
             blocking=True,
         )
 
@@ -166,7 +163,6 @@ def _validate_single_decision(
         return _result(
             decision,
             DecisionValidationStatus.DUPLICATE_DECISION,
-            normalized_reason,
             blocking=True,
         )
 
@@ -174,7 +170,6 @@ def _validate_single_decision(
         return _result(
             decision,
             DecisionValidationStatus.UNEXPECTED_INDICATOR,
-            normalized_reason,
             blocking=True,
         )
 
@@ -182,19 +177,7 @@ def _validate_single_decision(
         return _result(
             decision,
             DecisionValidationStatus.PENDING,
-            normalized_reason,
             blocking=False,
-        )
-
-    if (
-        decision.action is CustomerDecisionAction.EXCEPTION
-        and normalized_reason is None
-    ):
-        return _result(
-            decision,
-            DecisionValidationStatus.MISSING_EXCEPTION_REASON,
-            normalized_reason,
-            blocking=True,
         )
 
     if decision.action is CustomerDecisionAction.BLOCK:
@@ -202,7 +185,6 @@ def _validate_single_decision(
             return _result(
                 decision,
                 DecisionValidationStatus.BLOCK_CONFLICTS_WITH_EXCEPTION,
-                normalized_reason,
                 blocking=True,
             )
 
@@ -210,7 +192,6 @@ def _validate_single_decision(
             return _result(
                 decision,
                 DecisionValidationStatus.ALREADY_BLOCKED,
-                normalized_reason,
                 blocking=False,
             )
 
@@ -219,7 +200,6 @@ def _validate_single_decision(
             return _result(
                 decision,
                 DecisionValidationStatus.EXCEPTION_CONFLICTS_WITH_BLOCKLIST,
-                normalized_reason,
                 blocking=True,
             )
 
@@ -227,14 +207,12 @@ def _validate_single_decision(
             return _result(
                 decision,
                 DecisionValidationStatus.ALREADY_EXCEPTED,
-                normalized_reason,
                 blocking=False,
             )
 
     return _result(
         decision,
         DecisionValidationStatus.VALID,
-        normalized_reason,
         blocking=False,
     )
 
@@ -309,25 +287,9 @@ def _validate_decision_collection(
     return tuple(raw_value)
 
 
-def _normalize_optional_reason(
-    raw_value: str | None,
-) -> str | None:
-    """Normalize an optional decision reason."""
-    if raw_value is None:
-        return None
-
-    normalized_value = raw_value.strip()
-
-    if not normalized_value:
-        return None
-
-    return normalized_value
-
-
 def _result(
     decision: CustomerIndicatorDecision,
     status: DecisionValidationStatus,
-    reason: str | None,
     blocking: bool,
 ) -> ValidatedIndicatorDecision:
     """Create one immutable validation result."""
@@ -335,6 +297,5 @@ def _result(
         indicator=decision.indicator,
         action=decision.action,
         status=status,
-        reason=reason,
         blocking=blocking,
     )

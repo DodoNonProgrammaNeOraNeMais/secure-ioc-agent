@@ -37,7 +37,6 @@ from secure_ioc_agent.ingestion.indicator_validator import (
 )
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.input_limits import (
-    normalize_reason,
     require_decision_count,
     require_lookup_text,
 )
@@ -53,7 +52,12 @@ MAX_PLAN_ID_ATTEMPTS = 3
 
 
 class PlanDecisionToolInput(BaseModel):
-    """One structured decision used to create a decision plan."""
+    """One structured decision used to create a decision plan.
+
+    There is no reason field: the motivation of an exception is quoted
+    by the server from the stored message, and an undeclared field such
+    as ``reason`` is refused.
+    """
 
     model_config = ConfigDict(
         extra="forbid",
@@ -63,18 +67,22 @@ class PlanDecisionToolInput(BaseModel):
     indicator_type: str
     normalized_value: str
     action: str
-    reason: str | None = None
 
 
 class PlanOperationToolOutput(BaseModel):
-    """One immutable operation included in a decision plan."""
+    """One immutable operation included in a decision plan.
+
+    The model never reads message text: for an exception the result only
+    says that the customer's quotation was recorded and how long it is.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     indicator_type: str
     normalized_value: str
     action: str
-    reason: str | None
+    customer_statement_recorded: bool
+    customer_statement_length: int | None
     valid_until: str | None
 
 
@@ -265,15 +273,8 @@ def _to_domain_decision(
     return CustomerIndicatorDecision(
         indicator=indicator,
         action=action,
-        reason=_normalize_reason(decision.reason),
     )
 
-
-def _normalize_reason(
-    raw_value: str | None,
-) -> str | None:
-    """Normalize an optional reason within the server-side limits."""
-    return normalize_reason(raw_value)
 
 def _require_non_blank_text(
     raw_value: str,
@@ -293,7 +294,14 @@ def _operation_to_tool_output(
         indicator_type=operation.indicator_type,
         normalized_value=operation.normalized_value,
         action=operation.action.value,
-        reason=operation.reason,
+        customer_statement_recorded=(
+            operation.customer_statement is not None
+        ),
+        customer_statement_length=(
+            len(operation.customer_statement.text)
+            if operation.customer_statement is not None
+            else None
+        ),
         valid_until=(
             operation.valid_until.isoformat()
             if operation.valid_until is not None

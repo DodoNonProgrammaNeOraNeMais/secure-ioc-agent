@@ -133,7 +133,6 @@ def test_accepts_valid_block_and_exception_decisions() -> None:
             CustomerIndicatorDecision(
                 indicator=sha256_indicator,
                 action=CustomerDecisionAction.EXCEPTION,
-                reason="Servizio autorizzato del cliente",
             ),
         ],
         at_time=current_time,
@@ -195,7 +194,6 @@ def test_treats_pending_as_non_writing_decision() -> None:
             CustomerIndicatorDecision(
                 indicator=ipv4_indicator,
                 action=CustomerDecisionAction.PENDING,
-                reason="Sono necessarie ulteriori verifiche",
             )
         ],
         at_time=current_time,
@@ -209,7 +207,8 @@ def test_treats_pending_as_non_writing_decision() -> None:
     close_test_context(session, engine)
 
 
-def test_requires_reason_for_exception() -> None:
+def test_exception_needs_no_model_reason() -> None:
+    """The motivation is quoted later by the plan service, never written."""
     (
         session,
         engine,
@@ -225,16 +224,14 @@ def test_requires_reason_for_exception() -> None:
             CustomerIndicatorDecision(
                 indicator=ipv4_indicator,
                 action=CustomerDecisionAction.EXCEPTION,
-                reason="   ",
             )
         ],
         at_time=current_time,
     )
 
-    assert result.has_blocking_errors is True
-    assert result.decisions[0].status is (
-        DecisionValidationStatus.MISSING_EXCEPTION_REASON
-    )
+    assert result.has_blocking_errors is False
+    assert result.decisions[0].status is DecisionValidationStatus.VALID
+    assert not hasattr(result.decisions[0], "reason")
 
     close_test_context(session, engine)
 
@@ -259,7 +256,6 @@ def test_rejects_conflicting_decisions_for_same_indicator() -> None:
             CustomerIndicatorDecision(
                 indicator=ipv4_indicator,
                 action=CustomerDecisionAction.EXCEPTION,
-                reason="Servizio autorizzato",
             ),
         ],
         at_time=current_time,
@@ -379,12 +375,6 @@ def test_validates_decisions_against_existing_lists(
 
     session.commit()
 
-    decision_reason = (
-        "Servizio autorizzato"
-        if requested_action is CustomerDecisionAction.EXCEPTION
-        else None
-    )
-
     result = validate_indicator_decisions(
         session=session,
         request_id="REQ-0001",
@@ -392,7 +382,6 @@ def test_validates_decisions_against_existing_lists(
             CustomerIndicatorDecision(
                 indicator=ipv4_indicator,
                 action=requested_action,
-                reason=decision_reason,
             )
         ],
         at_time=current_time,

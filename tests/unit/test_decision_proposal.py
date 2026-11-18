@@ -73,8 +73,7 @@ def test_proposes_candidate_decisions() -> None:
             '{"decisions":['
             '{"indicator_type":"IPV4",'
             '"normalized_value":"203.0.113.18",'
-            '"action":"BLOCK",'
-            '"reason":null}'
+            '\"action\":\"BLOCK\"}'
             ']}'
         
     )
@@ -105,8 +104,7 @@ def test_builds_two_message_prompt() -> None:
             '{"decisions":['
             '{"indicator_type":"IPV4",'
             '"normalized_value":"203.0.113.18",'
-            '"action":"PENDING",'
-            '"reason":null}'
+            '\"action\":\"PENDING\"}'
             ']}'
         
     )
@@ -142,8 +140,7 @@ def test_customer_message_remains_untrusted_data() -> None:
             '{"decisions":['
             '{"indicator_type":"IPV4",'
             '"normalized_value":"203.0.113.18",'
-            '"action":"PENDING",'
-            '"reason":"Requires deterministic review"}'
+            '\"action\":\"PENDING\"}'
             ']}'
         
     )

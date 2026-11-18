@@ -137,18 +137,11 @@ def create_secure_ioc_tool_definitions(
                                         "PENDING",
                                     ],
                                 },
-                                "reason": {
-                                    "type": [
-                                        "string",
-                                        "null",
-                                    ],
-                                },
                             },
                             "required": [
                                 "indicator_type",
                                 "normalized_value",
                                 "action",
-                                "reason",
                             ],
                             "additionalProperties": False,
                         },
@@ -170,7 +163,11 @@ def create_secure_ioc_tool_definitions(
                 "an authorized contact, must not be already processed "
                 "and must cite every decided indicator. The server "
                 "assigns the plan ID and returns it in the result: do "
-                "not pass one. The creation time is the server clock. "
+                "not pass one. Decisions carry no reason: for each "
+                "EXCEPTION the server quotes the customer's own words "
+                "from the stored message and the result only says that "
+                "the quotation was recorded. The creation time and the "
+                "30-day exception expiry come from the server clock. "
                 "This writes a plan record but does not modify "
                 "security lists."
             ),
@@ -211,18 +208,11 @@ def create_secure_ioc_tool_definitions(
                                         "PENDING",
                                     ],
                                 },
-                                "reason": {
-                                    "type": [
-                                        "string",
-                                        "null",
-                                    ],
-                                },
                             },
                             "required": [
                                 "indicator_type",
                                 "normalized_value",
                                 "action",
-                                "reason",
                             ],
                             "additionalProperties": False,
                         },

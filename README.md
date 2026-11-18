@@ -20,7 +20,7 @@ Tutti i dati sono sintetici: organizzazione fittizia **mountainsSecurity S.r.l.*
 8. Il piano approvato viene applicato in modo atomico a blocklist o exception list, dopo un'ulteriore conferma umana.
 9. Ogni passo dell'agente è registrato in un audit JSON Lines.
 
-Le decisioni del cliente (`BLOCK`, `EXCEPTION`, `PENDING`) sono distinte dall'azione che mountainsSecurity propone per ogni IOC al momento dell'invio (`BLOCK` oppure `REVIEW`, cioè IOC da valutare senza indicazione di blocco): l'azione proposta è solo un dato di contesto, nel piano entra sempre la decisione del cliente validata dal backend. `EXCEPTION` richiede una motivazione e scade per impostazione predefinita 30 giorni dopo la creazione del piano; `PENDING` è una decisione valida che non genera operazioni.
+Le decisioni del cliente (`BLOCK`, `EXCEPTION`, `PENDING`) sono distinte dall'azione che mountainsSecurity propone per ogni IOC al momento dell'invio (`BLOCK` oppure `REVIEW`, cioè IOC da valutare senza indicazione di blocco): l'azione proposta è solo un dato di contesto, nel piano entra sempre la decisione del cliente validata dal backend. La motivazione di un'`EXCEPTION` non la scrive il modello: il server estrae dal messaggio salvato le frasi del cliente che citano l'IOC e le registra nel piano (coperte dall'hash), dove compaiono come "Motivazione del cliente (da MSG-…)". L'eccezione scade per impostazione predefinita 30 giorni dopo la creazione del piano; `PENDING` è una decisione valida che non genera operazioni.
 
 Il modello non accede al database, non usa SQL o shell e non può approvare piani. Tipi IOC ammessi: `IPV4` e `SHA256`.
 
@@ -109,7 +109,7 @@ Il seed è deterministico e idempotente: restituisce `CREATED`, `UPGRADED` oppur
 
 
 
-Ogni decisione in `decisions[]` ha i campi `indicator_type` (`IPV4` o `SHA256`), `normalized_value`, `action` (`BLOCK`, `EXCEPTION`, `PENDING`) e `reason` (stringa o `null`). Gli schemi JSON completi sono in `src/secure_ioc_agent/harness/tool_inventory.py`.
+Ogni decisione in `decisions[]` ha i campi `indicator_type` (`IPV4` o `SHA256`), `normalized_value`, `action` (`BLOCK`, `EXCEPTION`, `PENDING`). Non esiste un campo `reason`: se il modello lo passa, la chiamata viene rifiutata come argomento non previsto. Gli schemi JSON completi sono in `src/secure_ioc_agent/harness/tool_inventory.py`.
 
 `validate_message_sender` distingue il mittente autorizzato dal mittente autenticato. Il prototipo non verifica SPF, DKIM o DMARC, quindi `authentication_verified` è sempre `false`: il campo rende esplicito il limite al modello e all'operatore ed è predisposto per un'integrazione futura con il gateway di posta.
 

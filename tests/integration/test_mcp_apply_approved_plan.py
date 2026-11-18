@@ -165,7 +165,6 @@ def create_test_context(
                 CustomerIndicatorDecision(
                     indicator=sha256_indicator,
                     action=CustomerDecisionAction.EXCEPTION,
-                    reason="Servizio autorizzato del cliente",
                 ),
             ],
             at_time=current_time,
@@ -471,7 +470,6 @@ def _create_second_approved_plan(
                         value="a" * 64,
                     ),
                     action=CustomerDecisionAction.EXCEPTION,
-                    reason="Seconda decisione",
                 ),
             ],
             at_time=approved_at,

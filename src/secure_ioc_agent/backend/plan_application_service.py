@@ -11,6 +11,12 @@ from sqlalchemy.orm import Session
 from secure_ioc_agent.backend.approval_service import (
     consume_plan_approval,
 )
+from secure_ioc_agent.backend.customer_statement import (
+    MAX_STATEMENT_LENGTH,
+    CustomerStatement,
+    extract_customer_statement,
+    statement_from_operation,
+)
 from secure_ioc_agent.backend.decision_plan_service import (
     PlanOperationAction,
     verify_decision_plan_integrity,
@@ -31,7 +37,10 @@ from secure_ioc_agent.backend.security_lists import (
     BlocklistEntry,
     ExceptionEntry,
 )
-from secure_ioc_agent.ingestion.indicator import IndicatorType
+from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
+from secure_ioc_agent.ingestion.indicator_validator import (
+    IndicatorValidationError,
+)
 
 
 class PlanApplicationError(ValueError):
@@ -69,8 +78,16 @@ class ParsedPlanOperation:
     indicator_type: IndicatorType
     normalized_value: str
     action: PlanOperationAction
-    reason: str | None
+    customer_statement: CustomerStatement | None
     valid_until: datetime | None
+
+
+class LegacyPlanFormatError(PlanApplicationError):
+    """Raised for a plan created before quoted customer statements.
+
+    Its exceptions carry a motivation written by the model instead of the
+    customer's words: such a plan is never applied and must be recreated.
+    """
 
 
 def apply_approved_decision_plan(
@@ -171,6 +188,9 @@ def apply_approved_decision_plan(
             "Decision plan operation count does not match payload"
         )
 
+    for operation in operations:
+        _require_statement_matches_message(plan, message, operation)
+
     resolved_operations = tuple(
         _resolve_operation(
             session=session,
@@ -216,6 +236,27 @@ def apply_approved_decision_plan(
         new_request_version=validation_request.version,
         applied_at=validated_applied_at,
         operations=applied_operations,
+    )
+
+
+def is_legacy_plan_payload(payload_json: str) -> bool:
+    """Return whether a stored payload uses the model-written reason.
+
+    Plans created before quoted customer statements have a ``reason``
+    key in their operations. They are shown but never applied.
+    """
+    try:
+        payload = json.loads(payload_json)
+    except (ValueError, RecursionError):
+        return False
+
+    operations = (
+        payload.get("operations") if isinstance(payload, dict) else None
+    )
+
+    return isinstance(operations, list) and any(
+        isinstance(operation, dict) and "reason" in operation
+        for operation in operations
     )
 
 
@@ -286,7 +327,6 @@ def _parse_operation(
     normalized_value = raw_operation.get(
         "normalized_value"
     )
-    reason = raw_operation.get("reason")
     raw_valid_until = raw_operation.get("valid_until")
 
     if (
@@ -297,9 +337,18 @@ def _parse_operation(
             "Decision plan operation has invalid IOC value"
         )
 
-    if reason is not None and not isinstance(reason, str):
+    if "reason" in raw_operation:
+        raise LegacyPlanFormatError(
+            "Decision plan uses the previous format with a model-written "
+            "reason; it cannot be applied and must be recreated"
+        )
+
+    raw_statement = raw_operation.get("customer_statement")
+    customer_statement = statement_from_operation(raw_operation)
+
+    if raw_statement is not None and customer_statement is None:
         raise PlanApplicationError(
-            "Decision plan operation reason must be text or null"
+            "Decision plan operation has an invalid customer statement"
         )
 
     valid_until = (
@@ -310,16 +359,21 @@ def _parse_operation(
 
     if (
         action is PlanOperationAction.ADD_TO_BLOCKLIST
-        and (reason is not None or valid_until is not None)
+        and (customer_statement is not None or valid_until is not None)
     ):
         raise PlanApplicationError(
             "Blocklist operation contains exception-only fields"
         )
 
     if action is PlanOperationAction.ADD_TO_EXCEPTION_LIST:
-        if reason is None or not reason.strip():
+        if customer_statement is None:
             raise PlanApplicationError(
-                "Exception operation requires a reason"
+                "Exception operation requires a customer statement"
+            )
+
+        if len(customer_statement.text) > MAX_STATEMENT_LENGTH:
+            raise PlanApplicationError(
+                "Exception operation customer statement is too long"
             )
 
         if valid_until is None:
@@ -331,9 +385,48 @@ def _parse_operation(
         indicator_type=indicator_type,
         normalized_value=normalized_value,
         action=action,
-        reason=reason,
+        customer_statement=customer_statement,
         valid_until=valid_until,
     )
+
+
+def _require_statement_matches_message(
+    plan: DecisionPlan,
+    message: ReceivedMessage,
+    operation: ParsedPlanOperation,
+) -> None:
+    """Check the stored quotation against the stored message again.
+
+    The quotation must come from the plan's own message and be exactly
+    what the extraction returns today: a payload edited together with its
+    hash still cannot attribute words to the customer.
+    """
+    statement = operation.customer_statement
+
+    if statement is None:
+        return
+
+    if statement.message_id != plan.message_id:
+        raise PlanApplicationError(
+            "Customer statement does not come from the plan message"
+        )
+
+    try:
+        indicator = Indicator.from_raw(
+            indicator_type=operation.indicator_type.value,
+            value=operation.normalized_value,
+        )
+    except IndicatorValidationError as exc:
+        raise PlanApplicationError(
+            "Decision plan operation has invalid IOC value"
+        ) from exc
+
+    if extract_customer_statement(message.body_text, indicator) != (
+        statement.text
+    ):
+        raise PlanApplicationError(
+            "Customer statement does not match the received message"
+        )
 
 def _resolve_operation(
     session: Session,
@@ -450,7 +543,10 @@ def _persist_operation(
             )
         )
     else:
-        if operation.reason is None or operation.valid_until is None:
+        if (
+            operation.customer_statement is None
+            or operation.valid_until is None
+        ):
             raise PlanApplicationError(
                 "Exception operation is incomplete"
             )
@@ -464,7 +560,9 @@ def _persist_operation(
                 id=entry_id,
                 customer_id=plan.customer_id,
                 indicator_id=indicator.id,
-                reason=operation.reason,
+                # The exception keeps the customer's quoted words; the
+                # analyst console finds their message through the plan.
+                reason=operation.customer_statement.text,
                 valid_from=applied_at,
                 valid_until=operation.valid_until,
                 active=True,
@@ -609,8 +707,9 @@ def retire_stale_plan(
 ) -> bool:
     """Mark an approved plan FAILED when it can never be applied.
 
-    That is the case when its request version has changed or the request
-    is no longer open; leaving it APPROVED would only keep an unusable
+    That is the case when its request version has changed, the request
+    is no longer open or the plan uses the previous format with a
+    model-written reason; leaving it APPROVED would only keep an unusable
     plan in the approval queue.
     """
     plan = session.get(
@@ -627,7 +726,8 @@ def retire_stale_plan(
     )
 
     if (
-        validation_request is not None
+        not is_legacy_plan_payload(plan.payload_json)
+        and validation_request is not None
         and validation_request.version == plan.request_version
         and validation_request.status in OPEN_REQUEST_STATUSES
     ):

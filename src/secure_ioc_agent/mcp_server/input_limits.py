@@ -1,9 +1,11 @@
 """Server-side limits on text received from MCP clients.
 
 The JSON schemas shown to the model are advisory: these checks are the
-ones that actually bound identifiers, reasons and decision lists, and that
-keep control or bidirectional characters out of stored data and of the
-text later shown to analysts, operators and the model.
+ones that actually bound identifiers and decision lists, and that keep
+control or bidirectional characters out of stored data and of the text
+later shown to analysts, operators and the model. No tool accepts free
+text from the model: the motivation of an exception is quoted by the
+server from the stored message.
 """
 
 import re
@@ -13,7 +15,6 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 NEW_IDENTIFIER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9-]{0,19}$")
 MAX_LOOKUP_LENGTH = 64
-MAX_REASON_LENGTH = 500
 MAX_DECISIONS = 128
 
 
@@ -49,27 +50,6 @@ def require_new_identifier(
         raise ToolError(
             f"{field_name} must use uppercase letters, digits and "
             "hyphens, at most 20 characters"
-        )
-
-    return value
-
-
-def normalize_reason(
-    raw_value: str | None,
-) -> str | None:
-    """Normalize an optional reason and reject unsafe or oversized text."""
-    if raw_value is None:
-        return None
-
-    value = raw_value.strip()
-
-    if not value:
-        return None
-
-    if len(value) > MAX_REASON_LENGTH or not value.isprintable():
-        raise ToolError(
-            "reason must be printable text of at most "
-            f"{MAX_REASON_LENGTH} characters"
         )
 
     return value

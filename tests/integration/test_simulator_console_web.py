@@ -794,7 +794,6 @@ def test_end_to_end_request_draft_delivery_and_agent_plan(tmp_path: Path) -> Non
                             "indicator_type": "SHA256",
                             "normalized_value": NEW_SHA,
                             "action": "EXCEPTION",
-                            "reason": "Gestionale del cliente, confermato da Sara Rosatelli.",
                         },
                     ],
                 },
@@ -828,6 +827,12 @@ def test_end_to_end_request_draft_delivery_and_agent_plan(tmp_path: Path) -> Non
         assert re.fullmatch(r"PLAN-\d{4}", plan.id)
         assert plan.status is DecisionPlanStatus.AWAITING_APPROVAL
         assert plan.message_id == "MSG-0008"
+        # The motivation is the customer's line, quoted by the server.
+        exception = json.loads(plan.payload_json)["operations"][1]
+        assert exception["customer_statement"] == {
+            "message_id": "MSG-0008",
+            "text": f"- {NEW_SHA} è il nostro gestionale, mettetelo in eccezione.",
+        }
 
 
 # --- roles of the simulated customer ----------------------------------------

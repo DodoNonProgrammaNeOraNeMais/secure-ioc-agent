@@ -152,7 +152,6 @@ async def test_real_plan_stdio_subprocess_creates_plan(
                         "indicator_type": "IPV4",
                         "normalized_value": "203.0.113.18",
                         "action": "BLOCK",
-                        "reason": None,
                     }
                 ],
             },

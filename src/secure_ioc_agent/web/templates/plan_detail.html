@@ -11,6 +11,9 @@
 {% if not plan.integrity_ok %}
 <div role="alert" class="alert alert-error">Il piano non supera il controllo di integrità: il payload salvato non corrisponde all'hash registrato. Non può essere approvato.</div>
 {% endif %}
+{% if plan.legacy_format %}
+<div role="alert" class="alert alert-error">Piano in formato precedente: la motivazione delle eccezioni era scritta dal modello, non citata dal messaggio del cliente. Il piano non può essere applicato: va negato e ricreato.</div>
+{% endif %}
 <section class="card">
 <div class="card-head"><h2>Operazioni</h2><span class="{{ plan.status | badge }}">{{ plan.status }}</span></div>
 {% if plan.operations %}
@@ -34,7 +37,7 @@
 <td class="nowrap">{{ operation.type_label }}</td>
 <td>{% if operation.proposed_action is not none %}<span class="{{ operation.proposed_action | badge }}">{{ operation.proposed_action }}</span>{% else %}non presente{% endif %}</td>
 <td>{% if operation.cited %}<span class="{{ 'citato' | badge }}">citato</span>{% else %}<span class="{{ 'in attesa' | badge }}">non citato</span>{% endif %}</td>
-<td>{{ operation.reason if operation.reason is not none else "nessuna" }}</td>
+<td class="statement">{% if operation.statement is not none %}<span class="statement-source">Motivazione del cliente (da {{ operation.statement.message_id }})</span><q class="statement-text">{{ operation.statement.text }}</q>{% elif operation.is_exception %}<span class="statement-missing">Motivazione del cliente non disponibile: piano in formato precedente</span>{% else %}nessuna{% endif %}</td>
 <td class="mono">{{ operation.valid_until if operation.valid_until is not none else "nessuna" }}</td>
 </tr>
 {% endfor %}

@@ -72,7 +72,7 @@
 <tr>
 <td class="mono">{{ entry.value }}</td>
 <td>{{ entry.type_label }}</td>
-<td>{{ entry.reason }}</td>
+<td class="statement">{% if entry.statement_message_id is not none %}<span class="statement-source">Motivazione del cliente (da {{ entry.statement_message_id }})</span><q class="statement-text">{{ entry.reason }}</q>{% else %}<span class="statement-source statement-missing">Motivazione registrata (formato precedente, non è una citazione del cliente)</span><span class="statement-text">{{ entry.reason }}</span>{% endif %}</td>
 <td class="mono">{{ entry.valid_from | dt }}</td>
 <td class="mono">{{ entry.valid_until | dt }}</td>
 <td><span class="{{ entry.state | badge }}">{{ entry.state }}</span></td>

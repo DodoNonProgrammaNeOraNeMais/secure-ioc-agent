@@ -11,6 +11,10 @@ from datetime import UTC, datetime
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from secure_ioc_agent.backend.customer_statement import (
+    CustomerStatement,
+    statement_from_operation,
+)
 from secure_ioc_agent.backend.decision_plans import (
     DecisionPlan,
     DecisionPlanStatus,
@@ -96,6 +100,19 @@ class MessageView:
 
 
 @dataclass(frozen=True, slots=True)
+class PlanStatementRow:
+    """The motivation stored for one exception of a plan.
+
+    ``statement`` is None for a plan created in the previous format,
+    whose exceptions carried a reason written by the model.
+    """
+
+    value: str
+    type_label: str
+    statement: CustomerStatement | None
+
+
+@dataclass(frozen=True, slots=True)
 class PlanRow:
     """One decision plan of a request."""
 
@@ -104,6 +121,7 @@ class PlanRow:
     operation_count: int
     payload_hash: str
     created_at: datetime
+    exception_statements: tuple[PlanStatementRow, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,11 +155,19 @@ class BlocklistRow:
 
 @dataclass(frozen=True, slots=True)
 class ExceptionRow:
-    """One exception entry with its current state."""
+    """One exception entry with its current state.
+
+    ``statement_message_id`` is set only when an applied plan of the
+    source request quotes, for this indicator, exactly the stored text:
+    the text is then the customer's own words from that message.
+    Otherwise the entry predates quoted statements and ``reason`` is the
+    motivation written at the time, shown as such.
+    """
 
     value: str
     type_label: str
     reason: str
+    statement_message_id: str | None
     valid_from: datetime
     valid_until: datetime | None
     state: str
@@ -306,6 +332,7 @@ def load_request_detail(
                 operation_count=plan.operation_count,
                 payload_hash=plan.payload_hash,
                 created_at=as_utc(plan.created_at),
+                exception_statements=_plan_statements(plan.payload_json),
             )
             for plan in plans
         ),
@@ -381,8 +408,15 @@ def load_security_lists(
     active_exceptions: list[ExceptionRow] = []
     history: list[ExceptionRow] = []
     current_time = now.astimezone(UTC)
+    sources_by_request: dict[str, dict[tuple[str, str, str], str]] = {}
 
     for exception in session.scalars(exception_statement):
+        sources = sources_by_request.get(exception.source_request_id)
+
+        if sources is None:
+            sources = _statement_sources(session, exception.source_request_id)
+            sources_by_request[exception.source_request_id] = sources
+
         valid_until = (
             as_utc(exception.valid_until)
             if exception.valid_until is not None
@@ -394,6 +428,13 @@ def load_security_lists(
             value=exception.indicator.normalized_value,
             type_label=_type_label(exception.indicator),
             reason=exception.reason,
+            statement_message_id=sources.get(
+                (
+                    exception.indicator.indicator_type.value,
+                    exception.indicator.normalized_value,
+                    exception.reason,
+                )
+            ),
             valid_from=as_utc(exception.valid_from),
             valid_until=valid_until,
             state=(
@@ -412,6 +453,66 @@ def load_security_lists(
         active_exceptions=tuple(active_exceptions),
         exception_history=tuple(history),
     )
+
+
+def _statement_sources(
+    session: Session,
+    request_id: str,
+) -> dict[tuple[str, str, str], str]:
+    """Return the quotations of the applied plans of one request.
+
+    Keyed by indicator type, value and quoted text, the value is the
+    message the quotation comes from. An exception entry is linked to a
+    message only when its stored text is one of these quotations.
+    """
+    sources: dict[tuple[str, str, str], str] = {}
+    plans = session.scalars(
+        select(DecisionPlan)
+        .where(
+            DecisionPlan.request_id == request_id,
+            DecisionPlan.status == DecisionPlanStatus.APPLIED,
+        )
+        .order_by(DecisionPlan.created_at, DecisionPlan.id)
+        .limit(MAX_ROWS)
+    )
+
+    for plan in plans:
+        for operation in plan_operations(plan.payload_json):
+            if operation.get("action") != "ADD_TO_EXCEPTION_LIST":
+                continue
+
+            statement = statement_from_operation(operation)
+
+            if statement is not None:
+                sources[
+                    (
+                        str(operation.get("indicator_type")),
+                        str(operation.get("normalized_value")),
+                        statement.text,
+                    )
+                ] = statement.message_id
+
+    return sources
+
+
+def _plan_statements(payload_json: str) -> tuple[PlanStatementRow, ...]:
+    """Return the motivation of every exception of one plan."""
+    rows = []
+
+    for operation in plan_operations(payload_json):
+        if operation.get("action") != "ADD_TO_EXCEPTION_LIST":
+            continue
+
+        type_value = str(operation.get("indicator_type"))
+        rows.append(
+            PlanStatementRow(
+                value=str(operation.get("normalized_value")),
+                type_label=INDICATOR_TYPE_LABELS.get(type_value, type_value),
+                statement=statement_from_operation(operation),
+            )
+        )
+
+    return tuple(rows)
 
 
 def plan_operations(payload_json: str) -> list[dict[str, object]]:

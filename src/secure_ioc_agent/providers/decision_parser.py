@@ -10,7 +10,6 @@ from pydantic import (
     Field,
     ValidationError,
     field_validator,
-    model_validator,
 )
 
 from secure_ioc_agent.backend.decision_validation import (
@@ -32,7 +31,12 @@ class DecisionOutputParseError(ValueError):
 
 
 class CandidateDecisionJson(BaseModel):
-    """Strict JSON schema for one model-proposed IOC decision."""
+    """Strict JSON schema for one model-proposed IOC decision.
+
+    There is no reason field: a model-written motivation is refused as an
+    extra field, and the motivation of an exception is quoted by the
+    server from the stored message when the plan is created.
+    """
 
     model_config = ConfigDict(
         extra="forbid",
@@ -53,10 +57,6 @@ class CandidateDecisionJson(BaseModel):
         "EXCEPTION",
         "PENDING",
     ]
-    reason: str | None = Field(
-        default=None,
-        max_length=2_000,
-    )
 
     @field_validator(
         "normalized_value",
@@ -75,54 +75,6 @@ class CandidateDecisionJson(BaseModel):
             )
 
         return value
-
-    @field_validator(
-        "reason",
-        mode="after",
-    )
-    @classmethod
-    def reject_surrounding_reason_whitespace(
-        cls,
-        value: str | None,
-    ) -> str | None:
-        """Reject blank or non-canonical optional reasons."""
-        if value is None:
-            return None
-
-        if value != value.strip():
-            raise ValueError(
-                "reason must not contain surrounding whitespace"
-            )
-
-        if not value:
-            raise ValueError(
-                "reason must be null or non-blank text"
-            )
-
-        return value
-
-    @model_validator(mode="after")
-    def validate_action_reason(
-        self,
-    ) -> "CandidateDecisionJson":
-        """Validate action-specific reason requirements."""
-        if (
-            self.action == "EXCEPTION"
-            and self.reason is None
-        ):
-            raise ValueError(
-                "EXCEPTION requires a non-blank reason"
-            )
-
-        if (
-            self.action == "BLOCK"
-            and self.reason is not None
-        ):
-            raise ValueError(
-                "BLOCK reason must be null"
-            )
-
-        return self
 
 
 class CandidateDecisionDocument(BaseModel):
@@ -247,5 +199,4 @@ def _to_domain_decision(
     return CustomerIndicatorDecision(
         indicator=indicator,
         action=action,
-        reason=candidate.reason,
     )

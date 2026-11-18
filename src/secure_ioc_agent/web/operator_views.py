@@ -11,6 +11,10 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from secure_ioc_agent.backend.customer_statement import (
+    CustomerStatement,
+    statement_from_operation,
+)
 from secure_ioc_agent.backend.decision_plan_service import (
     verify_decision_plan_integrity,
 )
@@ -23,6 +27,9 @@ from secure_ioc_agent.backend.models import (
     Customer,
     ReceivedMessage,
     ValidationRequest,
+)
+from secure_ioc_agent.backend.plan_application_service import (
+    is_legacy_plan_payload,
 )
 from secure_ioc_agent.backend.plan_approvals import PlanApproval
 from secure_ioc_agent.ingestion.indicator_extractor import (
@@ -59,7 +66,8 @@ class OperationRow:
     action: str
     value: str
     type_label: str
-    reason: str | None
+    is_exception: bool
+    statement: CustomerStatement | None
     valid_until: str | None
     proposed_action: str | None
     cited: bool
@@ -84,6 +92,7 @@ class PlanDetailView:
     hash_tail: str
     operations: tuple[OperationRow, ...]
     integrity_ok: bool
+    legacy_format: bool
     can_decide: bool
     message: MessageView | None
 
@@ -144,12 +153,14 @@ def load_plan_detail(
             str(operation.get("indicator_type")),
             str(operation.get("normalized_value")),
         )
+        action = str(operation.get("action"))
         operations.append(
             OperationRow(
-                action=str(operation.get("action")),
+                action=action,
                 value=key[1],
                 type_label=INDICATOR_TYPE_LABELS.get(key[0], key[0]),
-                reason=_optional_text(operation.get("reason")),
+                is_exception=action == "ADD_TO_EXCEPTION_LIST",
+                statement=statement_from_operation(operation),
                 valid_until=_optional_text(operation.get("valid_until")),
                 proposed_action=proposed.get(key),
                 cited=key in cited,
@@ -176,6 +187,7 @@ def load_plan_detail(
         hash_tail=plan.payload_hash[-HASH_SUFFIX_LENGTH:],
         operations=tuple(operations),
         integrity_ok=integrity_ok,
+        legacy_format=is_legacy_plan_payload(plan.payload_json),
         can_decide=(
             integrity_ok
             and plan.status is DecisionPlanStatus.AWAITING_APPROVAL

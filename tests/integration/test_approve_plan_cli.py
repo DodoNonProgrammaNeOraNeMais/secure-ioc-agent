@@ -391,11 +391,13 @@ def test_display_neutralizes_control_and_bidi_characters() -> None:
         _display_plan,
     )
 
-    # JSON escapes: the decoded reason contains a real ESC and RLO.
+    # JSON escapes: the decoded quotation contains a real ESC and RLO.
     payload = (
         '{"operations":[{"action":"BLOCK","indicator_type":"ipv4",'
-        '"normalized_value":"203.0.113.18",'
-        '"reason":"ok\\u001b[2J\\u202eevil"}]}'
+        '"normalized_value":"203.0.113.18","customer_statement":null},'
+        '{"action":"ADD_TO_EXCEPTION_LIST","indicator_type":"ipv4",'
+        '"normalized_value":"203.0.113.19","customer_statement":'
+        '{"message_id":"MSG-0001","text":"ok\\u001b[2J\\u202eevil"}}]}'
     )
     summary = PlanApprovalSummary(
         plan_id="PLAN-0001",
@@ -420,7 +422,8 @@ def test_display_neutralizes_control_and_bidi_characters() -> None:
     assert "REQ-\\u001b[31m0001" in text
     assert "MSG-\\u202e0001" in text
     assert any(
-        "motivo: ok\\u001b[2J\\u202eevil" in line
+        "Motivazione del cliente (da MSG-0001): «ok\\u001b[2J\\u202eevil»"
+        in line
         for line in lines
     )
     assert any(
@@ -475,3 +478,43 @@ def test_rejects_malformed_approval_identifiers_before_prompt(
         ) == 0
 
     engine.dispose()
+
+
+
+def test_display_marks_a_plan_in_the_previous_format() -> None:
+    """A plan with a model-written reason shows no motivation as quoted."""
+    from secure_ioc_agent.backend.decision_plans import (
+        DecisionPlanStatus as Status,
+    )
+    from secure_ioc_agent.cli.approve_plan import (
+        PlanApprovalSummary,
+        _display_plan,
+    )
+
+    payload = (
+        '{"operations":[{"action":"ADD_TO_EXCEPTION_LIST",'
+        '"indicator_type":"SHA256","normalized_value":"' + "a" * 64 + '",'
+        '"reason":"Contatto autorizzato","valid_until":"2026-12-08T00:00:00+00:00"}]}'
+    )
+    summary = PlanApprovalSummary(
+        plan_id="PLAN-0001",
+        request_id="REQ-0001",
+        message_id="MSG-0001",
+        customer_id="CUS-0001",
+        request_version=1,
+        operation_count=1,
+        payload_json=payload,
+        payload_hash="a" * 64,
+        status=Status.AWAITING_APPROVAL,
+        created_at=datetime(2026, 11, 8, tzinfo=UTC),
+    )
+    lines: list[str] = []
+
+    _display_plan(summary=summary, output_function=lines.append)
+
+    operation_lines = lines[: lines.index("Payload canonico:")]
+    assert any(
+        "non disponibile (piano in formato precedente" in line
+        for line in operation_lines
+    )
+    assert not any("Contatto autorizzato" in line for line in operation_lines)

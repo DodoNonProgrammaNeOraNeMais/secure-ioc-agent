@@ -130,7 +130,12 @@ def seed_plan(
         validation_request=request,
         sender="security@cliente.example",
         subject="Risposta alla richiesta REQ-0001",
-        body_text=f"Bloccare 203.0.113.18, eccezione per {SHA256_VALUE}.",
+        # The hostile text sits next to the hash: it reaches the page only
+        # inside the server's quotation, escaped like any stored text.
+        body_text=(
+            "Bloccare 203.0.113.18.\n\n"
+            f"Eccezione per {SHA256_VALUE}: {XSS_REASON}."
+        ),
         source_hash="f" * 64,
         received_at=START_TIME - timedelta(hours=2),
         processing_status=MessageProcessingStatus.RECEIVED,
@@ -147,7 +152,6 @@ def seed_plan(
             CustomerIndicatorDecision(
                 indicator=sha256,
                 action=CustomerDecisionAction.EXCEPTION,
-                reason=XSS_REASON,
             )
         )
 
@@ -331,6 +335,14 @@ def test_detail_shows_stored_operations_hash_and_payload_as_text(
     assert "<img" not in text.lower()
     assert "&lt;script&gt;alert(&#39;cliente&#39;)" in text
     assert "&lt;img src=x onerror=alert(&#39;motivo&#39;)&gt;" in text
+    assert (
+        '<span class="statement-source">Motivazione del cliente '
+        "(da MSG-0001)</span>"
+    ) in text
+    assert (
+        f'<q class="statement-text">Eccezione per {SHA256_VALUE}: '
+        "&lt;img src=x onerror=alert(&#39;motivo&#39;)&gt;.</q>"
+    ) in text
     assert payload_json.replace("&", "&amp;").replace("<", "&lt;").replace(
         ">", "&gt;"
     ).replace("'", "&#39;").replace('"', "&#34;") in text
