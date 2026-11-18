@@ -202,6 +202,7 @@ def _create_plan_once(
                 request_id=request_id,
                 decisions=decisions,
                 at_time=created_at,
+                message_id=message_id,
             )
 
             plan_details = create_backend_decision_plan(

@@ -75,10 +75,19 @@ def register_decision_validation_tool(
         title="Validate indicator decisions",
     )
     def validate_indicator_decisions_tool(
+        message_id: str,
         request_id: str,
         decisions: list[CustomerDecisionToolInput],
     ) -> DecisionValidationToolOutput:
-        """Validate structured customer decisions without writing data."""
+        """Validate structured customer decisions without writing data.
+
+        An EXCEPTION is refused unless the stored message explicitly asks
+        for it.
+        """
+        validated_message_id = _require_non_blank_text(
+            message_id,
+            field_name="message_id",
+        )
         validated_request_id = _require_non_blank_text(
             request_id,
             field_name="request_id",
@@ -99,6 +108,7 @@ def register_decision_validation_tool(
                     request_id=validated_request_id,
                     decisions=domain_decisions,
                     at_time=evaluated_at,
+                    message_id=validated_message_id,
                 )
         except (
             DecisionValidationError,

@@ -884,7 +884,7 @@ def test_web_package_never_reaches_the_model_or_the_mcp_servers() -> None:
         r"secure_ioc_agent\.providers"
         r"|secure_ioc_agent\.mcp_server\.(?!clock\b|input_limits\b)"
         r"|secure_ioc_agent\.harness\.(?!console_text\b"
-        r"|plan_confirmation_context\b)"
+        r"|plan_confirmation_context\b|intent_notices\b)"
         r"|\bimport mcp\b|\bfrom mcp\b"
         r"|urllib\.request|http\.client|\bsocket\b|subprocess"
     )

@@ -6,6 +6,10 @@ from enum import StrEnum
 
 from sqlalchemy.orm import Session
 
+from secure_ioc_agent.backend.customer_intent import (
+    assess_customer_intent,
+)
+from secure_ioc_agent.backend.models import ReceivedMessage
 from secure_ioc_agent.backend.repositories import get_validation_request
 from secure_ioc_agent.backend.security_list_repository import (
     get_customer_security_lists,
@@ -37,6 +41,7 @@ class DecisionValidationStatus(StrEnum):
     EXCEPTION_CONFLICTS_WITH_BLOCKLIST = (
         "EXCEPTION_CONFLICTS_WITH_BLOCKLIST"
     )
+    EXCEPTION_NOT_REQUESTED = "EXCEPTION_NOT_REQUESTED"
 
 
 class DecisionValidationError(ValueError):
@@ -80,9 +85,16 @@ def validate_indicator_decisions(
     request_id: object,
     decisions: object,
     at_time: datetime,
+    *,
+    message_id: object,
 ) -> DecisionValidationResult:
-    """Validate structured decisions against request and customer lists."""
+    """Validate structured decisions against request and customer lists.
+
+    An EXCEPTION is valid only when the stored message explicitly asks
+    for it (``customer_intent``): the message must belong to the request.
+    """
     validated_request_id = _validate_request_id(request_id)
+    validated_message_id = _validate_message_id(message_id)
     validated_decisions = _validate_decision_collection(decisions)
 
     request_details = get_validation_request(
@@ -93,6 +105,18 @@ def validate_indicator_decisions(
     if request_details is None:
         raise DecisionValidationError(
             f"Validation request does not exist: {validated_request_id}"
+        )
+
+    message = session.get(ReceivedMessage, validated_message_id)
+
+    if message is None:
+        raise DecisionValidationError(
+            f"Received message does not exist: {validated_message_id}"
+        )
+
+    if message.request_id != request_details.request_id:
+        raise DecisionValidationError(
+            "Received message does not belong to validation request"
         )
 
     security_lists = get_customer_security_lists(
@@ -126,6 +150,7 @@ def validate_indicator_decisions(
             excepted_indicators=excepted_indicators,
             duplicate_indicators=duplicate_indicators,
             conflicting_indicators=conflicting_indicators,
+            message_body=message.body_text,
         )
         for decision in validated_decisions
     )
@@ -148,6 +173,7 @@ def _validate_single_decision(
     excepted_indicators: set[Indicator],
     duplicate_indicators: set[Indicator],
     conflicting_indicators: set[Indicator],
+    message_body: str,
 ) -> ValidatedIndicatorDecision:
     """Validate one decision using deterministic business rules."""
     indicator = decision.indicator
@@ -196,6 +222,18 @@ def _validate_single_decision(
             )
 
     if decision.action is CustomerDecisionAction.EXCEPTION:
+        assessment = assess_customer_intent(
+            message_body,
+            indicator,
+        )
+
+        if not assessment.exception_allowed:
+            return _result(
+                decision,
+                DecisionValidationStatus.EXCEPTION_NOT_REQUESTED,
+                blocking=True,
+            )
+
         if indicator in blocked_indicators:
             return _result(
                 decision,
@@ -257,6 +295,21 @@ def _validate_request_id(raw_value: object) -> str:
     if not value:
         raise DecisionValidationError(
             "Request ID cannot be blank"
+        )
+
+    return value
+
+
+def _validate_message_id(raw_value: object) -> str:
+    """Return a non-blank message ID."""
+    if not isinstance(raw_value, str):
+        raise TypeError("Message ID must be a string")
+
+    value = raw_value.strip()
+
+    if not value:
+        raise DecisionValidationError(
+            "Message ID cannot be blank"
         )
 
     return value

@@ -8,6 +8,10 @@ from hashlib import sha256
 
 from sqlalchemy.orm import Session
 
+from secure_ioc_agent.backend.customer_intent import (
+    assess_customer_intent,
+    exception_refusal,
+)
 from secure_ioc_agent.backend.customer_statement import (
     CustomerStatement,
     extract_customer_statement,
@@ -30,6 +34,9 @@ from secure_ioc_agent.ingestion.indicator import Indicator
 
 DEFAULT_EXCEPTION_DURATION_DAYS = 30
 PLAN_ID_PREFIX = "PLAN"
+# Blocking decisions described one by one in a refusal; the others are
+# only counted, so the error stays short even with 128 decisions.
+MAX_REPORTED_BLOCKING_ERRORS = 5
 
 
 class PlanOperationAction(StrEnum):
@@ -107,7 +114,11 @@ def create_decision_plan(
 
     if validation_result.has_blocking_errors:
         raise DecisionPlanError(
-            "Decision validation contains blocking errors"
+            _blocking_errors_message(
+                session,
+                validated_message_id,
+                validation_result,
+            )
         )
 
     if (
@@ -314,11 +325,64 @@ def _build_operations(
     return tuple(operations)
 
 
+def _blocking_errors_message(
+    session: Session,
+    message_id: str,
+    validation_result: DecisionValidationResult,
+) -> str:
+    """Say which decisions block the plan, and why for exceptions."""
+    message = session.get(ReceivedMessage, message_id)
+    details: list[str] = []
+
+    for decision in validation_result.decisions:
+        if not decision.blocking:
+            continue
+
+        detail = decision.status.value
+
+        if (
+            decision.status
+            is DecisionValidationStatus.EXCEPTION_NOT_REQUESTED
+            and message is not None
+        ):
+            detail = (
+                exception_refusal(
+                    decision.indicator,
+                    assess_customer_intent(
+                        message.body_text,
+                        decision.indicator,
+                    ),
+                )
+                or detail
+            )
+
+        details.append(
+            f"{decision.indicator.indicator_type.value} "
+            f"{decision.indicator.value}: {detail}"
+        )
+
+    shown = details[:MAX_REPORTED_BLOCKING_ERRORS]
+    hidden = len(details) - len(shown)
+    text = "Decision validation contains blocking errors: " + "; ".join(
+        shown
+    )
+
+    if hidden:
+        text += f"; and {hidden} more"
+
+    return text
+
+
 def _quote_customer(
     message: ReceivedMessage,
     indicator: Indicator,
 ) -> CustomerStatement:
-    """Quote the stored message about one excepted indicator."""
+    """Quote the stored message about one excepted indicator.
+
+    The exception is refused unless the customer explicitly asked for it
+    and the message contains no instructions for an automated system:
+    this check does not rely on the validation result passed in.
+    """
     text = extract_customer_statement(message.body_text, indicator)
 
     if text is None:
@@ -326,6 +390,14 @@ def _quote_customer(
             "Decision refers to an indicator not cited in the received "
             f"message: {indicator.indicator_type.value} {indicator.value}"
         )
+
+    refusal = exception_refusal(
+        indicator,
+        assess_customer_intent(message.body_text, indicator),
+    )
+
+    if refusal is not None:
+        raise DecisionPlanError(refusal)
 
     return CustomerStatement(message_id=message.id, text=text)
 

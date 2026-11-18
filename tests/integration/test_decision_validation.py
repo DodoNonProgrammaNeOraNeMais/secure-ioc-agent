@@ -18,6 +18,7 @@ from secure_ioc_agent.backend.models import (
     CustomerStatus,
     IndicatorRecord,
     ProposedAction,
+    ReceivedMessage,
     RequestIndicator,
     ValidationRequest,
     ValidationRequestStatus,
@@ -27,6 +28,13 @@ from secure_ioc_agent.backend.security_lists import (
     ExceptionEntry,
 )
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
+
+# The customer explicitly asks an exception for both indicators, so the
+# existing-list rules below are reached for EXCEPTION decisions too.
+EXCEPTION_REQUEST_BODY = (
+    "Per 203.0.113.18 vi chiediamo un'eccezione.\n\n"
+    f"Per il file {'a' * 64} vi chiediamo un'eccezione."
+)
 
 
 def create_test_context() -> tuple[
@@ -67,7 +75,7 @@ def create_test_context() -> tuple[
     )
     sha256_indicator = Indicator(
         indicator_type=IndicatorType.SHA256,
-        value="A" * 64,
+        value="a" * 64,
     )
 
     ipv4_record = IndicatorRecord.from_indicator(
@@ -94,6 +102,17 @@ def create_test_context() -> tuple[
 
     session = Session(engine)
     session.add(validation_request)
+    session.add(
+        ReceivedMessage(
+            id="MSG-0001",
+            request_id="REQ-0001",
+            sender="it@resegone.example",
+            subject="Re: REQ-0001",
+            body_text=EXCEPTION_REQUEST_BODY,
+            source_hash="b" * 64,
+            received_at=current_time,
+        )
+    )
     session.commit()
 
     return (
@@ -124,6 +143,7 @@ def test_accepts_valid_block_and_exception_decisions() -> None:
 
     result = validate_indicator_decisions(
         session=session,
+        message_id="MSG-0001",
         request_id="REQ-0001",
         decisions=[
             CustomerIndicatorDecision(
@@ -160,6 +180,7 @@ def test_rejects_unexpected_indicator() -> None:
 
     result = validate_indicator_decisions(
         session=session,
+        message_id="MSG-0001",
         request_id="REQ-0001",
         decisions=[
             CustomerIndicatorDecision(
@@ -189,6 +210,7 @@ def test_treats_pending_as_non_writing_decision() -> None:
 
     result = validate_indicator_decisions(
         session=session,
+        message_id="MSG-0001",
         request_id="REQ-0001",
         decisions=[
             CustomerIndicatorDecision(
@@ -219,6 +241,7 @@ def test_exception_needs_no_model_reason() -> None:
 
     result = validate_indicator_decisions(
         session=session,
+        message_id="MSG-0001",
         request_id="REQ-0001",
         decisions=[
             CustomerIndicatorDecision(
@@ -247,6 +270,7 @@ def test_rejects_conflicting_decisions_for_same_indicator() -> None:
 
     result = validate_indicator_decisions(
         session=session,
+        message_id="MSG-0001",
         request_id="REQ-0001",
         decisions=[
             CustomerIndicatorDecision(
@@ -282,6 +306,7 @@ def test_rejects_duplicate_decisions_for_same_indicator() -> None:
 
     result = validate_indicator_decisions(
         session=session,
+        message_id="MSG-0001",
         request_id="REQ-0001",
         decisions=[
             CustomerIndicatorDecision(
@@ -377,6 +402,7 @@ def test_validates_decisions_against_existing_lists(
 
     result = validate_indicator_decisions(
         session=session,
+        message_id="MSG-0001",
         request_id="REQ-0001",
         decisions=[
             CustomerIndicatorDecision(
@@ -409,6 +435,7 @@ def test_rejects_unknown_request() -> None:
     ):
         validate_indicator_decisions(
             session=session,
+            message_id="MSG-0001",
             request_id="REQ-NOT-FOUND",
             decisions=[
                 CustomerIndicatorDecision(
@@ -442,6 +469,7 @@ def test_rejects_invalid_decision_collection(
     ):
         validate_indicator_decisions(
             session=session,
+            message_id="MSG-0001",
             request_id="REQ-0001",
             decisions=invalid_decisions,
             at_time=current_time,

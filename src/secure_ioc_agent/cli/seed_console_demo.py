@@ -733,6 +733,7 @@ def _create_plan(
             request_id=request_id,
             decisions=decisions,
             at_time=created_at,
+            message_id=message_id,
         )
         details = create_decision_plan(
             session=session,

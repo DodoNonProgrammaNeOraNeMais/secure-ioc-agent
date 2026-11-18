@@ -80,7 +80,13 @@ def create_secure_ioc_tool_definitions(
             name="correlate_message_indicators",
             description=(
                 "Compare indicators extracted from a received "
-                "message with the original validation request."
+                "message with the original validation request. For "
+                "each IOC it returns customer_intents: the label of "
+                "what the customer asks (BLOCK_REQUESTED, "
+                "EXCEPTION_REQUESTED, WAIT_REQUESTED, CONFLICTING, "
+                "SUSPICIOUS, UNCLEAR), computed by the server from the "
+                "stored message, and message_suspicious when the "
+                "message contains instructions for an automated system."
             ),
             input_schema={
                 "type": "object",
@@ -101,12 +107,19 @@ def create_secure_ioc_tool_definitions(
             name="validate_indicator_decisions",
             description=(
                 "Validate candidate BLOCK, EXCEPTION or PENDING "
-                "decisions against the security lists active now, "
-                "without writing data."
+                "decisions for one received message against the "
+                "security lists active now, without writing data. An "
+                "EXCEPTION is refused (EXCEPTION_NOT_REQUESTED) unless "
+                "its customer intent is EXCEPTION_REQUESTED and the "
+                "message is not suspicious."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
+                    "message_id": {
+                        "type": "string",
+                        "minLength": 1,
+                    },
                     "request_id": {
                         "type": "string",
                         "minLength": 1,
@@ -148,6 +161,7 @@ def create_secure_ioc_tool_definitions(
                     },
                 },
                 "required": [
+                    "message_id",
                     "request_id",
                     "decisions",
                 ],
@@ -166,7 +180,10 @@ def create_secure_ioc_tool_definitions(
                 "not pass one. Decisions carry no reason: for each "
                 "EXCEPTION the server quotes the customer's own words "
                 "from the stored message and the result only says that "
-                "the quotation was recorded. The creation time and the "
+                "the quotation was recorded. An EXCEPTION is refused "
+                "unless the customer explicitly asked for it "
+                "(EXCEPTION_REQUESTED) and the message is not "
+                "suspicious. The creation time and the "
                 "30-day exception expiry come from the server clock. "
                 "This writes a plan record but does not modify "
                 "security lists."

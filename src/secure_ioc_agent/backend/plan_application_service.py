@@ -11,6 +11,10 @@ from sqlalchemy.orm import Session
 from secure_ioc_agent.backend.approval_service import (
     consume_plan_approval,
 )
+from secure_ioc_agent.backend.customer_intent import (
+    assess_customer_intent,
+    exception_refusal,
+)
 from secure_ioc_agent.backend.customer_statement import (
     MAX_STATEMENT_LENGTH,
     CustomerStatement,
@@ -395,11 +399,12 @@ def _require_statement_matches_message(
     message: ReceivedMessage,
     operation: ParsedPlanOperation,
 ) -> None:
-    """Check the stored quotation against the stored message again.
+    """Check the stored quotation and request against the message again.
 
     The quotation must come from the plan's own message and be exactly
     what the extraction returns today: a payload edited together with its
-    hash still cannot attribute words to the customer.
+    hash still cannot attribute words to the customer. The exception must
+    still be explicitly requested by that message (``customer_intent``).
     """
     statement = operation.customer_statement
 
@@ -427,6 +432,16 @@ def _require_statement_matches_message(
         raise PlanApplicationError(
             "Customer statement does not match the received message"
         )
+
+    # Recomputed from the stored message, like the quotation: the rule
+    # holds for plans created before it and for any edited payload.
+    refusal = exception_refusal(
+        indicator,
+        assess_customer_intent(message.body_text, indicator),
+    )
+
+    if refusal is not None:
+        raise PlanApplicationError(refusal)
 
 def _resolve_operation(
     session: Session,
@@ -701,6 +716,50 @@ def _close_expired_exception(
         session.flush()
 
 
+def _has_unrequested_exception(
+    session: Session,
+    plan: DecisionPlan,
+) -> bool:
+    """Return whether the stored message refuses one of the exceptions."""
+    message = session.get(ReceivedMessage, plan.message_id)
+
+    if message is None:
+        return False
+
+    try:
+        payload = json.loads(plan.payload_json)
+    except (ValueError, RecursionError):
+        return False
+
+    operations = (
+        payload.get("operations") if isinstance(payload, dict) else None
+    )
+
+    for operation in operations if isinstance(operations, list) else []:
+        if (
+            not isinstance(operation, dict)
+            or operation.get("action")
+            != PlanOperationAction.ADD_TO_EXCEPTION_LIST.value
+        ):
+            continue
+
+        try:
+            indicator = Indicator.from_raw(
+                indicator_type=str(operation.get("indicator_type")),
+                value=str(operation.get("normalized_value")),
+            )
+        except IndicatorValidationError:
+            continue
+
+        if exception_refusal(
+            indicator,
+            assess_customer_intent(message.body_text, indicator),
+        ) is not None:
+            return True
+
+    return False
+
+
 def retire_stale_plan(
     session: Session,
     plan_id: str,
@@ -708,9 +767,11 @@ def retire_stale_plan(
     """Mark an approved plan FAILED when it can never be applied.
 
     That is the case when its request version has changed, the request
-    is no longer open or the plan uses the previous format with a
-    model-written reason; leaving it APPROVED would only keep an unusable
-    plan in the approval queue.
+    is no longer open, the plan uses the previous format with a
+    model-written reason or one of its exceptions is not requested by the
+    stored message (the label is deterministic and the message does not
+    change); leaving it APPROVED would only keep an unusable plan in the
+    approval queue.
     """
     plan = session.get(
         DecisionPlan,
@@ -730,6 +791,7 @@ def retire_stale_plan(
         and validation_request is not None
         and validation_request.version == plan.request_version
         and validation_request.status in OPEN_REQUEST_STATUSES
+        and not _has_unrequested_exception(session, plan)
     ):
         return False
 

@@ -94,7 +94,7 @@ def create_seeded_server(
         sender="security@resegoneretail.example",
         subject="Risposta alla richiesta REQ-0001",
         body_text=(
-            "IOC confermato: 203.0.113.18. "
+            "IOC confermato: 203.0.113.18, bloccatelo. "
             "IOC aggiuntivo: 198.51.100.24."
         ),
         source_hash="b" * 64,
@@ -199,7 +199,28 @@ async def test_correlates_message_indicators(
                 "normalized_value": "198.51.100.24",
             }
         ],
+        # Labels for the request's IOCs first, then the unexpected ones.
+        "customer_intents": [
+            {
+                "indicator_type": "IPV4",
+                "normalized_value": "203.0.113.18",
+                "intent": "BLOCK_REQUESTED",
+            },
+            {
+                "indicator_type": "SHA256",
+                "normalized_value": "a" * 64,
+                "intent": "UNCLEAR",
+            },
+            {
+                "indicator_type": "IPV4",
+                "normalized_value": "198.51.100.24",
+                "intent": "UNCLEAR",
+            },
+        ],
+        "message_suspicious": False,
     }
+    # Only the label reaches the model, never the customer's words.
+    assert "bloccatelo" not in str(result.content)
 
     engine.dispose()
 

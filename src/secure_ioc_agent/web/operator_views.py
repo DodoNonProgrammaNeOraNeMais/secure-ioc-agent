@@ -32,6 +32,7 @@ from secure_ioc_agent.backend.plan_application_service import (
     is_legacy_plan_payload,
 )
 from secure_ioc_agent.backend.plan_approvals import PlanApproval
+from secure_ioc_agent.harness.intent_notices import IntentNotice
 from secure_ioc_agent.ingestion.indicator_extractor import (
     IndicatorExtractionError,
 )
@@ -40,6 +41,7 @@ from secure_ioc_agent.web.analyst_views import (
     MAX_ROWS,
     MessageView,
     as_utc,
+    operation_intent_notice,
     plan_operations,
     sender_authorized,
 )
@@ -71,6 +73,7 @@ class OperationRow:
     valid_until: str | None
     proposed_action: str | None
     cited: bool
+    notice: IntentNotice | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -164,6 +167,14 @@ def load_plan_detail(
                 valid_until=_optional_text(operation.get("valid_until")),
                 proposed_action=proposed.get(key),
                 cited=key in cited,
+                notice=operation_intent_notice(
+                    operation,
+                    (
+                        stored_message.body_text
+                        if stored_message is not None
+                        else None
+                    ),
+                ),
             )
         )
     integrity_ok = (

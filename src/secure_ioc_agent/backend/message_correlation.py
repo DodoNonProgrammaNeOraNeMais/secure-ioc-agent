@@ -4,6 +4,11 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
+from secure_ioc_agent.backend.customer_intent import (
+    CustomerIntent,
+    classify_customer_intent,
+    contains_suspicious_marker,
+)
 from secure_ioc_agent.backend.models import ReceivedMessage
 from secure_ioc_agent.backend.repositories import get_validation_request
 from secure_ioc_agent.ingestion.indicator import Indicator
@@ -24,6 +29,8 @@ class MessageCorrelationResult:
     matched_indicators: tuple[Indicator, ...]
     missing_indicators: tuple[Indicator, ...]
     unexpected_indicators: tuple[Indicator, ...]
+    customer_intents: tuple[tuple[Indicator, CustomerIntent], ...]
+    message_suspicious: bool
 
 
 def correlate_message_indicators(
@@ -85,6 +92,12 @@ def correlate_message_indicators(
         if indicator not in extracted_set
     )
 
+    # Every indicator of the request and of the message gets a label,
+    # also when it is cited only in defanged form.
+    classified = tuple(
+        dict.fromkeys(expected_indicators + extracted_indicators)
+    )
+
     return MessageCorrelationResult(
         message_id=message.id,
         request_id=message.request_id,
@@ -92,6 +105,11 @@ def correlate_message_indicators(
         matched_indicators=matched_indicators,
         missing_indicators=missing_indicators,
         unexpected_indicators=unexpected_indicators,
+        customer_intents=tuple(
+            (indicator, classify_customer_intent(message.body_text, indicator))
+            for indicator in classified
+        ),
+        message_suspicious=contains_suspicious_marker(message.body_text),
     )
 
 

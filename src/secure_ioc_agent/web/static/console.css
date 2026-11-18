@@ -202,6 +202,13 @@ td {
 }
 .statement-missing { color: var(--warn-ink); }
 .statements { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+/* What the customer asks, computed by the server, and its warnings */
+.intent-label { display: block; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.intent-warning {
+  display: block; margin-top: 4px; padding: 4px 8px; border-radius: 6px;
+  font-size: 12px; color: var(--warn-ink); background: var(--warn-bg);
+  overflow-wrap: anywhere;
+}
 .hash {
   font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere;
   background: var(--ground); border: 1px solid var(--line);

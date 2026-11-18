@@ -16,6 +16,7 @@ from secure_ioc_agent.backend.models import (
     CustomerStatus,
     IndicatorRecord,
     ProposedAction,
+    ReceivedMessage,
     RequestIndicator,
     ValidationRequest,
     ValidationRequestStatus,
@@ -88,6 +89,20 @@ def create_seeded_server(
 
     with session_factory() as session:
         session.add(validation_request)
+        session.add(
+            ReceivedMessage(
+                id="MSG-0001",
+                request_id="REQ-0001",
+                sender="it@resegone.example",
+                subject="Re: REQ-0001",
+                body_text=(
+                    "Bloccate 203.0.113.18.\n\n"
+                    f"Per {'a' * 64} vi chiediamo un'eccezione."
+                ),
+                source_hash="c" * 64,
+                received_at=datetime(2026, 11, 8, 14, 0, tzinfo=UTC),
+            )
+        )
         session.commit()
 
     return (
@@ -124,6 +139,7 @@ async def test_validates_block_and_exception_decisions(
         result = await client.call_tool(
             "validate_indicator_decisions",
             {
+                "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
                 "decisions": [
                     {
@@ -176,6 +192,7 @@ async def test_marks_unexpected_indicator_as_blocking(
         result = await client.call_tool(
             "validate_indicator_decisions",
             {
+                "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
                 "decisions": [
                     {
@@ -212,6 +229,7 @@ async def test_rejects_invalid_indicator_type(
         result = await client.call_tool(
             "validate_indicator_decisions",
             {
+                "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
                 "decisions": [
                     {
@@ -244,6 +262,7 @@ async def test_rejects_invalid_action(
         result = await client.call_tool(
             "validate_indicator_decisions",
             {
+                "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
                 "decisions": [
                     {
@@ -276,6 +295,7 @@ async def test_rejects_empty_decision_collection(
         result = await client.call_tool(
             "validate_indicator_decisions",
             {
+                "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
                 "decisions": [],
             },
@@ -353,6 +373,7 @@ async def test_rejects_a_model_written_reason(
         result = await client.call_tool(
             "validate_indicator_decisions",
             {
+                "message_id": "MSG-0001",
                 "request_id": "REQ-0001",
                 "decisions": [
                     {

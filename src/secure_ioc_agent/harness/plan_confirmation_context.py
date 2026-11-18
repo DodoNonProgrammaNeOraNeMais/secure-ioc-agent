@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.models import JsonValue
+from secure_ioc_agent.backend.customer_intent import assess_customer_intent
 from secure_ioc_agent.backend.customer_statement import (
     extract_customer_statement,
     statement_from_operation,
@@ -15,6 +16,10 @@ from secure_ioc_agent.backend.decision_plans import (
     DecisionPlanStatus,
 )
 from secure_ioc_agent.backend.models import ReceivedMessage
+from secure_ioc_agent.harness.intent_notices import (
+    intent_notice,
+    intent_notice_lines,
+)
 from secure_ioc_agent.ingestion.indicator import Indicator
 from secure_ioc_agent.ingestion.indicator_validator import (
     IndicatorValidationError,
@@ -61,6 +66,8 @@ def create_plan_confirmation_context(
                 return (f"ATTENZIONE: il piano {plan_id} non esiste.",)
 
             payload = json.loads(plan.payload_json)
+            message = session.get(ReceivedMessage, plan.message_id)
+            body_text = message.body_text if message is not None else None
             lines = [
                 "Dettagli del piano letti dal database:",
                 (
@@ -92,7 +99,9 @@ def create_plan_confirmation_context(
                 else "Operazioni del piano (non applicabili):"
             )
 
-        lines.extend(format_operation_lines(payload.get("operations", [])))
+        lines.extend(
+            format_operation_lines(payload.get("operations", []), body_text)
+        )
 
         return tuple(lines)
 
@@ -133,28 +142,34 @@ def _describe_plan_creation(
             "un'eccezione è solo la citazione del cliente."
         )
 
-    exceptions = [
-        item for item in decision_items if item.get("action") == "EXCEPTION"
+    effective = [
+        item
+        for item in decision_items
+        if item.get("action") in ("BLOCK", "EXCEPTION")
     ]
 
-    if exceptions:
+    if effective:
         lines.extend(
-            _describe_exception_statements(
+            _describe_decisions(
                 session_factory,
                 arguments.get("message_id"),
-                exceptions,
+                effective,
             )
         )
 
     return tuple(lines)
 
 
-def _describe_exception_statements(
+def _describe_decisions(
     session_factory: sessionmaker[Session],
     message_id: JsonValue,
-    exceptions: list[dict[str, JsonValue]],
+    decisions: list[dict[str, JsonValue]],
 ) -> list[str]:
-    """Return the customer's quotation for every proposed exception."""
+    """Return what the customer asks for every proposed operation.
+
+    Each exception shows the customer's quotation; every operation shows
+    the label computed from the stored message and the warnings.
+    """
     if not isinstance(message_id, str):
         return ["ATTENZIONE: il messaggio del cliente non è indicato."]
 
@@ -171,12 +186,13 @@ def _describe_exception_statements(
             )
         ]
 
-    lines = ["Eccezioni proposte, con le parole del cliente:"]
+    lines = ["Operazioni proposte, con quello che chiede il cliente:"]
 
-    for item in exceptions:
+    for item in decisions:
+        action = item.get("action")
         indicator_type = item.get("indicator_type")
         value = item.get("normalized_value")
-        lines.append(f"- EXCEPTION {indicator_type} {value}")
+        lines.append(f"- {action} {indicator_type} {value}")
 
         try:
             if not isinstance(indicator_type, str) or not isinstance(
@@ -204,7 +220,19 @@ def _describe_exception_statements(
             )
             continue
 
-        lines.append(f"  {customer_statement_label(stored_id)}: «{text}»")
+        if action == "EXCEPTION":
+            lines.append(
+                f"  {customer_statement_label(stored_id)}: «{text}»"
+            )
+
+        lines.extend(
+            intent_notice_lines(
+                intent_notice(
+                    action,
+                    assess_customer_intent(body_text, indicator),
+                )
+            )
+        )
 
     return lines
 
@@ -222,13 +250,16 @@ LEGACY_STATEMENT_TEXT = (
 
 def format_operation_lines(
     operations: object,
+    body_text: str | None = None,
 ) -> list[str]:
     """Return readable lines for every stored plan operation.
 
     An exception is followed by the customer's quotation stored in the
-    plan, or by a notice when the plan uses the previous format. The
-    lines contain stored values: callers must pass them through
-    printable_for_console before showing them on a terminal.
+    plan, or by a notice when the plan uses the previous format. With the
+    stored message body, every operation is followed by what the customer
+    asks for its indicator and by the warnings. The lines contain stored
+    values: callers must pass them through printable_for_console before
+    showing them on a terminal.
     """
     lines: list[str] = []
 
@@ -247,17 +278,45 @@ def format_operation_lines(
 
         lines.append(line)
 
-        if operation.get("action") != "ADD_TO_EXCEPTION_LIST":
-            continue
+        if operation.get("action") == "ADD_TO_EXCEPTION_LIST":
+            statement = statement_from_operation(operation)
 
-        statement = statement_from_operation(operation)
+            if statement is not None:
+                lines.append(
+                    f"  {customer_statement_label(statement.message_id)}: "
+                    f"«{statement.text}»"
+                )
+            else:
+                lines.append(f"  {LEGACY_STATEMENT_TEXT}")
 
-        if statement is not None:
-            lines.append(
-                f"  {customer_statement_label(statement.message_id)}: "
-                f"«{statement.text}»"
-            )
-        else:
-            lines.append(f"  {LEGACY_STATEMENT_TEXT}")
+        if body_text is not None:
+            lines.extend(_stored_operation_notice(operation, body_text))
 
     return lines
+
+
+def _stored_operation_notice(
+    operation: dict[str, object],
+    body_text: str,
+) -> list[str]:
+    """Return the label and warnings of one stored operation."""
+    indicator_type = operation.get("indicator_type")
+    value = operation.get("normalized_value")
+
+    if not isinstance(indicator_type, str) or not isinstance(value, str):
+        return []
+
+    try:
+        indicator = Indicator.from_raw(
+            indicator_type=indicator_type,
+            value=value,
+        )
+    except IndicatorValidationError:
+        return []
+
+    return intent_notice_lines(
+        intent_notice(
+            operation.get("action"),
+            assess_customer_intent(body_text, indicator),
+        )
+    )

@@ -156,6 +156,7 @@ def create_test_context(
 
         validation_result = validate_indicator_decisions(
             session=session,
+            message_id="MSG-0001",
             request_id="REQ-0001",
             decisions=[
                 CustomerIndicatorDecision(
@@ -462,6 +463,7 @@ def _create_second_approved_plan(
     with session_factory() as session:
         validation_result = validate_indicator_decisions(
             session=session,
+            message_id="MSG-0001",
             request_id="REQ-0001",
             decisions=[
                 CustomerIndicatorDecision(

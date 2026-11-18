@@ -143,6 +143,7 @@ def create_valid_validation_result(
 ) -> DecisionValidationResult:
     return validate_indicator_decisions(
         session=session,
+        message_id="MSG-0001",
         request_id="REQ-0001",
         decisions=[
             CustomerIndicatorDecision(
@@ -237,6 +238,7 @@ def test_rejects_validation_with_blocking_errors() -> None:
 
     validation_result = validate_indicator_decisions(
         session=session,
+        message_id="MSG-0001",
         request_id="REQ-0001",
         decisions=[
             CustomerIndicatorDecision(
@@ -273,6 +275,7 @@ def test_rejects_plan_without_effective_operations() -> None:
 
     validation_result = validate_indicator_decisions(
         session=session,
+        message_id="MSG-0001",
         request_id="REQ-0001",
         decisions=[
             CustomerIndicatorDecision(
@@ -436,7 +439,12 @@ def test_rejects_duplicate_plan_id() -> None:
 
 
 def test_rejects_exception_for_an_indicator_the_message_does_not_cite() -> None:
-    """Without the customer's words there is no motivation to record."""
+    """Without the customer's words there is no request and no motivation.
+
+    The validation already marks the exception as not requested (the
+    indicator is not cited, so its intent is UNCLEAR); the plan service
+    reports why.
+    """
     (
         session,
         engine,
@@ -456,7 +464,13 @@ def test_rejects_exception_for_an_indicator_the_message_does_not_cite() -> None:
         sha256_indicator,
     )
 
-    with pytest.raises(DecisionPlanError, match="not cited"):
+    with pytest.raises(
+        DecisionPlanError,
+        match=(
+            "blocking errors: SHA256 a{64}: Exception not requested by the "
+            "customer for SHA256 a{64}: customer intent UNCLEAR"
+        ),
+    ):
         create_decision_plan(
             session=session,
             plan_id="PLAN-0001",

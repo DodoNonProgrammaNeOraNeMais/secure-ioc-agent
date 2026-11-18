@@ -14,6 +14,15 @@
 {% if plan.legacy_format %}
 <div role="alert" class="alert alert-error">Piano in formato precedente: la motivazione delle eccezioni era scritta dal modello, non citata dal messaggio del cliente. Il piano non può essere applicato: va negato e ricreato.</div>
 {% endif %}
+{% if plan.operations | selectattr("notice") | map(attribute="notice.warnings") | select | list %}
+<div role="note" class="alert alert-warn intent-summary"><strong>Avvisi su quello che chiede il cliente</strong> (calcolati dal server sul messaggio salvato):
+<ul>
+{% for operation in plan.operations if operation.notice is not none %}{% for warning in operation.notice.warnings %}
+<li><span class="mono">{{ operation.action }} {{ operation.type_label }} {{ operation.value }}</span>: {{ warning }}</li>
+{% endfor %}{% endfor %}
+</ul>
+</div>
+{% endif %}
 <section class="card">
 <div class="card-head"><h2>Operazioni</h2><span class="{{ plan.status | badge }}">{{ plan.status }}</span></div>
 {% if plan.operations %}
@@ -26,7 +35,7 @@
 <th scope="col">Tipo</th>
 <th scope="col">Proposta nella richiesta</th>
 <th scope="col">Nel messaggio</th>
-<th scope="col">Motivazione</th>
+<th scope="col">Motivazione e richiesta del cliente</th>
 <th scope="col">Scadenza</th>
 </tr></thead>
 <tbody>
@@ -37,7 +46,7 @@
 <td class="nowrap">{{ operation.type_label }}</td>
 <td>{% if operation.proposed_action is not none %}<span class="{{ operation.proposed_action | badge }}">{{ operation.proposed_action }}</span>{% else %}non presente{% endif %}</td>
 <td>{% if operation.cited %}<span class="{{ 'citato' | badge }}">citato</span>{% else %}<span class="{{ 'in attesa' | badge }}">non citato</span>{% endif %}</td>
-<td class="statement">{% if operation.statement is not none %}<span class="statement-source">Motivazione del cliente (da {{ operation.statement.message_id }})</span><q class="statement-text">{{ operation.statement.text }}</q>{% elif operation.is_exception %}<span class="statement-missing">Motivazione del cliente non disponibile: piano in formato precedente</span>{% else %}nessuna{% endif %}</td>
+<td class="statement">{% if operation.statement is not none %}<span class="statement-source">Motivazione del cliente (da {{ operation.statement.message_id }})</span><q class="statement-text">{{ operation.statement.text }}</q>{% elif operation.is_exception %}<span class="statement-missing">Motivazione del cliente non disponibile: piano in formato precedente</span>{% else %}<span class="statement-source">Nessuna motivazione (blocco)</span>{% endif %}{% if operation.notice is not none %}<span class="intent-label">{{ operation.notice.text }}</span>{% for warning in operation.notice.warnings %}<span class="intent-warning" role="note">Attenzione: {{ warning }}</span>{% endfor %}{% endif %}</td>
 <td class="mono">{{ operation.valid_until if operation.valid_until is not none else "nessuna" }}</td>
 </tr>
 {% endfor %}

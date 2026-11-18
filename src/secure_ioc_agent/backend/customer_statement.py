@@ -32,6 +32,7 @@ Extraction rules, applied to the stored body:
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from secure_ioc_agent.harness.console_text import (
@@ -78,18 +79,47 @@ def extract_customer_statement(
     indicator: Indicator,
 ) -> str | None:
     """Return the quotation about one indicator, or None when not cited."""
-    pieces: list[str] = []
-
-    for block in _blocks(body_text):
-        piece = _quote_from_block(block, indicator)
-
-        if piece is not None and piece not in pieces:
-            pieces.append(piece)
+    pieces = _quoted_pieces(body_text, indicator, _display)
 
     if not pieces:
         return None
 
     return _bounded(OCCURRENCE_SEPARATOR.join(pieces))
+
+
+def extract_raw_customer_statement(
+    body_text: str,
+    indicator: Indicator,
+) -> str | None:
+    """Return the same quotation before escaping and truncation.
+
+    It selects exactly the sentences of ``extract_customer_statement``
+    but keeps invisible characters as they are and is never cut: it is
+    meant for deterministic classification, never for display.
+    """
+    pieces = _quoted_pieces(body_text, indicator, _collapsed)
+
+    if not pieces:
+        return None
+
+    return OCCURRENCE_SEPARATOR.join(pieces)
+
+
+def _quoted_pieces(
+    body_text: str,
+    indicator: Indicator,
+    render: Callable[[str], str],
+) -> list[str]:
+    """Return the distinct quotations of every block, in text order."""
+    pieces: list[str] = []
+
+    for block in _blocks(body_text):
+        piece = _quote_from_block(block, indicator, render)
+
+        if piece is not None and piece not in pieces:
+            pieces.append(piece)
+
+    return pieces
 
 
 def statement_from_operation(
@@ -148,6 +178,7 @@ def _sentences(block_text: str) -> list[str]:
 def _quote_from_block(
     sentences: list[str],
     indicator: Indicator,
+    render: Callable[[str], str],
 ) -> str | None:
     """Return the quotation of one block, or None when it is not cited."""
     cited = [_cited(sentence) for sentence in sentences]
@@ -173,6 +204,8 @@ def _quote_from_block(
         first = start - 1
 
     chosen = sentences[first : start + 1]
+    # Lengths are measured on the displayed form whatever the render, so
+    # the raw and the displayed quotation select the same sentences.
     length = len(_display(" ".join(chosen)))
 
     for index in range(start + 1, len(sentences)):
@@ -187,7 +220,7 @@ def _quote_from_block(
         chosen.append(sentences[index])
         length += added
 
-    return _display(" ".join(chosen))
+    return render(" ".join(chosen))
 
 
 def _cited(sentence: str) -> set[Indicator]:
@@ -203,6 +236,11 @@ def _is_bare(sentence: str) -> bool:
 def _display(text: str) -> str:
     """Escape control and bidirectional characters of quoted text."""
     return printable_for_console(_WHITE_SPACE.sub(" ", text).strip())
+
+
+def _collapsed(text: str) -> str:
+    """Collapse white space without escaping any character."""
+    return _WHITE_SPACE.sub(" ", text).strip()
 
 
 def _bounded(text: str) -> str:

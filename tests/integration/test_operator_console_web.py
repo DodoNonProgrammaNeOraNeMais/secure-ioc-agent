@@ -163,6 +163,7 @@ def seed_plan(
 
         validation_result = validate_indicator_decisions(
             session=session,
+            message_id="MSG-0001",
             request_id="REQ-0001",
             decisions=decisions,
             at_time=created_at,

@@ -86,15 +86,15 @@
 </tbody>
 </table>
 </div>
-{% for plan in detail.plans if plan.exception_statements %}
+{% for plan in detail.plans if plan.operation_notes %}
 {% if loop.first %}
 <div class="card-body">
-<h3 class="fact-label">Motivazioni delle eccezioni proposte</h3>
+<h3 class="fact-label">Motivazioni e avvisi delle operazioni proposte</h3>
 <ul class="statements">
 {% endif %}
-{% for row in plan.exception_statements %}
-<li><span class="mono">{{ plan.plan_id }} · {{ row.type_label }} {{ row.value }}</span>
-{% if row.statement is not none %}<span class="statement-source">Motivazione del cliente (da {{ row.statement.message_id }})</span><q class="statement-text">{{ row.statement.text }}</q>{% else %}<span class="statement-source statement-missing">Motivazione del cliente non disponibile: piano in formato precedente</span>{% endif %}</li>
+{% for row in plan.operation_notes %}
+<li><span class="mono">{{ plan.plan_id }} · {{ row.action }} · {{ row.type_label }} {{ row.value }}</span>
+{% if row.statement is not none %}<span class="statement-source">Motivazione del cliente (da {{ row.statement.message_id }})</span><q class="statement-text">{{ row.statement.text }}</q>{% elif row.is_exception %}<span class="statement-source statement-missing">Motivazione del cliente non disponibile: piano in formato precedente</span>{% endif %}{% if row.notice is not none %}<span class="intent-label">{{ row.notice.text }}</span>{% for warning in row.notice.warnings %}<span class="intent-warning" role="note">Attenzione: {{ warning }}</span>{% endfor %}{% endif %}</li>
 {% endfor %}
 {% if loop.last %}
 </ul>

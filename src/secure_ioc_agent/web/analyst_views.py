@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
+from secure_ioc_agent.backend.customer_intent import assess_customer_intent
 from secure_ioc_agent.backend.customer_statement import (
     CustomerStatement,
     statement_from_operation,
@@ -36,9 +37,16 @@ from secure_ioc_agent.backend.sender_validation import (
     MessageSenderValidationError,
     validate_stored_message_sender,
 )
+from secure_ioc_agent.harness.intent_notices import (
+    IntentNotice,
+    intent_notice,
+)
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.ingestion.indicator_extractor import (
     IndicatorExtractionError,
+)
+from secure_ioc_agent.ingestion.indicator_validator import (
+    IndicatorValidationError,
 )
 
 MAX_ROWS = 500
@@ -100,16 +108,22 @@ class MessageView:
 
 
 @dataclass(frozen=True, slots=True)
-class PlanStatementRow:
-    """The motivation stored for one exception of a plan.
+class PlanOperationNote:
+    """Motivation and customer request shown for one plan operation.
 
-    ``statement`` is None for a plan created in the previous format,
-    whose exceptions carried a reason written by the model.
+    Every exception has a note; a block has one only when it comes with
+    a warning. ``statement`` is None for a block and for an exception of
+    a plan created in the previous format, whose exceptions carried a
+    reason written by the model. ``notice`` is None when the plan's
+    message is no longer available.
     """
 
+    action: str
     value: str
     type_label: str
+    is_exception: bool
     statement: CustomerStatement | None
+    notice: IntentNotice | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,7 +135,7 @@ class PlanRow:
     operation_count: int
     payload_hash: str
     created_at: datetime
-    exception_statements: tuple[PlanStatementRow, ...]
+    operation_notes: tuple[PlanOperationNote, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -272,6 +286,7 @@ def load_request_detail(
         )
     )
 
+    bodies = {message.id: message.body_text for message in messages}
     cited: set[Indicator] = set()
 
     for message in messages:
@@ -332,7 +347,10 @@ def load_request_detail(
                 operation_count=plan.operation_count,
                 payload_hash=plan.payload_hash,
                 created_at=as_utc(plan.created_at),
-                exception_statements=_plan_statements(plan.payload_json),
+                operation_notes=_plan_notes(
+                    plan.payload_json,
+                    bodies.get(plan.message_id),
+                ),
             )
             for plan in plans
         ),
@@ -495,24 +513,60 @@ def _statement_sources(
     return sources
 
 
-def _plan_statements(payload_json: str) -> tuple[PlanStatementRow, ...]:
-    """Return the motivation of every exception of one plan."""
+def _plan_notes(
+    payload_json: str,
+    body_text: str | None,
+) -> tuple[PlanOperationNote, ...]:
+    """Return the notes of the exceptions and of the flagged blocks."""
     rows = []
 
     for operation in plan_operations(payload_json):
-        if operation.get("action") != "ADD_TO_EXCEPTION_LIST":
+        action = str(operation.get("action"))
+        is_exception = action == "ADD_TO_EXCEPTION_LIST"
+        notice = operation_intent_notice(operation, body_text)
+
+        if not is_exception and (notice is None or not notice.warnings):
             continue
 
         type_value = str(operation.get("indicator_type"))
         rows.append(
-            PlanStatementRow(
+            PlanOperationNote(
+                action=action,
                 value=str(operation.get("normalized_value")),
                 type_label=INDICATOR_TYPE_LABELS.get(type_value, type_value),
+                is_exception=is_exception,
                 statement=statement_from_operation(operation),
+                notice=notice,
             )
         )
 
     return tuple(rows)
+
+
+def operation_intent_notice(
+    operation: dict[str, object],
+    body_text: str | None,
+) -> IntentNotice | None:
+    """Return what the stored message asks for one plan operation.
+
+    The label is computed again from the stored message, never read from
+    the payload. None when the message or the indicator is unusable.
+    """
+    if body_text is None:
+        return None
+
+    try:
+        indicator = Indicator.from_raw(
+            indicator_type=str(operation.get("indicator_type")),
+            value=str(operation.get("normalized_value")),
+        )
+    except IndicatorValidationError:
+        return None
+
+    return intent_notice(
+        operation.get("action"),
+        assess_customer_intent(body_text, indicator),
+    )
 
 
 def plan_operations(payload_json: str) -> list[dict[str, object]]:

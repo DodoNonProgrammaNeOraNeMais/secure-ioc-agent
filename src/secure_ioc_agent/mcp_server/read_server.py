@@ -131,6 +131,20 @@ class CorrelatedIndicatorToolOutput(BaseModel):
     normalized_value: str
 
 
+class CustomerIntentToolOutput(BaseModel):
+    """Label of what the customer asks for one IOC.
+
+    Only the label computed by the server is exposed: the model never
+    reads the customer's words.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    indicator_type: str
+    normalized_value: str
+    intent: str
+
+
 class MessageCorrelationToolOutput(BaseModel):
     """Structured deterministic IOC-correlation result."""
 
@@ -154,6 +168,8 @@ class MessageCorrelationToolOutput(BaseModel):
         CorrelatedIndicatorToolOutput,
         ...,
     ]
+    customer_intents: tuple[CustomerIntentToolOutput, ...]
+    message_suspicious: bool
 
 
 READ_TOOL_NAMES = (
@@ -271,7 +287,11 @@ def create_read_server(
     def correlate_message_indicators_tool(
         message_id: str,
     ) -> MessageCorrelationToolOutput:
-        """Compare received-message IOCs with the original request."""
+        """Compare received-message IOCs with the original request.
+
+        Each IOC also gets the label of what the customer asks for it;
+        the customer's text is never returned.
+        """
         validated_message_id = _require_non_blank_text(
             message_id,
             field_name="message_id",
@@ -312,7 +332,7 @@ def _indicator_value(indicator: Indicator) -> str:
     """Return a validated string value from a domain indicator."""
     if not isinstance(indicator.value, str):
         raise ToolError(
-            "Correlatedalue must be a string"
+            "Correlated indicator value must be a string"
         )
 
     return indicator.value
@@ -432,4 +452,13 @@ def _to_correlation_tool_output(
             _to_correlated_indicator_output(indicator)
             for indicator in result.unexpected_indicators
         ),
+        customer_intents=tuple(
+            CustomerIntentToolOutput(
+                indicator_type=indicator.indicator_type.value,
+                normalized_value=_indicator_value(indicator),
+                intent=intent.value,
+            )
+            for indicator, intent in result.customer_intents
+        ),
+        message_suspicious=result.message_suspicious,
     )

@@ -33,6 +33,7 @@ from secure_ioc_agent.backend.decision_plans import (
     DecisionPlan,
     DecisionPlanStatus,
 )
+from secure_ioc_agent.backend.models import ReceivedMessage
 from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.harness.console_text import printable_for_console
 from secure_ioc_agent.harness.plan_confirmation_context import (
@@ -66,6 +67,9 @@ class PlanApprovalSummary:
     payload_hash: str
     status: DecisionPlanStatus
     created_at: datetime
+    # Stored body of the plan's message: what the customer asks for each
+    # indicator is computed from it and shown next to every operation.
+    message_body: str | None = None
 
 
 def load_plan_for_approval(
@@ -120,6 +124,8 @@ def load_plan_for_approval(
             "Decision plan operation count does not match payload"
         )
 
+    message = session.get(ReceivedMessage, plan.message_id)
+
     return PlanApprovalSummary(
         plan_id=plan.id,
         request_id=plan.request_id,
@@ -131,6 +137,7 @@ def load_plan_for_approval(
         payload_hash=plan.payload_hash,
         status=plan.status,
         created_at=_as_utc(plan.created_at),
+        message_body=message.body_text if message is not None else None,
     )
 
 
@@ -297,7 +304,7 @@ def _display_plan(
     show("")
     show("Operazioni (lette dal database):")
 
-    for line in format_operation_lines(operations):
+    for line in format_operation_lines(operations, summary.message_body):
         show(line)
 
     show("")
