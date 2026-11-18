@@ -30,6 +30,7 @@ from pathlib import Path
 from secure_ioc_agent.backend.validation_request_service import (
     CreatedValidationRequest,
 )
+from secure_ioc_agent.harness.console_text import normalize_line_endings
 from secure_ioc_agent.ingestion.defang import defang_ipv4
 from secure_ioc_agent.ingestion.indicator import IndicatorType
 
@@ -496,7 +497,7 @@ def parse_email(data: bytes) -> ParsedEmail:
         subject=str(subject_header),
         date=str(message["Date"] or ""),
         message_id=str(message["Message-ID"] or ""),
-        body=body.replace("\r\n", "\n"),
+        body=normalize_line_endings(body),
     )
 
 

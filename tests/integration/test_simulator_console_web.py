@@ -1,5 +1,6 @@
 """Phase B of the demonstration simulator: the web console and the model."""
 
+import html
 import json
 import re
 from pathlib import Path
@@ -39,6 +40,8 @@ from secure_ioc_agent.backend.models import (
 )
 from secure_ioc_agent.backend.operator_accounts import ConsoleKind
 from secure_ioc_agent.backend.validation_request_service import (
+    MAX_INDICATOR_LINES,
+    MAX_REQUEST_INDICATORS,
     parse_indicator_lines,
 )
 from secure_ioc_agent.cli.run_console import build_console_app, parse_arguments
@@ -48,13 +51,17 @@ from secure_ioc_agent.cli.seed_console_demo import (
     seed_console_demo_database,
 )
 from secure_ioc_agent.demo.customer_simulator import (
+    MAX_GUIDANCE_CHARACTERS,
     MINISTRAL_LABEL,
     QWEN_LABEL,
     SimulatedModel,
     system_prompt,
 )
-from secure_ioc_agent.demo.mailbox import MailFolder, SimulatedMailbox
-from secure_ioc_agent.demo.simulator_app import create_simulator_app
+from secure_ioc_agent.demo.mailbox import MailFolder, SimulatedMailbox, parse_email
+from secure_ioc_agent.demo.simulator_app import (
+    MAX_DRAFT_CHARACTERS,
+    create_simulator_app,
+)
 from secure_ioc_agent.harness.routing_mcp_executor import create_routing_executor
 from secure_ioc_agent.harness.tool_agent_loop import (
     ToolAgentStopReason,
@@ -1059,3 +1066,282 @@ def test_mail_page_warns_when_files_are_not_listed(simulator: Simulator) -> None
 
     assert "altre 5 non sono in elenco" in page
     assert "REQ-0105" in page
+
+
+# --- line endings of the textareas (browser round trip) -----------------
+
+ROUNDTRIP_IP = "198.51.100.23"
+ROUNDTRIP_SHA = "c" * 64
+
+
+def textarea_value(page: str, name: str) -> str:
+    """Return the value a browser gives to a textarea of the page."""
+    found = re.search(
+        rf'<textarea id="{name}" name="{name}"[^>]*>(.*?)</textarea>',
+        page,
+        re.DOTALL,
+    )
+    assert found is not None, name
+    value = html.unescape(found.group(1))
+
+    # The HTML parser drops one new line right after the opening tag.
+    return value.removeprefix("\n")
+
+
+def as_browser_submits(value: str) -> str:
+    """Return the value as a browser submits it: lines joined by CRLF."""
+    return value.replace("\r\n", "\n").replace("\n", "\r\n")
+
+
+def test_indicator_textarea_survives_preview_and_resubmission(
+    simulator: Simulator,
+) -> None:
+    client = simulator.client()
+    typed = f"{ROUNDTRIP_IP}\r\n{ROUNDTRIP_SHA}\r\nexample.org\r\n127.0.0.1\r\n"
+
+    preview = post(client, "/richiesta/anteprima", {"cliente": "CUS-0001", "ioc": typed})
+    assert preview.status_code == 200
+    assert "2 validi, 2 scartati" in preview.text
+    shown = textarea_value(preview.text, "ioc")
+    assert "\\u000d" not in shown
+    assert "\r" not in shown
+    assert shown == typed.replace("\r\n", "\n")
+
+    # A second preview of the value shown keeps the same text and outcome.
+    again = post(
+        client,
+        "/richiesta/anteprima",
+        {"cliente": "CUS-0001", "ioc": as_browser_submits(shown)},
+    )
+    assert "2 validi, 2 scartati" in again.text
+    assert textarea_value(again.text, "ioc") == shown
+    assert "valore non riconosciuto" not in again.text
+    assert '<span class="discarded-reason">dominio, tipo non supportato' in again.text
+    assert '<span class="discarded-reason">indirizzo di loopback' in again.text
+
+    created = post(
+        client,
+        "/richiesta/crea",
+        {
+            "cliente": "CUS-0001",
+            "ioc": as_browser_submits(shown),
+            "azione": [
+                f"IPV4:{ROUNDTRIP_IP}=BLOCK",
+                f"SHA256:{ROUNDTRIP_SHA}=REVIEW",
+            ],
+            "scartate_viste": "2",
+        },
+    )
+    assert created.status_code == 303, created.text
+
+    with simulator.environment.data_session_factory() as session:
+        stored = session.get(ValidationRequest, "REQ-0007")
+        assert stored is not None
+        assert sorted(
+            link.indicator.normalized_value for link in stored.indicator_links
+        ) == sorted(
+            [ROUNDTRIP_IP, ROUNDTRIP_SHA]
+        )
+
+    created_event = [
+        e for e in simulator.audit_events() if e["event"] == "VALIDATION_REQUEST_CREATED"
+    ][-1]
+    assert created_event["details"]["indicator_count"] == 2
+    assert created_event["details"]["discarded_lines"] == 2
+
+
+def test_refused_creation_shows_the_textarea_without_escaped_returns(
+    simulator: Simulator,
+) -> None:
+    client = simulator.client()
+    typed = f"{ROUNDTRIP_IP}\r\nexample.org\r\n"
+
+    refused = post(client, "/richiesta/crea", {"cliente": "CUS-0001", "ioc": typed})
+
+    assert refused.status_code == 400
+    assert textarea_value(refused.text, "ioc") == typed.replace("\r\n", "\n")
+
+
+def test_reply_textareas_survive_redisplay_and_delivery(tmp_path: Path) -> None:
+    # The model answers with CRLF and without a closing line.
+    model_text = "Buongiorno,\r\n203[.]0[.]113[.]45 non è nostro, bloccatelo.\r\n"
+    simulator = Simulator(tmp_path, FakeProvider(content=model_text))
+    client = simulator.client()
+    assert create_request(client, f"{NEW_IP}\n{NEW_SHA}").status_code == 303
+
+    guidance = "riga uno\r\nriga due"
+    drafted = post(client, "/risposta/bozza", reply_form(indicazioni=guidance))
+    assert drafted.status_code == 200
+    assert "\\u000d" not in drafted.text
+    draft = textarea_value(drafted.text, "bozza")
+    assert draft.startswith("Buongiorno,\n203[.]0[.]113[.]45 non è nostro")
+    assert textarea_value(drafted.text, "indicazioni") == "riga uno\nriga due"
+
+    # Shown again after a refused delivery: nothing accumulates.
+    refused = post(
+        client,
+        "/risposta/consegna",
+        reply_form(
+            mittente="contact:CON-9999",
+            indicazioni=as_browser_submits(guidance),
+            bozza=as_browser_submits(draft),
+        ),
+    )
+    assert refused.status_code == 400
+    assert "\\u000d" not in refused.text
+    assert textarea_value(refused.text, "bozza") == draft
+    assert textarea_value(refused.text, "indicazioni") == "riga uno\nriga due"
+
+    delivered = post(
+        client,
+        "/risposta/consegna",
+        reply_form(bozza=as_browser_submits(textarea_value(refused.text, "bozza"))),
+    )
+    assert delivered.status_code == 303
+    assert delivered.headers["location"] == "/posta?cartella=inbox&file=MSG-0008.eml"
+
+    raw = simulator.mailbox.read(MailFolder.INBOX, "MSG-0008.eml")
+    assert b"\\u000d" not in raw
+    assert parse_email(raw).body.strip() == draft.strip()
+
+    with simulator.environment.data_session_factory() as session:
+        message = session.get(ReceivedMessage, "MSG-0008")
+        assert message is not None
+        assert message.body_text == draft.strip()
+
+    page = client.get(delivered.headers["location"])
+    assert "\\u000d" not in page.text
+
+# --- limits applied to the normalized text --------------------------------
+
+
+def _lines_of_length(total: int, first: str, line: str) -> str:
+    """Return a text of exactly `total` characters made of many short lines."""
+    lines = [first]
+
+    while len("\n".join([*lines, line])) <= total:
+        lines.append(line)
+
+    text = "\n".join(lines)
+    return text + "a" * (total - len(text))
+
+
+def test_guidance_at_the_limit_sent_with_crlf_reaches_the_model(
+    simulator: Simulator,
+) -> None:
+    client = simulator.client()
+    create_request(client, f"{NEW_IP}\n{NEW_SHA}")
+    guidance = _lines_of_length(MAX_GUIDANCE_CHARACTERS, "ab", "ab")
+    submitted = as_browser_submits(guidance)
+    assert len(guidance) == MAX_GUIDANCE_CHARACTERS
+    assert len(submitted) > 600
+
+    response = post(client, "/risposta/bozza", reply_form(indicazioni=submitted))
+
+    assert response.status_code == 200, response.text
+    assert len(simulator.provider.calls) == 1
+    _model_id, messages = simulator.provider.calls[0]
+    # The guidance reaches the model as a JSON string value.
+    assert json.dumps(guidance)[1:-1] in messages[-1].content
+    assert textarea_value(response.text, "indicazioni") == guidance
+
+
+def test_guidance_over_the_limit_after_normalization_is_refused(
+    simulator: Simulator,
+) -> None:
+    client = simulator.client()
+    create_request(client, f"{NEW_IP}\n{NEW_SHA}")
+    guidance = _lines_of_length(MAX_GUIDANCE_CHARACTERS + 1, "ab", "ab")
+
+    response = post(
+        client,
+        "/risposta/bozza",
+        reply_form(indicazioni=as_browser_submits(guidance)),
+    )
+
+    # Same answer as any other guidance over the limit.
+    assert response.status_code == 502
+    assert "superano 500 caratteri" in response.text
+    assert simulator.provider.calls == []
+
+
+def test_draft_at_the_limit_sent_with_crlf_is_delivered(simulator: Simulator) -> None:
+    client = simulator.client()
+    create_request(client, f"{NEW_IP}\n{NEW_SHA}")
+    body = _lines_of_length(MAX_DRAFT_CHARACTERS, f"{NEW_IP} bloccatelo.", "a" * 22)
+    submitted = as_browser_submits(body)
+    assert len(body) == MAX_DRAFT_CHARACTERS
+    assert len(submitted) > MAX_DRAFT_CHARACTERS
+
+    response = post(client, "/risposta/consegna", reply_form(bozza=submitted))
+
+    assert response.status_code == 303, response.text
+
+    with simulator.environment.data_session_factory() as session:
+        message = session.get(ReceivedMessage, "MSG-0008")
+        assert message is not None
+        assert message.body_text == body
+
+
+def test_draft_over_the_limit_after_normalization_is_refused(
+    simulator: Simulator,
+) -> None:
+    client = simulator.client()
+    create_request(client, f"{NEW_IP}\n{NEW_SHA}")
+    body = _lines_of_length(MAX_DRAFT_CHARACTERS + 1, f"{NEW_IP} bloccatelo.", "a" * 22)
+
+    response = post(
+        client,
+        "/risposta/consegna",
+        reply_form(bozza=as_browser_submits(body)),
+    )
+
+    assert response.status_code == 400
+    assert f"supera {MAX_DRAFT_CHARACTERS} caratteri" in response.text
+    assert simulator.mailbox.list_folder(MailFolder.INBOX).entries == ()
+
+
+def test_draft_form_check_still_refuses_twice_the_limit(simulator: Simulator) -> None:
+    client = simulator.client()
+    create_request(client, f"{NEW_IP}\n{NEW_SHA}")
+
+    # Within the 16 KB body limit only if mostly line breaks: the form
+    # check refuses anything above twice the limit before any parsing.
+    response = post(
+        client,
+        "/risposta/consegna",
+        reply_form(indicazioni="\r\n" * (MAX_GUIDANCE_CHARACTERS + 1)),
+    )
+
+    assert response.status_code == 400
+    assert "I dati inviati non rispettano il formato previsto." in response.text
+
+
+def test_indicator_list_at_the_limits_sent_with_crlf_is_created(
+    simulator: Simulator,
+) -> None:
+    client = simulator.client()
+    hashes = [f"{number:064x}" for number in range(1, MAX_REQUEST_INDICATORS + 1)]
+    blank_lines = MAX_INDICATOR_LINES - MAX_REQUEST_INDICATORS
+    typed = as_browser_submits("\n".join(hashes) + "\n" * (blank_lines + 1))
+    assert len(typed.replace("\r\n", "\n").splitlines()) == MAX_INDICATOR_LINES
+
+    preview = post(client, "/richiesta/anteprima", {"cliente": "CUS-0001", "ioc": typed})
+    assert f"{MAX_REQUEST_INDICATORS} validi, 0 scartati" in preview.text
+
+    created = post(
+        client,
+        "/richiesta/crea",
+        {
+            "cliente": "CUS-0001",
+            "ioc": as_browser_submits(textarea_value(preview.text, "ioc")),
+            "azione": [f"SHA256:{value}=REVIEW" for value in hashes],
+            "scartate_viste": "0",
+        },
+    )
+    assert created.status_code == 303, created.text
+
+    with simulator.environment.data_session_factory() as session:
+        stored = session.get(ValidationRequest, "REQ-0007")
+        assert stored is not None
+        assert len(stored.indicator_links) == MAX_REQUEST_INDICATORS

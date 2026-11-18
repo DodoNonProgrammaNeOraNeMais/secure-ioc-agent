@@ -21,7 +21,10 @@ from secure_ioc_agent.backend.operator_accounts import (
     AccountRole,
     ConsoleKind,
 )
-from secure_ioc_agent.harness.console_text import printable_for_console
+from secure_ioc_agent.harness.console_text import (
+    normalize_line_endings,
+    printable_for_console,
+)
 from secure_ioc_agent.mcp_server.clock import Clock, system_clock
 from secure_ioc_agent.web.auth import (
     MAX_TOKEN_LENGTH,
@@ -87,9 +90,13 @@ def _neutralize_text(value: object) -> object:
     Applied by Jinja2 to each expression before HTML escaping, so no
     template can forget it. Markup values are produced only by Jinja2
     itself (macros, template blocks), never from stored data.
+
+    Line endings are read as LF first: in HTML a carriage return is only
+    a line break, and printing it as the visible text "\\u000d" inside a
+    textarea would make it part of the value submitted again.
     """
     if isinstance(value, str) and not isinstance(value, Markup):
-        return printable_for_console(value)
+        return printable_for_console(normalize_line_endings(value))
 
     return value
 

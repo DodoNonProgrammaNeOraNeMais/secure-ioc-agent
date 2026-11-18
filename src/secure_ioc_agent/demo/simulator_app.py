@@ -81,6 +81,7 @@ from secure_ioc_agent.demo.simulator_service import (
     reply_sender_options,
     signatory_for,
 )
+from secure_ioc_agent.harness.console_text import normalize_line_endings
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.web.auth import SessionContext
 from secure_ioc_agent.web.core import (
@@ -105,7 +106,15 @@ DELIVER_PATH = "/risposta/consegna"
 TEMPLATE_DIRECTORY = FilePath(__file__).resolve().parent / "templates"
 MAX_ID_FIELD = 64
 MAX_NOTE_FIELD = 600
-MAX_DRAFT_FIELD = 12_000
+MAX_DRAFT_CHARACTERS = 12_000
+# A browser counts each line break of a textarea as one character but
+# submits it as CRLF. The form check of a textarea admits up to twice
+# the limit only so that those pairs arrive; the real limit is applied
+# to the text after the line endings are normalized.
+_CRLF_ALLOWANCE = 2
+MAX_INDICATOR_FIELD = _CRLF_ALLOWANCE * MAX_INDICATOR_TEXT_CHARACTERS
+MAX_GUIDANCE_FIELD = _CRLF_ALLOWANCE * MAX_GUIDANCE_CHARACTERS
+MAX_DRAFT_FIELD = _CRLF_ALLOWANCE * MAX_DRAFT_CHARACTERS
 MAX_ACTION_FIELD = 120
 MAX_LISTED_MESSAGES = 100
 MAX_COUNT_FIELD = 10
@@ -300,11 +309,12 @@ def create_simulator_app(
         context: Annotated[SessionContext, csrf_dependency],
         cliente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
         nota: Annotated[str, Form(max_length=MAX_NOTE_FIELD)] = _EMPTY,
-        ioc: Annotated[
-            str, Form(max_length=MAX_INDICATOR_TEXT_CHARACTERS)
-        ] = _EMPTY,
+        ioc: Annotated[str, Form(max_length=MAX_INDICATOR_FIELD)] = _EMPTY,
         azione: Annotated[list[str] | None, Form()] = None,
     ) -> Response:
+        # The limit of the list is applied by the parser, on this text.
+        nota, ioc = normalize_line_endings(nota), normalize_line_endings(ioc)
+
         return render_request_page(
             request,
             context,
@@ -321,12 +331,12 @@ def create_simulator_app(
         context: Annotated[SessionContext, csrf_dependency],
         cliente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
         nota: Annotated[str, Form(max_length=MAX_NOTE_FIELD)] = _EMPTY,
-        ioc: Annotated[
-            str, Form(max_length=MAX_INDICATOR_TEXT_CHARACTERS)
-        ] = _EMPTY,
+        ioc: Annotated[str, Form(max_length=MAX_INDICATOR_FIELD)] = _EMPTY,
         azione: Annotated[list[str] | None, Form()] = None,
         scartate_viste: Annotated[str, Form(max_length=MAX_COUNT_FIELD)] = _EMPTY,
     ) -> Response:
+        # The limit of the list is applied by the parser, on this text.
+        nota, ioc = normalize_line_endings(nota), normalize_line_endings(ioc)
         actions = _parse_action_fields(azione)
 
         try:
@@ -530,9 +540,13 @@ def create_simulator_app(
         richiesta: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
         mittente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
         modello: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
-        indicazioni: Annotated[str, Form(max_length=MAX_NOTE_FIELD)] = _EMPTY,
+        indicazioni: Annotated[str, Form(max_length=MAX_GUIDANCE_FIELD)] = _EMPTY,
         bozza: Annotated[str, Form(max_length=MAX_DRAFT_FIELD)] = _EMPTY,
     ) -> Response:
+        # The limit of the guidance is applied by normalize_guidance; the
+        # draft field is only shown again here, the model writes a new one.
+        indicazioni = normalize_line_endings(indicazioni)
+        bozza = normalize_line_endings(bozza)
         model = models_by_label.get(modello)
 
         def fail(message: str, status_code: int = 400) -> Response:
@@ -623,10 +637,18 @@ def create_simulator_app(
         richiesta: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
         mittente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
         modello: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
-        indicazioni: Annotated[str, Form(max_length=MAX_NOTE_FIELD)] = _EMPTY,
+        indicazioni: Annotated[str, Form(max_length=MAX_GUIDANCE_FIELD)] = _EMPTY,
         bozza: Annotated[str, Form(max_length=MAX_DRAFT_FIELD)] = _EMPTY,
     ) -> Response:
+        indicazioni = normalize_line_endings(indicazioni)
+        bozza = normalize_line_endings(bozza)
+
         try:
+            if len(bozza) > MAX_DRAFT_CHARACTERS:
+                raise SimulatorError(
+                    f"Il testo della risposta supera {MAX_DRAFT_CHARACTERS} caratteri"
+                )
+
             delivered = deliver_customer_reply(
                 session_factory=data_session_factory,
                 mailbox=mailbox,

@@ -20,6 +20,7 @@ from dataclasses import dataclass
 
 from secure_ioc_agent.backend.repositories import ValidationRequestDetails
 from secure_ioc_agent.cli.seed_console_demo import DemoSignatory
+from secure_ioc_agent.harness.console_text import normalize_line_endings
 from secure_ioc_agent.ingestion.defang import defang_ipv4
 from secure_ioc_agent.ingestion.indicator import IndicatorType
 from secure_ioc_agent.providers.models import (
@@ -328,7 +329,9 @@ def generate_customer_draft(
             "Errore del provider del modello."
         ) from exc
 
-    text = _THINKING_BLOCK.sub("", response.content, count=1).strip()
+    text = normalize_line_endings(
+        _THINKING_BLOCK.sub("", response.content, count=1)
+    ).strip()
     body, model_closing = split_model_closing(text)
 
     if not body:
@@ -354,7 +357,8 @@ def split_model_closing(text: str) -> tuple[str, str]:
     like a farewell ("Cordiali saluti", "Distinti saluti", "Saluti").
     Without one, the whole text is the body.
     """
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    text = normalize_line_endings(text)
+    lines = text.split("\n")
 
     for index, line in enumerate(lines):
         if index > 0 and _CLOSING_LINE.search(line):
