@@ -1,11 +1,5 @@
-# Gli hash in evidence/**/SHA256SUMS.txt sono calcolati sui file prodotti su Windows:
-# JSONL con fine riga LF, testi e JSON con fine riga CRLF.
-evidence/**/*.jsonl text eol=lf
-# Log dei run Docker salvati da PowerShell (CRLF): hash calcolati su CRLF
-evidence/docker/*.jsonl text eol=crlf
-evidence/**/*.txt   text eol=crlf
-evidence/**/*.json  text eol=crlf
-# File UTF-16 (Scenario 02): nessuna conversione
-evidence/functional-tests/scenario-02/console-output.txt -text
-evidence/functional-tests/scenario-02/stderr.txt -text
+# Evidence files are stored byte for byte: the hashes in evidence/**/SHA256SUMS.txt
+# were computed on the files as produced (JSONL with LF; text, JSON and Markdown
+# with CRLF). -text disables every line-ending conversion, whatever core.autocrlf says.
+evidence/** -text
 *.png binary

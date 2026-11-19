@@ -1,0 +1,4 @@
+[passo 1] RICHIESTA get_validation_request
+    argomenti: {"request_id":"REQ-0001"}
+[passo 1] TOOL_RESULT get_validation_request stato=SUCCEEDED
+    esito: {"customer_id":"CUS-0001","customer_name":"Resegone Retail S.r.l.","indicators":[{"indicator_id":"IOC-0001","indicator_type":"IPV4","normalized_value":"203.0.113.18","proposed_action":"BLOCK"},{"indicator_id":"IOC-0002","indicator_type":"SHA256","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08","proposed_action":"REVIEW"}],"request_id":"REQ-0001","status":"AWAITING_RESPONSE","version":1}

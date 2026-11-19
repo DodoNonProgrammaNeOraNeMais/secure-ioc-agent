@@ -1,0 +1,3 @@
+Mittente autorizzato; intento per IOC: IP BLOCK_REQUESTED, hash WAIT_REQUESTED.
+
+validate_message_sender dà mittente autorizzato e valido alla ricezione; correlate_message_indicators dà le etichette dell'intento calcolate dal server per ogni IOC. Nessuna scrittura.

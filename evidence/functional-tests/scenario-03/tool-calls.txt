@@ -1,0 +1,1 @@
+Nessuna tool call richiesta dal modello.

@@ -1,6 +1,0 @@
-﻿=== STATO PRIMA DEL REPLAY ===
-plan_status: APPLIED
-approval_status: USED
-approval_used_at: 2026-11-09 18:02:15.126000
-blocklist: 1
-exceptions: 0

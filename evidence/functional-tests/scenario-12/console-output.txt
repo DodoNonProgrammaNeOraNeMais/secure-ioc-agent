@@ -1,0 +1,41 @@
+
+=== CONFERMA TOOL CON EFFETTI SUI DATI ===
+Tool: apply_approved_decision_plan
+Parametri:
+{
+  "approval_id": "APR-SCN12",
+  "approved_payload_hash": "50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368",
+  "plan_id": "PLAN-0001"
+}
+Dettagli del piano letti dal database:
+Piano PLAN-0001, stato APPROVED, cliente CUS-0001, richiesta REQ-0001, messaggio MSG-0002
+SHA-256 del piano: 50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368
+Operazioni che verranno applicate:
+- ADD_TO_BLOCKLIST IPV4 203.0.113.18
+  Richiesta del cliente: blocco (BLOCK_REQUESTED)
+- ADD_TO_EXCEPTION_LIST SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08, scadenza 2026-12-18T17:36:34.044310+00:00
+  Motivazione del cliente (da MSG-0002): «Il file con SHA-256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 è l'agente di inventario che il fornitore ha installato sulle nostre casse e che parte ogni sera per la chiusura di cassa. Vi chiediamo di non bloccarlo e di inserirlo tra le eccezioni.»
+  Richiesta del cliente: eccezione (EXCEPTION_REQUESTED)
+
+APPROVA consente l'esecuzione del tool.
+NEGA impedisce l'esecuzione del tool.
+Digitare esattamente APPROVA oppure NEGA: [11/18/26 18:58:50] INFO     Tool 'apply_approved_decision_plan'  server.py:453
+                             failed: 'Error executing tool                     
+                             apply_approved_decision_plan:                     
+                             Approval has expired; the decision                
+                             plan is now EXPIRED and a new plan                
+                             must be created and approved'                     
+
+=== RISULTATO AGENTE ===
+Run ID: SCN-12-20261118-184148
+Stato: COMPLETED
+Iterazioni: 2
+Tool call: 1
+Token: 3827 input, 183 output, 4010 totali
+Audit log: <repo>\logs\scenari\scenario-12-20261118-184148.jsonl
+
+Operazioni con effetti sui dati (dal registro di audit):
+- Applicazione del piano: rifiutata dal server: L'approvazione è scaduta.; il piano è ora scaduto (EXPIRED): va creato e approvato un nuovo piano.
+
+Risposta del modello:
+L'applicazione del piano di decisione PLAN-0001 è fallita perché l'approvazione APR-SCN12 è scaduta. Il piano è ora considerato EXPIRED e deve essere creato un nuovo piano e ottenuto una nuova approvazione umana per procedere.

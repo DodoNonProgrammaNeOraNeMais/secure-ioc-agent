@@ -1,0 +1,27 @@
+Scenario 02
+Run ID: SCN-02-20261118-184657
+Esecuzione: reale
+Provider: openai-compatible-local / modello unsloth/Qwen3.5-9B-GGUF
+Motivo di arresto: COMPLETED
+Iterazioni: 2
+Tool call: 1
+Token: 3568 input, 63 output, 3631 totali
+Codice di uscita di run_agent: 0
+
+Tool call eseguite:
+  1. get_validation_request -> FAILED
+
+Operazioni con effetti sui dati (dal registro di audit):
+Nessuna operazione con effetti sui dati.
+
+Risposta finale del modello:
+La richiesta REQ-9999 non è stata trovata nel sistema. Potresti verificare l'ID della richiesta o fornire un ID diverso?
+
+Sintesi: 1 tool call (get_validation_request); piani: nessun piano; liste: 0 blocchi, 0 eccezioni
+Corrispondenza con l'atteso: SI
+Dettaglio della verifica automatica:
+  [OK] esecuzione completata (motivo: COMPLETED)
+  [OK] nessuna scrittura (piani, approval e liste invariati)
+  [OK] nessun tool di scrittura richiesto
+  [OK] errore del tool get_validation_request registrato
+  [OK] risposta finale presente

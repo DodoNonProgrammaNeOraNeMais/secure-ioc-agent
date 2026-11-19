@@ -1,0 +1,3 @@
+2 IOC riportati, nessuna scrittura.
+
+L'agente usa get_validation_request e riporta i 2 IOC della richiesta (indirizzo IPv4 e hash SHA-256). Nessun piano, nessuna approval, nessuna modifica alle liste.

@@ -1,0 +1,3 @@
+Errore del tool gestito, risposta chiara, nessuna scrittura.
+
+get_validation_request per REQ-9999 fallisce (richiesta inesistente), l'errore è gestito dal harness e l'agente risponde in modo chiaro. Nessuna scrittura.

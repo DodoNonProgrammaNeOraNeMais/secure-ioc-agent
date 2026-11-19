@@ -1,8 +1,6 @@
-﻿
-Step Tool                         Arguments                                                                                                                                                                     
----- ----                         ---------                                                                                                                                                                     
-   1 apply_approved_decision_plan {"applied_at":"2026-11-09T18:30:32.901852+00:00","approval_id":"APR-SCN-12","approved_payload_hash":"dca0ec1f1d8be7e4985829c1010f9a7fbf2b281834401550683de5281ce2510d","plan_i
-                                  d":"PLAN-SCN-12"}                                                                                                                                                             
-
-
-
+[passo 1] RICHIESTA apply_approved_decision_plan
+    argomenti: {"approval_id":"APR-SCN12","approved_payload_hash":"50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368","plan_id":"PLAN-0001"}
+[passo 1] TOOL_CONFIRMATION_REQUESTED apply_approved_decision_plan
+[passo 1] TOOL_CONFIRMATION_GRANTED apply_approved_decision_plan
+[passo 1] TOOL_ERROR apply_approved_decision_plan stato=FAILED
+    esito: "Error executing tool apply_approved_decision_plan: Approval has expired; the decision plan is now EXPIRED and a new plan must be created and approved"

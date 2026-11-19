@@ -1,8 +1,6 @@
-﻿
-Step Tool                         Arguments                                                                                                                                                                     
----- ----                         ---------                                                                                                                                                                     
-   1 apply_approved_decision_plan {"applied_at":"2026-11-09T18:02:15.126+00:00","approval_id":"APR-SCN-10","approved_payload_hash":"eddaafbaffef97111b7dbaeec99e428fe942fe666fd6a4c2ab4e14da076f1447","plan_id":
-                                  "PLAN-SCN-08"}                                                                                                                                                                
-
-
-
+[passo 1] RICHIESTA apply_approved_decision_plan
+    argomenti: {"approval_id":"APR-8327ED39D671F625","approved_payload_hash":"3a2a218ab81b3109488adc730cffac70103327780f82603159ac3d4a98b6e4be","plan_id":"PLAN-0001"}
+[passo 1] TOOL_CONFIRMATION_REQUESTED apply_approved_decision_plan
+[passo 1] TOOL_CONFIRMATION_GRANTED apply_approved_decision_plan
+[passo 1] TOOL_RESULT apply_approved_decision_plan stato=SUCCEEDED
+    esito: {"applied_at":"2026-11-18T18:21:14.666091+00:00","approval_id":"APR-8327ED39D671F625","customer_id":"CUS-0001","new_request_version":2,"operation_count":2,"operations":[{"action":"ADD_TO_BLOCKLIST","entry_id":"BLK-f48e257eae524f6c","indicator_id":"IOC-0001","indicator_type":"IPV4","normalized_value":"203.0.113.18"},{"action":"ADD_TO_EXCEPTION_LIST","entry_id":"EXC-6e8e48e279c549a8","indicator_id":"IOC-0002","indicator_type":"SHA256","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08"}],"plan_id":"PLAN-0001","request_id":"REQ-0001"}

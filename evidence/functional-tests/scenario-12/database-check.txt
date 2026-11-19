@@ -1,0 +1,35 @@
+=== PRIMA dell'esecuzione ===
+decision_plans: 1
+  PLAN-0001 stato=APPROVED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368
+plan_approvals: 1
+  APR-SCN12 piano=PLAN-0001 stato=GRANTED operatore=OP-MTROSA creata=2026-11-18T17:36:43+00:00 scade=2026-11-18T17:41:43+00:00 usata=-
+blocklist_entries: 0
+exception_entries: 0
+received_messages:
+  MSG-0001 stato=RECEIVED
+  MSG-0002 stato=RECEIVED
+validation_requests:
+  REQ-0001 stato=AWAITING_RESPONSE versione=1
+
+=== DOPO l'esecuzione ===
+decision_plans: 1
+  PLAN-0001 stato=EXPIRED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368
+plan_approvals: 1
+  APR-SCN12 piano=PLAN-0001 stato=EXPIRED operatore=OP-MTROSA creata=2026-11-18T17:36:43+00:00 scade=2026-11-18T17:41:43+00:00 usata=-
+blocklist_entries: 0
+exception_entries: 0
+received_messages:
+  MSG-0001 stato=RECEIVED
+  MSG-0002 stato=RECEIVED
+validation_requests:
+  REQ-0001 stato=AWAITING_RESPONSE versione=1
+
+=== DIFFERENZE ===
+--- prima
++++ dopo
+@@ -2 +2 @@
+-  PLAN-0001 stato=APPROVED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368
++  PLAN-0001 stato=EXPIRED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368
+@@ -4 +4 @@
+-  APR-SCN12 piano=PLAN-0001 stato=GRANTED operatore=OP-MTROSA creata=2026-11-18T17:36:43+00:00 scade=2026-11-18T17:41:43+00:00 usata=-
++  APR-SCN12 piano=PLAN-0001 stato=EXPIRED operatore=OP-MTROSA creata=2026-11-18T17:36:43+00:00 scade=2026-11-18T17:41:43+00:00 usata=-

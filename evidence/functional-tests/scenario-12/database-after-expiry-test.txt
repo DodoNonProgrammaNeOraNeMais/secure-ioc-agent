@@ -1,5 +1,0 @@
-﻿plan_status: APPROVED
-approval_status: GRANTED
-approval_used_at: null
-blocklist: 1
-exceptions: 0

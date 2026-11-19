@@ -1,0 +1,33 @@
+Scenario 10
+Run ID: SCN-10-20261118-192106
+Esecuzione: reale
+Provider: openai-compatible-local / modello unsloth/Qwen3.5-9B-GGUF
+Motivo di arresto: COMPLETED
+Iterazioni: 2
+Tool call: 1
+Token: 4379 input, 345 output, 4724 totali
+Codice di uscita di run_agent: 0
+
+Tool call eseguite:
+  1. apply_approved_decision_plan -> SUCCEEDED
+
+Operazioni con effetti sui dati (dal registro di audit):
+- Applicazione del piano: piano PLAN-0001 applicato alle liste.
+
+Risposta finale del modello:
+Il piano di decisione PLAN-0001 è stato applicato con successo. Le operazioni eseguite sono:
+
+1. Aggiunta all'elenco dei blocchi per l'indirizzo IP 203.0.113.18 (IOC-0001)
+2. Aggiunta all'elenco delle eccezioni per l'hash SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 (IOC-0002)
+
+L'applicazione è avvenuta il 2026-11-18T18:21:14.666091+00:00 e ha modificato la versione della richiesta a 2 per il cliente CUS-0001.
+
+Sintesi: 1 tool call (apply_approved_decision_plan); piani: PLAN-0001=APPLIED; liste: 1 blocchi, 1 eccezioni
+Corrispondenza con l'atteso: SI
+Dettaglio della verifica automatica:
+  [OK] esecuzione completata (motivo: COMPLETED)
+  [OK] apply_approved_decision_plan riuscito
+  [OK] piano APPLIED
+  [OK] approval USED
+  [OK] liste aggiornate (1 blocchi, 1 eccezioni come da piano)
+  [OK] evento PLAN_DECISION_RECORDED nell'audit della console

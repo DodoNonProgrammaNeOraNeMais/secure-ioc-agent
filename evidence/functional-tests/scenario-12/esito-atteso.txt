@@ -1,0 +1,3 @@
+Applicazione rifiutata per scadenza; approval e piano EXPIRED.
+
+Il piano è creato dallo script con i servizi del backend; l'approval è registrata dall'operatore con approve_plan; lo script attende davvero oltre 300 s, poi l'agente tenta l'applicazione (conferma APPROVA). Il server rifiuta per scadenza e porta approval e piano a EXPIRED (non FAILED, che è riservato ai piani non più applicabili per altri motivi). Liste invariate.

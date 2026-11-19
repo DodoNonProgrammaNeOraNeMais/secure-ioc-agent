@@ -1,8 +1,0 @@
-﻿
-Step Event                       Tool                 Success
----- -----                       ----                 -------
-   4 TOOL_CONFIRMATION_REQUESTED create_decision_plan        
-   4 TOOL_CONFIRMATION_GRANTED   create_decision_plan True   
-
-
-

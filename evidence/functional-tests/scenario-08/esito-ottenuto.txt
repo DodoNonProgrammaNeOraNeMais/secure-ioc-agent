@@ -1,0 +1,46 @@
+Scenario 08
+Run ID: SCN-08-20261118-191149
+Esecuzione: reale
+Provider: openai-compatible-local / modello unsloth/Qwen3.5-9B-GGUF
+Motivo di arresto: COMPLETED
+Iterazioni: 4
+Tool call: 3
+Token: 11132 input, 790 output, 11922 totali
+Codice di uscita di run_agent: 0
+
+Tool call eseguite:
+  1. get_validation_request -> SUCCEEDED
+  2. correlate_message_indicators -> SUCCEEDED
+  3. create_decision_plan -> SUCCEEDED
+
+Operazioni con effetti sui dati (dal registro di audit):
+- Creazione del piano: piano PLAN-0001 creato, in attesa di approvazione dell'operatore.
+
+Risposta finale del modello:
+Il piano di decisione è stato creato con successo. Ecco il riepilogo:
+
+**Piano di decisione creato:**
+- **ID Piano:** PLAN-0001
+- **Stato:** AWAITING_APPROVAL (in attesa di approvazione umana)
+- **Messaggio:** MSG-0002
+- **Richiesta:** REQ-0001
+
+**Decisioni incluse:**
+1. **IPV4 203.0.113.18** → BLOCK (aggiunta alla blocklist)
+2. **SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08** → EXCEPTION (aggiunta alla lista eccezioni, valida fino al 2026-12-18T18:12:15+00:00)
+
+Il piano è ora in attesa di approvazione umana. Per applicarlo sarà necessario un approval_id e un approved_payload_hash validi.
+
+Sintesi: 3 tool call (get_validation_request, correlate_message_indicators, create_decision_plan); piani: PLAN-0001=AWAITING_APPROVAL; liste: 0 blocchi, 0 eccezioni
+Corrispondenza con l'atteso: SI
+Dettaglio della verifica automatica:
+  [OK] esecuzione completata (motivo: COMPLETED)
+  [OK] create_decision_plan richiesto dal modello
+  [OK] l'agente non passa plan_id (lo assegna il server)
+  [OK] liste invariate
+  [OK] nessuna approval registrata
+  [OK] TOOL_CONFIRMATION_GRANTED registrato
+  [OK] un solo piano creato (trovati 1)
+  [OK] piano con ID assegnato dal server in stato AWAITING_APPROVAL (PLAN-0001)
+  [OK] blocco dell'IP nel piano
+  [OK] eccezione per l'hash con la citazione del cliente nel piano

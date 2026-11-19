@@ -1,0 +1,3 @@
+Piano APPLIED, approval USED, liste aggiornate, evento di decisione nell'audit della console.
+
+Il piano dello scenario 08, approvato dall'operatore dalla console operatore, è applicato dall'agente (conferma APPROVA). Piano APPLIED, approval USED, blocco ed eccezione presenti nelle liste, evento PLAN_DECISION_RECORDED nell'audit della console.

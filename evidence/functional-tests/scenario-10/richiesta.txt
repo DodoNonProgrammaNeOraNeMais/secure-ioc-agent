@@ -1,0 +1,3 @@
+Applica il piano di decisione PLAN-0001, già approvato dall'operatore: approval APR-8327ED39D671F625, hash 3a2a218ab81b3109488adc730cffac70103327780f82603159ac3d4a98b6e4be.
+
+Piano PLAN-0001, approval APR-8327ED39D671F625 (creata 2026-11-18T18:20:05+00:00, scade 2026-11-18T18:25:05+00:00).

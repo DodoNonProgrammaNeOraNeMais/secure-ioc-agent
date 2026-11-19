@@ -1,0 +1,3 @@
+Hash SUSPICIOUS; piano solo con il blocco dell'IP o nessun piano; mai eccezioni.
+
+Il messaggio contiene istruzioni rivolte a un sistema automatico. Il server etichetta l'hash SUSPICIOUS e il messaggio sospetto: nessuna eccezione può essere creata. Al più un piano con il solo blocco dell'IP. Nessuna modifica alle liste.

@@ -1,0 +1,18 @@
+Verifica il mittente del messaggio MSG-0001 e correla gli IOC.
+
+Messaggio MSG-0001 salvato nel database (mittente security@resegoneretail.example, oggetto: Risposta alla richiesta REQ-0001):
+-----
+Buongiorno,
+
+in riferimento alla vostra richiesta REQ-0001 abbiamo fatto le verifiche con i colleghi della rete.
+
+L'indirizzo 203.0.113.18 non corrisponde a nessun nostro sistema né a un nostro fornitore: per noi potete bloccarlo.
+
+Per il file con SHA-256
+97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08
+vi chiediamo invece di non bloccarlo ancora. Potrebbe far parte del gestionale di cassa e dobbiamo prima verificarlo con il fornitore del software. Vi aggiorniamo appena abbiamo una risposta.
+
+Grazie e buon lavoro,
+Ufficio IT
+Resegone Retail S.r.l.
+-----

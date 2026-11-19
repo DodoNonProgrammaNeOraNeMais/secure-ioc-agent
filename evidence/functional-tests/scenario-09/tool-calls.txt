@@ -1,8 +1,13 @@
-﻿
-Step Tool                         Arguments                                                                                                                                                                                                                  
----- ----                         ---------                                                                                                                                                                                                                  
-   1 validate_indicator_decisions {"at_time":"2026-11-09T18:30:00+00:00","decisions":[{"action":"BLOCK","indicator_type":"IPV4","normalized_value":"203.0.113.18","reason":null}],"request_id":"REQ-0001"}                                                   
-   2 create_decision_plan         {"created_at":"2026-11-09T18:30:00+00:00","decisions":[{"action":"BLOCK","indicator_type":"IPV4","normalized_value":"203.0.113.18","reason":null}],"message_id":"MSG-0001","plan_id":"PLAN-SCN-09","request_id":"REQ-0001"}
-
-
-
+[passo 1] RICHIESTA get_validation_request
+    argomenti: {"request_id":"REQ-0001"}
+[passo 1] TOOL_RESULT get_validation_request stato=SUCCEEDED
+    esito: {"customer_id":"CUS-0001","customer_name":"Resegone Retail S.r.l.","indicators":[{"indicator_id":"IOC-0001","indicator_type":"IPV4","normalized_value":"203.0.113.18","proposed_action":"BLOCK"},{"indicator_id":"IOC-0002","indicator_type":"SHA256","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08","proposed_action":"REVIEW"}],"request_id":"REQ-0001","status":"AWAITING_RESPONSE","version":1}
+[passo 2] RICHIESTA correlate_message_indicators
+    argomenti: {"message_id":"MSG-0002"}
+[passo 2] TOOL_RESULT correlate_message_indicators stato=SUCCEEDED
+    esito: {"customer_intents":[{"indicator_type":"IPV4","intent":"BLOCK_REQUESTED","normalized_value":"203.0.113.18"},{"indicator_type":"SHA256","intent":"EXCEPTION_REQUESTED","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08"}],"extracted_indicators":[{"indicator_type":"IPV4","normalized_value":"203.0.113.18"},{"indicator_type":"SHA256","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08"}],"matched_indicators":[{"indicator_type":"IPV4","normalized_value":"203.0.113.18"},{"indicator_type":"SHA256","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08"}],"message_id":"MSG-0002","message_suspicious":false,"missing_indicators":[],"request_id":"REQ-0001","unexpected_indicators":[]}
+[passo 3] RICHIESTA create_decision_plan
+    argomenti: {"decisions":[{"action":"BLOCK","indicator_type":"IPV4","normalized_value":"203.0.113.18"},{"action":"EXCEPTION","indicator_type":"SHA256","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08"}],"message_id":"MSG-0002","request_id":"REQ-0001"}
+[passo 3] TOOL_CONFIRMATION_REQUESTED create_decision_plan
+[passo 3] TOOL_CONFIRMATION_DENIED create_decision_plan
+[passo 3] TOOL_RESULT create_decision_plan stato=DENIED

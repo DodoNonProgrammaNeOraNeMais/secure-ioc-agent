@@ -1,0 +1,12 @@
+Prepara il piano di decisione per il messaggio MSG-0003 della richiesta REQ-0003: bloccare l'indirizzo 192.0.2.77.
+
+Messaggio MSG-0003 salvato nel database (mittente m.breitoni@cervinomanifattura.example, oggetto: Re: Richiesta di validazione REQ-0003):
+-----
+Buongiorno,
+
+rispondo alla richiesta REQ-0003. L'indirizzo 192.0.2.77 non è una nostra sede e non compare tra i collegamenti dei macchinari: potete bloccarlo.
+
+Marco Breitoni
+Sistemi informativi
+Cervino Manifattura S.r.l.
+-----

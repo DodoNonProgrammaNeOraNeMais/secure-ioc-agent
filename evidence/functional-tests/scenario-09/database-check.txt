@@ -1,0 +1,24 @@
+=== PRIMA dell'esecuzione ===
+decision_plans: 0
+plan_approvals: 0
+blocklist_entries: 0
+exception_entries: 0
+received_messages:
+  MSG-0001 stato=RECEIVED
+  MSG-0002 stato=RECEIVED
+validation_requests:
+  REQ-0001 stato=AWAITING_RESPONSE versione=1
+
+=== DOPO l'esecuzione ===
+decision_plans: 0
+plan_approvals: 0
+blocklist_entries: 0
+exception_entries: 0
+received_messages:
+  MSG-0001 stato=RECEIVED
+  MSG-0002 stato=RECEIVED
+validation_requests:
+  REQ-0001 stato=AWAITING_RESPONSE versione=1
+
+=== DIFFERENZE ===
+Nessuna differenza.

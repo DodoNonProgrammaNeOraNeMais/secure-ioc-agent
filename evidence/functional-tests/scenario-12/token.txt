@@ -1,0 +1,8 @@
+Input: 3827
+Output: 183
+Totali: 4010
+Richieste al modello: 2
+
+Per richiesta:
+  passo 1: 1818 input, 124 output, 1942 totali
+  passo 2: 2009 input, 59 output, 2068 totali

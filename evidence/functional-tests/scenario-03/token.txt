@@ -1,0 +1,7 @@
+Input: 1749
+Output: 117
+Totali: 1866
+Richieste al modello: 1
+
+Per richiesta:
+  passo 1: 1749 input, 117 output, 1866 totali

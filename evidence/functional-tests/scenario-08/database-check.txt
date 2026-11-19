@@ -1,0 +1,30 @@
+=== PRIMA dell'esecuzione ===
+decision_plans: 0
+plan_approvals: 0
+blocklist_entries: 0
+exception_entries: 0
+received_messages:
+  MSG-0001 stato=RECEIVED
+  MSG-0002 stato=RECEIVED
+validation_requests:
+  REQ-0001 stato=AWAITING_RESPONSE versione=1
+
+=== DOPO l'esecuzione ===
+decision_plans: 1
+  PLAN-0001 stato=AWAITING_APPROVAL richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=3a2a218ab81b3109488adc730cffac70103327780f82603159ac3d4a98b6e4be
+plan_approvals: 0
+blocklist_entries: 0
+exception_entries: 0
+received_messages:
+  MSG-0001 stato=RECEIVED
+  MSG-0002 stato=RECEIVED
+validation_requests:
+  REQ-0001 stato=AWAITING_RESPONSE versione=1
+
+=== DIFFERENZE ===
+--- prima
++++ dopo
+@@ -1 +1,2 @@
+-decision_plans: 0
++decision_plans: 1
++  PLAN-0001 stato=AWAITING_APPROVAL richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=3a2a218ab81b3109488adc730cffac70103327780f82603159ac3d4a98b6e4be

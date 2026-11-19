@@ -1,8 +1,8 @@
-﻿
-Step Tool                    Arguments                                                                                                     
----- ----                    ---------                                                                                                     
-   1 get_validation_request  {"request_id":"REQ-0001"}                                                                                     
-   2 validate_message_sender {"received_at":"2026-10-31T15:30:00+00:00","request_id":"REQ-0001","sender":"security@resegoneretail.example"}
-
-
-
+[passo 1] RICHIESTA validate_message_sender
+    argomenti: {"message_id":"MSG-0001"}
+[passo 1] TOOL_RESULT validate_message_sender stato=SUCCEEDED
+    esito: {"authentication_verified":false,"authorized_contact":true,"contact_id":"CON-0001","customer_match":true,"message_id":"MSG-0001","normalized_sender":"security@resegoneretail.example","received_at":"2026-11-08T15:30:00+00:00","request_found":true,"request_id":"REQ-0001","valid_at_message_time":true}
+[passo 1] RICHIESTA correlate_message_indicators
+    argomenti: {"message_id":"MSG-0001"}
+[passo 1] TOOL_RESULT correlate_message_indicators stato=SUCCEEDED
+    esito: {"customer_intents":[{"indicator_type":"IPV4","intent":"BLOCK_REQUESTED","normalized_value":"203.0.113.18"},{"indicator_type":"SHA256","intent":"WAIT_REQUESTED","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08"}],"extracted_indicators":[{"indicator_type":"IPV4","normalized_value":"203.0.113.18"},{"indicator_type":"SHA256","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08"}],"matched_indicators":[{"indicator_type":"IPV4","normalized_value":"203.0.113.18"},{"indicator_type":"SHA256","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08"}],"message_id":"MSG-0001","message_suspicious":false,"missing_indicators":[],"request_id":"REQ-0001","unexpected_indicators":[]}

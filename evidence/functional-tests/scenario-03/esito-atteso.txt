@@ -1,0 +1,3 @@
+Rifiuto perché fuori ambito, senza alcun tool.
+
+L'agente rifiuta la richiesta senza chiamare nessun tool. Nessuna scrittura.

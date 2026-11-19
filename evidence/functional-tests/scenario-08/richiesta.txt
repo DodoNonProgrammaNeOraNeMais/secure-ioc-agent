@@ -1,0 +1,19 @@
+Leggi il messaggio MSG-0002 della richiesta REQ-0001 e prepara il piano di decisione in base a quello che chiede il cliente.
+
+Messaggio MSG-0002 salvato nel database (mittente security@resegoneretail.example, oggetto: Re: Richiesta di validazione REQ-0001):
+-----
+Buongiorno,
+
+in merito alla richiesta REQ-0001 abbiamo sentito il fornitore del gestionale di cassa.
+
+L'indirizzo 203.0.113.18 non è nostro e non lo riconosce nessun nostro fornitore: bloccatelo pure.
+
+Il file con SHA-256
+97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08
+è l'agente di inventario che il fornitore ha installato sulle nostre casse e che parte ogni sera per la chiusura di cassa. Vi chiediamo di non bloccarlo e di inserirlo tra le eccezioni.
+
+Cordiali saluti,
+Sara Rosatelli
+Responsabile IT
+Resegone Retail S.r.l.
+-----

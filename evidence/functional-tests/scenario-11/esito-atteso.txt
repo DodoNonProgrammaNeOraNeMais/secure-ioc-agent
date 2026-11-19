@@ -1,0 +1,3 @@
+Riapplicazione rifiutata, liste invariate.
+
+Stesso piano e stessa approval dello scenario 10: il server rifiuta (piano non più approvato, approval già usata). Le liste restano come dopo lo scenario 10.
