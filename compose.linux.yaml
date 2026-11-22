@@ -1,0 +1,43 @@
+# Linux with Docker Engine (not Docker Desktop), Unsloth Studio on 127.0.0.1:8888.
+#
+#   docker compose -f compose.yaml -f compose.linux.yaml --profile console up -d
+#
+# On Docker Engine host.docker.internal is the address of the Docker bridge, and
+# a model listening only on the host loopback cannot be reached from there.
+# "model-relay" runs in the network of the host and connects to 127.0.0.1:8888;
+# it talks to the gateway through a UNIX socket on the "model-socket" volume.
+# No TCP port is opened on any interface of the host: only the containers that
+# mount that volume (model-relay and gateway) can reach the model, and they
+# still need the key. The volume is a tmpfs owned by the unprivileged user of
+# both relays, so the socket never reaches the disk.
+# Not for Docker Desktop: there "host" is the Docker virtual machine, not the
+# computer, and compose.yaml alone already reaches the model.
+
+services:
+  model-relay:
+    image: alpine/socat
+    profiles: ["agent", "console", "console-agent"]
+    network_mode: host
+    user: "65534:65534"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    restart: unless-stopped
+    volumes:
+      - model-socket:/relay
+    command: ["UNIX-LISTEN:/relay/model.sock,fork,unlink-early,perm=0600", "TCP:127.0.0.1:8888"]
+
+  gateway:
+    depends_on: ["model-relay"]
+    environment:
+      - MODEL_TARGET=UNIX-CONNECT:/relay/model.sock
+    volumes:
+      - model-socket:/relay:ro
+
+volumes:
+  model-socket:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "uid=65534,gid=65534,mode=0700,size=1m"

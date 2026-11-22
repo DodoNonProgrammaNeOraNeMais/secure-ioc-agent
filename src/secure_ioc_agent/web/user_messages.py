@@ -382,6 +382,13 @@ _TRANSLATIONS: tuple[tuple[str, _Template], ...] = (
         "Il database deve essere un file .db, .sqlite o .sqlite3.",
     ),
     (
+        r"Database schema is incomplete: missing tables (?P<tables>[\w, ]+)",
+        ("Il database non è pronto: mancano le tabelle {tables}. Il server "
+        "di lettura non crea tabelle: crearle prima con setup, con i comandi "
+        "di seed o avviando un componente che scrive (agente, server di "
+        "pianificazione o di applicazione)."),
+    ),
+    (
         r"Database file does not exist",
         "Il file del database indicato con --database non esiste.",
     ),

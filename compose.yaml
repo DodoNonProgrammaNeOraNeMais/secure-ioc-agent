@@ -1,29 +1,72 @@
-# Secure IOC Agent: un container per ogni server MCP (privilegio minimo).
-# Il server di lettura monta il database in sola lettura.
-# Il modello linguistico non è incluso: gira sul computer ospite (Unsloth Studio, porta 8888).
-# Il servizio "agent" lo raggiunge tramite un inoltro locale: per il codice l'endpoint resta
-# http://127.0.0.1:8888/v1, quindi la regola "solo loopback" del provider non viene modificata.
+# Secure IOC Agent in Docker: one container per MCP server (least privilege),
+# the three web consoles and the agent, all on one named volume.
+#
+# The language model is not included: it runs on the host (Unsloth Studio,
+# port 8888). The "gateway" container owns the network used by the consoles
+# and by the agent and relays 127.0.0.1:8888 to the host, so for the code the
+# endpoint stays http://127.0.0.1:8888/v1 and the "loopback only" rule of the
+# provider is unchanged. On Linux with Docker Engine, add compose.linux.yaml.
+#
+# Consoles (profile "console"):
+#   docker compose --profile console build
+#   docker compose run --rm setup
+#   docker compose --profile console up -d          -> http://127.0.0.1:8801-8803
+#   docker compose run --rm console-agent --audit-log ... --run-id ... --request "..."
+#   docker compose --profile console down
+#
+# Named volume only (no bind mount of host folders), no shell script stored in
+# the repository: every command is written here.
 
 x-app: &app
   image: secure-ioc-agent
   build: .
 
-# Tutti i servizi applicativi: nessuna capability Linux e nessun aumento di privilegi
-# (un programma lanciato nel container non può ottenere più diritti di chi lo avvia).
+# Every application service: no Linux capability and no privilege escalation
+# (a program started in the container cannot gain more rights than its caller).
 x-base-hardening: &base-hardening
   cap_drop: ["ALL"]
   security_opt: ["no-new-privileges:true"]
 
-# I tre server MCP comunicano solo via stdio: nessuna rete, nessuna capability,
-# file system del container in sola lettura.
+# The three MCP servers talk only over stdio: no network, no capability,
+# read-only file system of the container.
 x-mcp-hardening: &mcp-hardening
   <<: *base-hardening
   read_only: true
   network_mode: "none"
 
+# Web consoles: network of the gateway (they listen on 127.0.0.1 inside it, the
+# only address the code accepts), read-only file system, writable volume and
+# /tmp only. When the gateway is restarted by Compose, the consoles restart
+# too and join its new network.
+x-console: &console
+  <<: [*app, *base-hardening]
+  profiles: ["console"]
+  network_mode: "service:gateway"
+  depends_on:
+    gateway:
+      condition: service_started
+      restart: true
+  read_only: true
+  tmpfs: ["/tmp"]
+  restart: unless-stopped
+  volumes:
+    - ioc-data:/data
+
+# Model variables of the agent and of the simulator. The key has no value: it
+# is taken from the session that runs docker compose, never written here.
+x-model-environment: &model-environment
+  environment:
+    - SECURE_IOC_QWEN_BASE_URL=http://127.0.0.1:8888/v1
+    - SECURE_IOC_QWEN_MODEL=unsloth/Qwen3.5-9B-GGUF
+    - SECURE_IOC_QWEN_API_KEY
+
 services:
+  # Profiles of their own for the one-shot services (tests, setup,
+  # console-agent): "up" never starts them, "docker compose run <service>"
+  # activates the profile of the service it names.
   tests:
     <<: *app
+    profiles: ["tests"]
     command: ["python", "-m", "pytest", "-q"]
 
   seed:
@@ -46,16 +89,16 @@ services:
     <<: [*app, *mcp-hardening]
     profiles: ["mcp"]
     stdin_open: true
+    # Read-only volume: the read server never creates tables, it checks them.
     volumes:
       - ioc-data:/data:ro
     command: ["python", "-m", "secure_ioc_agent.mcp_server.read_stdio", "--database", "/data/demo.db"]
 
-  # Il server di pianificazione deve montare il database in scrittura: create_decision_plan
-  # inserisce il piano (in attesa di approvazione), all'avvio viene verificato lo schema e
-  # SQLite, per scrivere, crea accanto al file del database il proprio journal. Con il
-  # volume in sola lettura nessun piano potrebbe essere creato. L'unica scrittura nel codice
-  # di questo server è l'inserimento del piano: le liste di blocco e di eccezione le modifica
-  # solo mcp-apply, dopo l'approvazione umana.
+  # The plan server must mount the database for writing: create_decision_plan
+  # inserts the plan (awaiting approval), the schema is checked at start-up and
+  # SQLite, to write, creates its journal next to the database file. The only
+  # write of this server is the insertion of the plan: the block and exception
+  # lists are changed only by mcp-apply, after the human approval.
   mcp-plan:
     <<: [*app, *mcp-hardening]
     profiles: ["mcp"]
@@ -72,25 +115,128 @@ services:
       - ioc-data:/data
     command: ["python", "-m", "secure_ioc_agent.mcp_server.apply_stdio", "--database", "/data/demo.db"]
 
-  qwen-forwarder:
+  # Owns the network shared by consoles and agent. The console ports are
+  # published on the host loopback only. Inside the shared network each console
+  # listens on 127.0.0.1:<port>; socat listens on the container's own interface
+  # at the same port and relays to 127.0.0.1:<port>, so the bytes (Host and
+  # Origin headers included) reach the console unchanged. 127.0.0.1:8888 is
+  # relayed to the model ($$MODEL_TARGET, replaced on Linux by compose.linux.yaml).
+  gateway:
     image: alpine/socat
-    profiles: ["agent"]
-    command: ["tcp-listen:8888,fork,reuseaddr,bind=127.0.0.1", "tcp:host.docker.internal:8888"]
+    profiles: ["agent", "console", "console-agent"]
+    user: "65534:65534"
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    restart: unless-stopped
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      - MODEL_TARGET=TCP:host.docker.internal:8888
+    ports:
+      - "127.0.0.1:8801:8801"
+      - "127.0.0.1:8802:8802"
+      - "127.0.0.1:8803:8803"
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -eu
+        ip="$$(hostname -i | cut -d ' ' -f 1)"
+        echo "gateway: $$ip:8801-8803 -> 127.0.0.1, 127.0.0.1:8888 -> $$MODEL_TARGET"
+        pids=""
+        for port in 8801 8802 8803; do
+          socat "TCP-LISTEN:$$port,bind=$$ip,fork,reuseaddr" "TCP:127.0.0.1:$$port" &
+          pids="$$pids $$!"
+        done
+        socat "TCP-LISTEN:8888,bind=127.0.0.1,fork,reuseaddr" "$$MODEL_TARGET" &
+        pids="$$pids $$!"
+        # Exit as soon as one relay stops, so that the failure is visible
+        # (busybox sh has no "wait -n": the relays are polled instead).
+        while true; do
+          for pid in $$pids; do
+            if ! kill -0 "$$pid" 2>/dev/null; then
+              echo "gateway: relay $$pid stopped" >&2
+              exit 1
+            fi
+          done
+          sleep 2
+        done
 
-  agent:
+  # Runs once: console database, log and mail folders, two named accounts.
+  # Passwords are typed in the terminal (getpass needs a TTY), never passed as
+  # argument or variable. On a volume already prepared it stops at the first
+  # step with a clear message and changes nothing.
+  setup:
     <<: [*app, *base-hardening]
-    profiles: ["agent"]
-    network_mode: "service:qwen-forwarder"
-    depends_on: ["qwen-forwarder"]
+    profiles: ["setup"]
+    network_mode: "none"
     stdin_open: true
     tty: true
     volumes:
       - ioc-data:/data
-    environment:
-      - SECURE_IOC_QWEN_BASE_URL=http://127.0.0.1:8888/v1
-      - SECURE_IOC_QWEN_MODEL=unsloth/Qwen3.5-9B-GGUF
-      - SECURE_IOC_QWEN_API_KEY   # senza valore: presa dalla sessione, mai scritta nel file
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        set -eu
+        # Checked before writing anything: without a terminal the passwords
+        # could not be asked and the volume would stay half prepared.
+        if [ ! -t 0 ]; then
+          echo "Errore: setup chiede le password nel terminale: avviarlo senza -T, da un terminale interattivo. Nessuna modifica fatta." >&2
+          exit 1
+        fi
+        if [ -e /data/console-demo.db ] || [ -e /data/auth.db ]; then
+          echo "Errore: il volume contiene già il database delle console o gli account: setup non modifica nulla." >&2
+          echo "Altri account: docker compose run --rm --entrypoint python setup -m secure_ioc_agent.cli.manage_accounts --auth-database /data/auth.db add --user-id ... --name \"...\" --role ..." >&2
+          exit 1
+        fi
+        python -m secure_ioc_agent.cli.seed_console_demo --database /data/console-demo.db
+        mkdir -p /data/logs /data/mail
+        echo "Account AN-PRESOLANA (analista, Giulia Presolana)"
+        python -m secure_ioc_agent.cli.manage_accounts --auth-database /data/auth.db add --user-id AN-PRESOLANA --name "Giulia Presolana" --role ANALYST
+        echo "Account OP-GRIGNONE (operatore, Carlo Grignone)"
+        python -m secure_ioc_agent.cli.manage_accounts --auth-database /data/auth.db add --user-id OP-GRIGNONE --name "Carlo Grignone" --role OPERATOR
+
+  analyst:
+    <<: *console
+    command: ["python", "-m", "secure_ioc_agent.cli.run_console", "analyst",
+              "--database", "/data/console-demo.db", "--auth-database", "/data/auth.db",
+              "--log-dir", "/data/logs"]
+
+  operator:
+    <<: *console
+    command: ["python", "-m", "secure_ioc_agent.cli.run_console", "operator",
+              "--database", "/data/console-demo.db", "--auth-database", "/data/auth.db",
+              "--log-dir", "/data/logs", "--agent-command", "docker"]
+
+  simulator:
+    <<: [*console, *model-environment]
+    command: ["python", "-m", "secure_ioc_agent.cli.run_console", "simulator", "--demo",
+              "--database", "/data/console-demo.db", "--auth-database", "/data/auth.db",
+              "--log-dir", "/data/logs", "--mail-dir", "/data/mail"]
+
+  # Agent on the demo database of the tools (seed, approve).
+  agent:
+    <<: [*app, *base-hardening, *model-environment]
+    profiles: ["agent"]
+    network_mode: "service:gateway"
+    depends_on: ["gateway"]
+    stdin_open: true
+    tty: true
+    volumes:
+      - ioc-data:/data
     entrypoint: ["python", "-m", "secure_ioc_agent.cli.run_agent", "--database", "/data/demo.db"]
+
+  # Agent on the database of the consoles: the operator console shows the
+  # command for this service after an approval.
+  console-agent:
+    <<: [*app, *base-hardening, *model-environment]
+    profiles: ["console-agent"]
+    network_mode: "service:gateway"
+    depends_on: ["gateway"]
+    stdin_open: true
+    tty: true
+    volumes:
+      - ioc-data:/data
+    entrypoint: ["python", "-m", "secure_ioc_agent.cli.run_agent", "--database", "/data/console-demo.db"]
 
 volumes:
   ioc-data:

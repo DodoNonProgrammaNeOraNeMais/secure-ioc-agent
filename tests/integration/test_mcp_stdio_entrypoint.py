@@ -14,6 +14,7 @@ from secure_ioc_agent.backend.models import (
     ValidationRequest,
     ValidationRequestStatus,
 )
+from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.mcp_server.read_stdio import (
     build_database_url,
     create_stdio_server,
@@ -59,6 +60,10 @@ async def test_stdio_server_factory_exposes_only_read_tool(
     del anyio_backend
 
     database_path = tmp_path / "secure-ioc-agent.db"
+    # The read server never creates tables: a writing component does.
+    engine = create_sqlite_engine(build_database_url(str(database_path)))
+    create_database_schema(engine)
+    engine.dispose()
     server = create_stdio_server(str(database_path))
 
     async with Client(server) as client:
@@ -81,13 +86,14 @@ async def test_stdio_server_reads_persisted_database(
     del anyio_backend
 
     database_path = tmp_path / "secure-ioc-agent.db"
-    server = create_stdio_server(str(database_path))
 
     database_url = build_database_url(
         str(database_path)
     )
 
+    # The read server never creates tables: a writing component does.
     sqlite_engine: Engine = create_sqlite_engine(database_url)
+    create_database_schema(sqlite_engine)
     session_factory = create_session_factory(sqlite_engine)
 
     customer = Customer(
@@ -104,6 +110,8 @@ async def test_stdio_server_reads_persisted_database(
     with session_factory() as session:
         session.add(validation_request)
         session.commit()
+
+    server = create_stdio_server(str(database_path))
 
     async with Client(server) as client:
         result = await client.call_tool(

@@ -1,6 +1,6 @@
 """Central registration and creation of the complete database schema."""
 
-from sqlalchemy import Engine
+from sqlalchemy import Engine, inspect
 
 from secure_ioc_agent.backend.decision_plans import DecisionPlan
 from secure_ioc_agent.backend.models import (
@@ -48,3 +48,36 @@ def create_database_schema(engine: Engine) -> None:
         )
 
     Base.metadata.create_all(engine)
+
+
+# Tables read by the tools of the read MCP server. That server never
+# creates tables: it only checks that these exist (see require_tables).
+READ_SERVER_TABLES = frozenset(
+    model.__tablename__
+    for model in (
+        Customer,
+        CustomerContact,
+        ValidationRequest,
+        IndicatorRecord,
+        RequestIndicator,
+        ReceivedMessage,
+        BlocklistEntry,
+        ExceptionEntry,
+    )
+)
+
+
+class DatabaseSchemaError(RuntimeError):
+    """Raised when a database lacks tables that a component needs."""
+
+
+def require_tables(engine: Engine, tables: frozenset[str]) -> None:
+    """Check that every table exists; never create or change anything."""
+    existing = set(inspect(engine).get_table_names())
+    missing = sorted(tables - existing)
+
+    if missing:
+        raise DatabaseSchemaError(
+            "Database schema is incomplete: missing tables "
+            + ", ".join(missing)
+        )
