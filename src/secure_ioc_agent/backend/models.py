@@ -403,3 +403,79 @@ class ReceivedMessage(Base):
     validation_request: Mapped[ValidationRequest | None] = relationship(
         back_populates="received_messages",
     )
+
+class RequestEmail(Base):
+    """Email sent to the customer for one validation request.
+
+    Written in the transaction that marks the request SENT, with the
+    text of the message as sent. ``sent_by`` is the console account that
+    created the request (accounts live in the separate authentication
+    database, so it is not a foreign key); ``signer_name`` and
+    ``signer_title`` are the signature printed at the end of the text.
+    The table was added after the first release: readers that cannot
+    create it treat it as absent (``request_emails.load_request_email``).
+    """
+
+    __tablename__ = "request_emails"
+
+    __table_args__ = (
+        CheckConstraint(
+            "length(trim(sender)) > 0",
+            name="ck_request_emails_sender_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(recipient)) > 0",
+            name="ck_request_emails_recipient_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(subject)) > 0",
+            name="ck_request_emails_subject_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(body_text)) > 0",
+            name="ck_request_emails_body_not_blank",
+        ),
+        CheckConstraint(
+            "length(trim(signer_name)) > 0",
+            name="ck_request_emails_signer_not_blank",
+        ),
+    )
+
+    request_id: Mapped[str] = mapped_column(
+        ForeignKey(
+            "validation_requests.id",
+            ondelete="RESTRICT",
+        ),
+        primary_key=True,
+    )
+    sender: Mapped[str] = mapped_column(
+        String(254),
+        nullable=False,
+    )
+    recipient: Mapped[str] = mapped_column(
+        String(254),
+        nullable=False,
+    )
+    subject: Mapped[str] = mapped_column(
+        String(500),
+        nullable=False,
+    )
+    body_text: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+    )
+    sent_at: Mapped[datetime] = mapped_column(
+        nullable=False,
+    )
+    sent_by: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+    )
+    signer_name: Mapped[str] = mapped_column(
+        String(60),
+        nullable=False,
+    )
+    signer_title: Mapped[str] = mapped_column(
+        String(40),
+        nullable=False,
+    )

@@ -20,6 +20,7 @@ from secure_ioc_agent.backend.account_service import (
     create_account,
     disable_account,
     list_accounts,
+    normalize_display_name,
     unlock_account,
 )
 from secure_ioc_agent.backend.database import (
@@ -62,12 +63,19 @@ def add_account(
     session_factory: sessionmaker[Session],
     user_id: str,
     role: str,
+    display_name: str,
     password_prompt: PasswordPrompt | None = None,
     now: datetime | None = None,
 ) -> AccountSummary:
-    """Ask the password twice and create one account."""
+    """Check the name, ask the password twice and create one account.
+
+    The name is checked first: a wrong name does not cost the user the
+    typing of the password.
+    """
     if password_prompt is None:
         password_prompt = prompt_hidden
+
+    validated_name = normalize_display_name(display_name)
 
     first = password_prompt(
         f"Password (almeno {MIN_PASSWORD_LENGTH} caratteri): "
@@ -85,6 +93,7 @@ def add_account(
                 role=role,
                 password=first,
                 now=now if now is not None else datetime.now(UTC),
+                display_name=validated_name,
             )
             session.commit()
         except Exception:
@@ -140,7 +149,7 @@ def format_account_lines(
     """Return one printable line per account, without hash or salt."""
     header = (
         "USER ID              RUOLO     ATTIVO  FALLITI  "
-        "BLOCCATO FINO A            ULTIMO ACCESSO"
+        "BLOCCATO FINO A            ULTIMO ACCESSO             NOME"
     )
     lines = [header]
 
@@ -152,7 +161,8 @@ def format_account_lines(
                 f"{'si' if account.active else 'no':<7} "
                 f"{account.failed_attempts:<8} "
                 f"{_format_time(account.locked_until):<26} "
-                f"{_format_time(account.last_login_at)}"
+                f"{_format_time(account.last_login_at):<26} "
+                f"{account.display_name or '-'}"
             )
         )
 
@@ -188,6 +198,12 @@ def parse_arguments(
         help="Create one account; the password is asked interactively.",
     )
     add_parser.add_argument("--user-id", required=True)
+    add_parser.add_argument(
+        "--name",
+        required=True,
+        help="Name and surname shown in the consoles and in the signature "
+        "of the request emails, for example \"Marta Ferretti\".",
+    )
     add_parser.add_argument(
         "--role",
         required=True,
@@ -231,10 +247,13 @@ def main(argv: Sequence[str] | None = None) -> None:
                 session_factory,
                 user_id=arguments.user_id,
                 role=arguments.role,
+                display_name=arguments.name,
             )
             print(
-                f"Account creato: {summary.user_id} "
-                f"({summary.role.value})"
+                printable_for_console(
+                    f"Account creato: {summary.user_id} "
+                    f"({summary.role.value}), {summary.display_name}"
+                )
             )
         elif arguments.command == "disable":
             summary = set_account_disabled(

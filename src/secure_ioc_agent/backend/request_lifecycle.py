@@ -3,9 +3,14 @@
 A request is CREATED, becomes SENT when the email to the customer has
 been written (``sent_at`` set from the server clock), can be marked
 AWAITING_RESPONSE while the customer's answer is pending or incomplete,
-and is CLOSED once its decisions are applied. Requests created before
-SENT was in use go directly from CREATED to AWAITING_RESPONSE: that
-transition stays valid.
+and becomes CLOSED automatically: the application of a plan closes it,
+in the same transaction, when every indicator of the request has an
+applied block or exception, counting all its applied plans
+(``plan_application_service``). While one indicator is still pending or
+has no decision the request stays open. A CLOSED request has no
+transition left: no new plan can be created or applied for it.
+Requests created before SENT was in use go directly from CREATED to
+AWAITING_RESPONSE: that transition stays valid.
 """
 
 from datetime import UTC, datetime

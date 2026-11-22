@@ -55,6 +55,8 @@ class PlanApplicationToolOutput(BaseModel):
     request_id: str
     customer_id: str
     new_request_version: int
+    request_status: str
+    request_closed: bool
     applied_at: str
     operation_count: int
     operations: tuple[AppliedOperationToolOutput, ...]
@@ -221,6 +223,8 @@ def _to_tool_output(
         request_id=result.request_id,
         customer_id=result.customer_id,
         new_request_version=result.new_request_version,
+        request_status=result.request_status,
+        request_closed=result.request_closed,
         applied_at=result.applied_at.isoformat(),
         operation_count=len(result.operations),
         operations=tuple(

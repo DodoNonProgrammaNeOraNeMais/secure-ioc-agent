@@ -37,6 +37,10 @@ from secure_ioc_agent.backend.models import (
     ReceivedMessage,
     ValidationRequest,
 )
+from secure_ioc_agent.backend.request_emails import (
+    EmailSigner,
+    record_request_email,
+)
 from secure_ioc_agent.backend.request_lifecycle import OPEN_REQUEST_STATUSES
 from secure_ioc_agent.backend.validation_request_service import (
     CreatedValidationRequest,
@@ -50,6 +54,7 @@ from secure_ioc_agent.backend.validation_request_service import (
 )
 from secure_ioc_agent.cli.seed_console_demo import DEMO_SIGNATORIES, DemoSignatory
 from secure_ioc_agent.demo.mailbox import (
+    COMPANY_SENDER,
     MailboxError,
     MailFolder,
     SimulatedMailbox,
@@ -57,7 +62,9 @@ from secure_ioc_agent.demo.mailbox import (
     build_request_email,
     parse_email,
     reply_subject,
+    request_email_body,
     request_id_from_subject,
+    request_subject,
 )
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock
 
@@ -116,6 +123,7 @@ def create_and_send_request(
     audit_log: ConsoleAuditLog,
     clock: Clock,
     user_id: str,
+    signer: EmailSigner,
     customer_id: object,
     indicator_text: object,
     raw_actions: Mapping[str, object],
@@ -123,6 +131,10 @@ def create_and_send_request(
     acknowledged_rejections: object,
 ) -> SentRequest:
     """Create a request, write its email to outbox/ and mark it SENT.
+
+    The email is signed by ``signer`` (the account that creates the
+    request) and stored in the database in the same transaction, with
+    the text written to the .eml file.
 
     When lines of the list are discarded, the user must have seen them:
     ``acknowledged_rejections`` must state their number, as counted again
@@ -144,6 +156,7 @@ def create_and_send_request(
                 audit_log=audit_log,
                 now=now,
                 user_id=user_id,
+                signer=signer,
                 customer_id=customer_id,
                 note=note,
                 parsed=parsed,
@@ -169,6 +182,7 @@ def _create_and_send_once(
     audit_log: ConsoleAuditLog,
     now: datetime,
     user_id: str,
+    signer: EmailSigner,
     customer_id: object,
     note: object,
     parsed: IndicatorListParseResult,
@@ -178,7 +192,7 @@ def _create_and_send_once(
     written: list[tuple[Path, str]] = []
 
     def send(created: CreatedValidationRequest) -> None:
-        data = build_request_email(created, now)
+        data = build_request_email(created, now, signer)
         path = mailbox.write_new(MailFolder.OUTBOX, created.request_id, data)
         written.append((path, sha256(data).hexdigest()))
 
@@ -193,6 +207,17 @@ def _create_and_send_once(
                 send=send,
             )
             path, eml_hash = written[0]
+            record_request_email(
+                session=session,
+                request_id=created.request_id,
+                sender=COMPANY_SENDER,
+                recipient=created.recipient_email,
+                subject=request_subject(created.request_id),
+                body_text=request_email_body(created, signer),
+                sent_at=now,
+                sent_by=user_id,
+                signer=signer,
+            )
             audit_log.record(
                 AuditEventType.VALIDATION_REQUEST_CREATED,
                 success=True,

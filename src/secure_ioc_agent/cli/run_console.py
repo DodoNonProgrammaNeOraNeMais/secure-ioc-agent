@@ -36,7 +36,9 @@ from secure_ioc_agent.backend.operator_accounts import (
     ConsoleKind,
     create_auth_schema,
 )
+from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.mcp_server.read_stdio import build_database_url
+from secure_ioc_agent.web.agent_command import AgentCommandStyle
 from secure_ioc_agent.web.analyst_app import create_analyst_app
 from secure_ioc_agent.web.operator_app import create_operator_app
 from secure_ioc_agent.web.settings import (
@@ -67,6 +69,10 @@ DEMO_REQUIRED_MESSAGE = (
     "il simulatore è uno strumento dimostrativo fuori dal sistema: "
     "avviarlo esplicitamente con --demo"
 )
+AGENT_COMMAND_OPERATOR_ONLY_MESSAGE = (
+    "--agent-command vale solo per la console operatore"
+)
+AGENT_COMMAND_CHOICE_MESSAGE = "--agent-command accetta powershell o docker"
 DEMO_DATABASE_REQUIRED_MESSAGE = (
     "il simulatore parte solo su un database dimostrativo creato con "
     "seed_console_demo: il database indicato non ha il marcatore "
@@ -92,6 +98,7 @@ def build_console_app(
     mail_directory: str = DEFAULT_MAIL_DIR,
     qwen_model: str | None = None,
     ministral_model: str | None = None,
+    agent_command: str | None = None,
 ) -> tuple[FastAPI, ConsoleSettings]:
     """Validate the settings and create the application of one console.
 
@@ -107,6 +114,7 @@ def build_console_app(
     if kind is not ConsoleKind.SIMULATOR and demo:
         raise ConsoleSettingsError("--demo vale solo per il simulatore")
 
+    command_style = _agent_command_style(kind, agent_command)
     settings = ConsoleSettings(kind=kind, port=port, host=host)
     ConsoleSettings(kind=ConsoleKind.OPERATOR, port=operator_port)
     ConsoleSettings(kind=ConsoleKind.ANALYST, port=analyst_port)
@@ -142,6 +150,12 @@ def build_console_app(
         if kind is ConsoleKind.SIMULATOR and database_id is None:
             data_engine.dispose()
             raise ConsoleSettingsError(DEMO_DATABASE_ID_REQUIRED_MESSAGE)
+
+        if kind is ConsoleKind.SIMULATOR:
+            # The simulator stores the request emails: on a demo database
+            # created by an earlier version their table is added here.
+            # Only missing tables are created, no row is changed.
+            create_database_schema(data_engine)
 
     data_session_factory = create_session_factory(data_engine)
 
@@ -204,9 +218,27 @@ def build_console_app(
             analyst_port=analyst_port,
             agent_database=database,
             agent_log_directory=log_directory,
+            agent_command_style=command_style,
         ),
         settings,
     )
+
+
+def _agent_command_style(
+    kind: ConsoleKind,
+    agent_command: str | None,
+) -> AgentCommandStyle:
+    """Return the style of the agent command shown after an approval."""
+    if agent_command is None:
+        return AgentCommandStyle.POWERSHELL
+
+    if kind is not ConsoleKind.OPERATOR:
+        raise ConsoleSettingsError(AGENT_COMMAND_OPERATOR_ONLY_MESSAGE)
+
+    try:
+        return AgentCommandStyle(agent_command)
+    except ValueError as exc:
+        raise ConsoleSettingsError(AGENT_COMMAND_CHOICE_MESSAGE) from exc
 
 
 def parse_arguments(
@@ -245,6 +277,14 @@ def parse_arguments(
         "--ministral-model",
         default=None,
         help="Simulator only: model ID of the Ministral-3-8B entry.",
+    )
+    parser.add_argument(
+        "--agent-command",
+        choices=[style.value for style in AgentCommandStyle],
+        default=None,
+        help="Operator only: terminal of the agent command shown after an "
+        "approval, powershell (default, run_agent on the host) or docker "
+        "(docker compose run console-agent).",
     )
     parser.add_argument(
         "--database",
@@ -314,6 +354,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             mail_directory=arguments.mail_dir,
             qwen_model=arguments.qwen_model,
             ministral_model=arguments.ministral_model,
+            agent_command=arguments.agent_command,
         )
     except (ConsoleSettingsError, TypeError, ValueError) as exc:
         print(

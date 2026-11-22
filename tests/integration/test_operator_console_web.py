@@ -78,6 +78,7 @@ from secure_ioc_agent.cli.approve_plan import (
 )
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.mcp_server.input_limits import NEW_IDENTIFIER_PATTERN
+from secure_ioc_agent.web.agent_command import AgentCommandStyle
 from secure_ioc_agent.web.operator_app import new_approval_id
 
 XSS_NAME = "<script>alert('cliente')</script> S.r.l."
@@ -1102,3 +1103,42 @@ def test_approval_cli_main_always_audits(
     assert '"event":"PLAN_DECISION_RECORDED"' in text
     assert '"approval_id":"APR-0001"' in text
     assert '"channel":"CLI"' in text
+
+
+def test_outcome_shows_the_powershell_command_by_default(tmp_path: Path) -> None:
+    _environment, client, _payload_hash = prepared(tmp_path)
+    assert submit(client, decision_form(client)).status_code == 303
+
+    outcome = client.get(f"/plans/{PLAN_ID}/outcome").text
+
+    assert "Comando per l'agente (PowerShell)" in outcome
+    assert "python -m secure_ioc_agent.cli.run_agent `" in outcome
+    assert "docker compose" not in outcome
+
+
+def test_outcome_shows_one_docker_line_when_configured(tmp_path: Path) -> None:
+    environment = create_console_environment(tmp_path)
+    payload_hash = seed_plan(environment)
+    client = make_client(
+        environment.operator_app(
+            agent_command_style=AgentCommandStyle.DOCKER,
+            agent_database="/data/console-demo.db",
+            agent_log_directory="/data/logs",
+        ),
+        OPERATOR_ORIGIN,
+    )
+    assert log_in(client, OPERATOR_ORIGIN, OPERATOR_ID, OPERATOR_PASSWORD).status_code == 303
+    assert submit(client, decision_form(client)).status_code == 303
+
+    outcome = client.get(f"/plans/{PLAN_ID}/outcome").text
+    command = re.search(r'<pre class="terminal">(.*?)</pre>', outcome, re.DOTALL)
+
+    assert "Comando per l'agente (Docker)" in outcome
+    assert command is not None
+    assert "\n" not in command.group(1)
+    assert command.group(1).startswith(
+        "docker compose run --rm console-agent --audit-log /data/logs/agent-PLAN-0001-"
+    )
+    assert f"e hash {payload_hash}&#34;" in command.group(1)
+    assert "run_agent" not in outcome
+    assert "PowerShell" not in outcome

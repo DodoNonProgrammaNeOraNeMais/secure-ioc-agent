@@ -29,8 +29,13 @@ from secure_ioc_agent.backend.operator_accounts import (
     create_auth_schema,
 )
 from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.web.agent_command import AgentCommandStyle
 from secure_ioc_agent.web.analyst_app import create_analyst_app
-from secure_ioc_agent.web.operator_app import create_operator_app
+from secure_ioc_agent.web.operator_app import (
+    DEFAULT_AGENT_DATABASE,
+    DEFAULT_AGENT_LOG_DIRECTORY,
+    create_operator_app,
+)
 from secure_ioc_agent.web.settings import ConsoleSettings
 
 ANALYST_PORT = 8801
@@ -143,7 +148,12 @@ class ConsoleEnvironment:
             clock=self.clock,
         )
 
-    def operator_app(self) -> FastAPI:
+    def operator_app(
+        self,
+        agent_command_style: AgentCommandStyle = AgentCommandStyle.POWERSHELL,
+        agent_database: str = DEFAULT_AGENT_DATABASE,
+        agent_log_directory: str = DEFAULT_AGENT_LOG_DIRECTORY,
+    ) -> FastAPI:
         return create_operator_app(
             settings=ConsoleSettings(
                 kind=ConsoleKind.OPERATOR,
@@ -153,6 +163,9 @@ class ConsoleEnvironment:
             data_session_factory=self.data_session_factory,
             audit_log=self.audit_log(ConsoleKind.OPERATOR),
             clock=self.clock,
+            agent_database=agent_database,
+            agent_log_directory=agent_log_directory,
+            agent_command_style=agent_command_style,
         )
 
 

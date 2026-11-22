@@ -163,3 +163,48 @@ def test_run_summary_is_built_from_the_audit_of_the_run(tmp_path: Path) -> None:
     assert write_outcome_lines(tmp_path / "missing.jsonl", "RUN-1") == [
         UNREADABLE_AUDIT_LINE
     ]
+
+
+def test_run_summary_reports_the_closed_request(tmp_path: Path) -> None:
+    audit = tmp_path / "agent.jsonl"
+    audit.write_text(
+        "\n".join(
+            [
+                _event(
+                    "RUN-1",
+                    "TOOL_RESULT",
+                    "apply_approved_decision_plan",
+                    {
+                        "status": "SUCCEEDED",
+                        "result": {
+                            "plan_id": "PLAN-0007",
+                            "request_id": "REQ-0004",
+                            "request_status": "CLOSED",
+                            "request_closed": True,
+                        },
+                    },
+                ),
+                _event(
+                    "RUN-1",
+                    "TOOL_RESULT",
+                    "apply_approved_decision_plan",
+                    {
+                        "status": "SUCCEEDED",
+                        "result": {
+                            "plan_id": "PLAN-0008",
+                            "request_id": "REQ-0005",
+                            "request_status": "AWAITING_RESPONSE",
+                            "request_closed": False,
+                        },
+                    },
+                ),
+            ]
+        ),
+        encoding="ascii",
+    )
+
+    assert write_outcome_lines(audit, "RUN-1") == [
+        ("- Applicazione del piano: piano PLAN-0007 applicato alle liste; "
+         "richiesta REQ-0004 chiusa: ogni indicatore ha una decisione."),
+        "- Applicazione del piano: piano PLAN-0008 applicato alle liste.",
+    ]

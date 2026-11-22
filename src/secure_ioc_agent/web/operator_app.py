@@ -44,7 +44,10 @@ from secure_ioc_agent.mcp_server.input_limits import (
     MAX_LOOKUP_LENGTH,
     NEW_IDENTIFIER_PATTERN,
 )
-from secure_ioc_agent.web.agent_command import build_agent_command
+from secure_ioc_agent.web.agent_command import (
+    AgentCommandStyle,
+    build_agent_command,
+)
 from secure_ioc_agent.web.auth import SessionContext, tokens_match
 from secure_ioc_agent.web.core import (
     HOME_PATH,
@@ -139,6 +142,15 @@ def form_error(
     return None
 
 
+def duration_text(seconds: int) -> str:
+    """Return a duration in Italian: whole minutes, otherwise seconds."""
+    if seconds >= 60 and seconds % 60 == 0:
+        minutes = seconds // 60
+        return f"{minutes} minuto" if minutes == 1 else f"{minutes} minuti"
+
+    return f"{seconds} secondo" if seconds == 1 else f"{seconds} secondi"
+
+
 def new_approval_id() -> str:
     """Return a random approval ID in the project identifier format.
 
@@ -162,6 +174,7 @@ def create_operator_app(
     analyst_port: int = DEFAULT_PORTS[ConsoleKind.ANALYST],
     agent_database: str = DEFAULT_AGENT_DATABASE,
     agent_log_directory: str = DEFAULT_AGENT_LOG_DIRECTORY,
+    agent_command_style: AgentCommandStyle = AgentCommandStyle.POWERSHELL,
 ) -> FastAPI:
     """Create the operator console: only OPERATOR accounts can log in.
 
@@ -222,7 +235,7 @@ def create_operator_app(
                 "approval": approval,
                 "error": error,
                 "analyst_url": analyst_url,
-                "ttl_seconds": APPROVAL_TTL_SECONDS,
+                "ttl_text": duration_text(APPROVAL_TTL_SECONDS),
                 "approve_value": HumanApprovalDecision.APPROVE.value,
                 "deny_value": HumanApprovalDecision.DENY.value,
             },
@@ -285,6 +298,7 @@ def create_operator_app(
                         approval_id=approval.approval_id,
                         payload_hash=approval.payload_hash,
                         decided_at=approval.created_at,
+                        style=agent_command_style,
                     )
                     if granted
                     else None

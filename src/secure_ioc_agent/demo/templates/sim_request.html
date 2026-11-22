@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
 <h1>Nuova richiesta di validazione</h1>
-<p>Gli indicatori da far validare al cliente, come li invierebbe mountainsSecurity.</p>
+<p>Indicatori da far validare al cliente.</p>
 </div>
 {% if error %}
 <div role="alert" class="alert alert-error">{{ error }}</div>
@@ -21,7 +21,7 @@
 <option value="{{ customer.customer_id }}"{% if customer.customer_id == customer_id %} selected{% endif %}>{{ customer.customer_id }} · {{ customer.name }}{% if not customer.active %} (non attivo){% elif customer.recipient is none %} (nessun contatto valido){% endif %}</option>
 {% endfor %}
 </select>
-<span class="hint">Destinatario: il primo contatto autorizzato e valido ora del cliente.</span>
+<span class="hint">Destinatario: il contatto autorizzato del cliente.</span>
 </div>
 <div class="field">
 <label for="nota">Nota per il cliente (facoltativa, max {{ max_note }} caratteri)</label>
@@ -31,7 +31,7 @@
 <div class="field">
 <label for="ioc">Indicatori, uno per riga (max {{ max_indicators }})</label>
 <textarea id="ioc" name="ioc" class="textarea" rows="6" maxlength="{{ max_text }}" required>{{ indicator_text }}</textarea>
-<span class="hint">Accettati solo IPv4 e SHA-256, controllati con lo stesso validatore del sistema. Forme defanged ammesse (203[.]0[.]113[.]5). Domini, URL e altro vengono scartati.</span>
+<span class="hint">Solo indirizzi IPv4 e hash SHA-256.</span>
 </div>
 <div class="actions">
 <button type="submit" class="button" formnovalidate>Anteprima degli indicatori</button>
@@ -87,7 +87,7 @@
 <div class="actions">
 <button type="submit" formaction="/richiesta/crea" class="button button-primary"{% if not rows %} disabled{% endif %}>Crea richiesta e invia</button>
 </div>
-<p class="hint">Crea la richiesta in stato SENT e scrive l'email in uscita nella casella simulata. Se si modifica l'elenco, rifare l'anteprima prima di confermare: il server rilegge comunque tutto.</p>
+<p class="hint">Se si modifica l'elenco, rifare l'anteprima prima di inviare.</p>
 </div>
 </section>
 {% endif %}

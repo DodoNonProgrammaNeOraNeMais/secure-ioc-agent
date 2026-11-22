@@ -4,6 +4,7 @@ import pytest
 
 from secure_ioc_agent.cli.run_agent import agent_run_id
 from secure_ioc_agent.web.agent_command import (
+    AgentCommandStyle,
     build_agent_command,
     powershell_literal,
 )
@@ -75,3 +76,92 @@ def test_unexpected_identifiers_give_no_command(
         )
         is None
     )
+
+
+def test_docker_command_is_one_line_without_database() -> None:
+    command = build_agent_command(
+        database="/data/console-demo.db",
+        log_directory="/data/logs",
+        plan_id="PLAN-0003",
+        approval_id="APR-0123456789ABCDEF",
+        payload_hash=HASH,
+        decided_at=DECIDED_AT,
+        style=AgentCommandStyle.DOCKER,
+    )
+
+    assert command is not None
+    assert command.style is AgentCommandStyle.DOCKER
+    assert command.audit_log == "/data/logs/agent-PLAN-0003-174912.jsonl"
+    assert command.lines == (
+        (
+            "docker compose run --rm console-agent "
+            "--audit-log /data/logs/agent-PLAN-0003-174912.jsonl "
+            "--run-id AGENT-PLAN-0003-174912 "
+            '--request "Applica il piano PLAN-0003 con l\'approval '
+            f'APR-0123456789ABCDEF e hash {HASH}"'
+        ),
+    )
+    # Nothing that PowerShell or bash would expand or continue.
+    assert "`" not in command.text
+    assert "$" not in command.text
+    assert "\\" not in command.text
+
+
+@pytest.mark.parametrize(
+    "log_directory",
+    ["/data/logs dir", "/data/l'ogs", "/data/$(id)", r"C:\logs", "/data/`x`"],
+)
+def test_docker_command_refuses_unsafe_log_directory(log_directory: str) -> None:
+    assert (
+        build_agent_command(
+            database="/data/console-demo.db",
+            log_directory=log_directory,
+            plan_id="PLAN-0003",
+            approval_id="APR-0123456789ABCDEF",
+            payload_hash=HASH,
+            decided_at=DECIDED_AT,
+            style=AgentCommandStyle.DOCKER,
+        )
+        is None
+    )
+
+
+def test_powershell_command_keeps_posix_log_directory_separator() -> None:
+    command = build_agent_command(
+        database="/data/console-demo.db",
+        log_directory="/data/logs/",
+        plan_id="PLAN-0003",
+        approval_id="APR-0123456789ABCDEF",
+        payload_hash=HASH,
+        decided_at=DECIDED_AT,
+    )
+
+    assert command is not None
+    assert command.style is AgentCommandStyle.POWERSHELL
+    assert command.audit_log == "/data/logs/agent-PLAN-0003-174912.jsonl"
+    assert "--audit-log '/data/logs/agent-PLAN-0003-174912.jsonl' `" in command.text
+
+
+@pytest.mark.parametrize(
+    ("log_directory", "expected"),
+    [
+        ("logs", r"logs\agent-PLAN-0003-174912.jsonl"),
+        (r"C:\prove\logs\\", r"C:\prove\logs\agent-PLAN-0003-174912.jsonl"),
+        (r".\logs", r".\logs\agent-PLAN-0003-174912.jsonl"),
+    ],
+)
+def test_powershell_command_keeps_windows_paths(
+    log_directory: str,
+    expected: str,
+) -> None:
+    command = build_agent_command(
+        database=r"data\ioc.db",
+        log_directory=log_directory,
+        plan_id="PLAN-0003",
+        approval_id="APR-0123456789ABCDEF",
+        payload_hash=HASH,
+        decided_at=DECIDED_AT,
+    )
+
+    assert command is not None
+    assert command.audit_log == expected

@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
 <h1>Richiesta {{ detail.row.request_id }}</h1>
-<p>Indicatori inviati al cliente, risposta ricevuta e piani generati.</p>
+<p>Indicatori, corrispondenza e piani.</p>
 </div>
 <div class="card"><div class="card-body"><div class="facts">
 <div><div class="fact-label">Cliente</div><div>{{ detail.row.customer_name }}</div></div>
@@ -43,9 +43,25 @@
 {% endif %}
 </section>
 <section class="card">
-<div class="card-head"><h2>Risposta del cliente</h2></div>
-{% for message in detail.messages %}
+<div class="card-head"><h2>Corrispondenza</h2></div>
+{% for entry in detail.correspondence %}
+{% if entry.direction == "sent" %}
+{% set email = entry.email %}
 <div class="card-body">
+<p class="direction-line"><span class="badge badge-info">Inviata al cliente</span></p>
+<div class="facts">
+<div class="fact-wide"><div class="fact-label">Da</div><div class="mono">{{ email.sender }}</div></div>
+<div class="fact-wide"><div class="fact-label">A</div><div class="mono">{{ email.recipient }}</div></div>
+<div><div class="fact-label">Data</div><div class="mono">{{ email.sent_at | dt }}</div></div>
+<div><div class="fact-label">Inviata da</div><div>{{ email.signer_name }} · {{ email.signer_title }} <span class="mono">({{ email.sent_by }})</span></div></div>
+</div>
+<div><span class="fact-label">Oggetto</span><pre class="stored-text">{{ email.subject }}</pre></div>
+<div><span class="fact-label">Testo</span><pre class="stored-text">{{ email.body_text }}</pre></div>
+</div>
+{% else %}
+{% set message = entry.message %}
+<div class="card-body">
+<p class="direction-line"><span class="badge">Ricevuta dal cliente</span></p>
 <div class="facts">
 <div><div class="fact-label">Messaggio</div><div class="mono">{{ message.message_id }}</div></div>
 <div class="fact-wide"><div class="fact-label">Mittente</div><div class="mono">{{ message.sender }}</div></div>
@@ -56,9 +72,11 @@
 <div><span class="fact-label">Oggetto</span><pre class="stored-text">{{ message.subject }}</pre></div>
 <div><span class="fact-label">Testo</span><pre class="stored-text">{{ message.body_text }}</pre></div>
 </div>
-{% else %}
-<div class="empty">Nessun messaggio ricevuto per questa richiesta.</div>
+{% endif %}
 {% endfor %}
+{% if not detail.messages %}
+<div class="empty">Nessuna risposta ricevuta.</div>
+{% endif %}
 </section>
 <section class="card">
 <div class="card-head"><h2>Piani</h2></div>
@@ -101,12 +119,9 @@
 </div>
 {% endif %}
 {% endfor %}
-<p class="hint card-body">I piani si approvano o si negano nella console operatore.</p>
+<p class="hint card-body">I piani si approvano nella console operatore.</p>
 {% else %}
 <div class="empty">Nessun piano generato per questa richiesta.</div>
 {% endif %}
 </section>
-{% if detail.messages %}
-<p class="hint">Testi del cliente mostrati come dati: caratteri di controllo e bidirezionali neutralizzati, nessun HTML interpretato.</p>
-{% endif %}
 {% endblock %}

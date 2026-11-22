@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
 <h1>Casella simulata</h1>
-<p>Email in uscita verso i clienti e risposte consegnate al sistema. Nessun invio reale: i file .eml sono in <span class="mono">{{ mail_root }}</span>.</p>
+<p>Email inviate ai clienti e risposte ricevute.</p>
 </div>
 {% if outcome %}
 <div role="status" class="alert alert-ok">{{ outcome }}</div>
@@ -19,15 +19,13 @@
 <div class="card-head"><h2>Anteprima {{ selected_name }}</h2></div>
 <div class="card-body direction">
 {% if selected_folder == "outbox" %}
-<p class="direction-line"><span class="badge badge-info">in uscita</span> da <strong>mountainsSecurity</strong> a <strong>{{ selected_customer }}</strong>: la richiesta inviata al cliente.</p>
+<p class="direction-line"><span class="badge badge-info">Inviata al cliente</span> da <strong>mountainsSecurity</strong> a <strong>{{ selected_customer }}</strong></p>
 {% else %}
-<p class="direction-line"><span class="badge badge-info">in arrivo</span> da <strong>{{ selected_customer }}</strong> a <strong>mountainsSecurity</strong>: la risposta del cliente.</p>
+<p class="direction-line"><span class="badge">Ricevuta dal cliente</span> da <strong>{{ selected_customer }}</strong> a <strong>mountainsSecurity</strong></p>
 {% endif %}
 </div>
 {% if selected_mismatch %}
-<div class="card-body"><div role="alert" class="alert alert-error"><strong>File non corrispondente al messaggio registrato.</strong> Il file {{ selected_name }} nella casella è diverso dal messaggio che il sistema ha registrato con questo numero: qui sotto sono mostrati mittente, oggetto e testo registrati nel database, gli stessi che leggono l'agente e l'operatore.</div></div>
-{% elif selected_registered %}
-<div class="card-body"><p class="hint">Mittente, oggetto e testo come registrati nel database: sono quelli che leggono l'agente e l'operatore.</p></div>
+<div class="card-body"><div role="alert" class="alert alert-error"><strong>File non corrispondente al messaggio registrato.</strong> Il file {{ selected_name }} è diverso dal messaggio registrato con questo numero: sono mostrati mittente, oggetto e testo registrati.</div></div>
 {% elif selected_folder == "inbox" %}
 <div class="card-body"><p class="hint">Messaggio non registrato nel sistema: contenuto letto solo dal file.</p></div>
 {% endif %}

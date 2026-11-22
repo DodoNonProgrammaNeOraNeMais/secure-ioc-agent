@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
 <h1>Piano {{ plan.plan_id }}</h1>
-<p>Operazioni lette dal database, non dichiarate dal modello.</p>
+<p>Operazioni, risposta del cliente e decisione.</p>
 </div>
 {% if error %}
 <div role="alert" class="alert alert-error">{{ error }}</div>
@@ -15,7 +15,7 @@
 <div role="alert" class="alert alert-error">Piano in formato precedente: la motivazione delle eccezioni era scritta dal modello, non citata dal messaggio del cliente. Il piano non può essere applicato: va negato e ricreato.</div>
 {% endif %}
 {% if plan.operations | selectattr("notice") | map(attribute="notice.warnings") | select | list %}
-<div role="note" class="alert alert-warn intent-summary"><strong>Avvisi su quello che chiede il cliente</strong> (calcolati dal server sul messaggio salvato):
+<div role="note" class="alert alert-warn intent-summary"><strong>Avvisi su quello che chiede il cliente:</strong>
 <ul>
 {% for operation in plan.operations if operation.notice is not none %}{% for warning in operation.notice.warnings %}
 <li><span class="mono">{{ operation.action }} {{ operation.type_label }} {{ operation.value }}</span>: {{ warning }}</li>
@@ -106,7 +106,7 @@
 <button type="submit" name="decision" value="{{ approve_value }}" class="button button-approve">Approva piano</button>
 <button type="submit" name="decision" value="{{ deny_value }}" class="button button-deny">Nega</button>
 </div>
-<p class="hint">L'approvazione vale {{ ttl_seconds }} secondi, una sola volta, e non modifica le liste: le applica l'agente dopo una seconda conferma nel terminale.</p>
+<p class="hint">L'approvazione vale {{ ttl_text }} e può essere usata una sola volta.</p>
 </form>
 </section>
 {% elif approval %}
@@ -126,5 +126,4 @@
 <div><div class="fact-label">Payload canonico (JSON coperto dall'hash)</div><pre class="stored-text">{{ plan.payload_json }}</pre></div>
 </div>
 </details>
-<p class="hint">Testi del cliente mostrati come dati: caratteri di controllo e bidirezionali neutralizzati, nessun HTML interpretato.</p>
 {% endblock %}

@@ -3,29 +3,22 @@
 {% block content %}
 <div class="page-head">
 <h1>Audit delle esecuzioni</h1>
-<p>Eventi registrati dall'harness, dalle console e dalla CLI di approvazione, letti dalla cartella di audit configurata all'avvio.</p>
+<p>Eventi dell'agente, delle console e delle approvazioni.</p>
 </div>
 {% if selected %}
-<form method="get" action="/audit" class="filters">
-<div class="field">
-<label for="run">Esecuzione</label>
-<select id="run" name="run">
+<section class="card">
+<div class="card-head"><h2>Esecuzioni</h2><a class="button" href="/audit/download?run={{ selected | urlencode }}">Scarica JSONL</a></div>
+<nav aria-label="Esecuzioni" class="run-list">
 {% for item in summaries %}
-<option value="{{ item.run_id }}"{% if item.run_id == selected %} selected{% endif %}>{{ item.run_id }} · {{ item.outcome }}{% if item.spans_several_files %} · più file{% endif %}</option>
+<a class="run-link" href="/audit?run={{ item.run_id | urlencode }}&amp;tipo={{ event_filter | urlencode }}"{% if item.run_id == selected %} aria-current="page"{% endif %}><span class="mono">{{ item.run_id }}</span><span class="{{ item.outcome | badge }}">{{ item.outcome }}</span><span class="small mono">{{ item.started_at | dt }}</span>{% if item.spans_several_files %}<span class="small">più file</span>{% endif %}</a>
 {% endfor %}
-</select>
-</div>
-<div class="field">
-<label for="tipo">Tipo di evento</label>
-<select id="tipo" name="tipo">
+</nav>
+</section>
+<nav aria-label="Tipo di evento" class="tabs">
 {% for key, label in filters.items() %}
-<option value="{{ key }}"{% if key == event_filter %} selected{% endif %}>{{ label }}</option>
+<a class="tab" href="/audit?run={{ selected | urlencode }}&amp;tipo={{ key | urlencode }}"{% if key == event_filter %} aria-current="page"{% endif %}>{{ label }}</a>
 {% endfor %}
-</select>
-</div>
-<button type="submit" class="button">Mostra</button>
-<a class="button" href="/audit/download?run={{ selected | urlencode }}">Scarica JSONL</a>
-</form>
+</nav>
 <div class="tiles">
 <div class="tile"><span class="tile-label">Esito</span><span><span class="{{ summary.outcome | badge }}">{{ summary.outcome }}</span></span></div>
 <div class="tile"><span class="tile-label">Iterazioni</span><span class="tile-value">{{ summary.iterations if summary.iterations is not none else "—" }}</span>{% if summary.max_iterations is not none %}<span class="tile-note">di {{ summary.max_iterations }}</span>{% endif %}</div>
@@ -60,7 +53,7 @@
 {% endif %}
 </section>
 {% else %}
-<div class="card"><div class="empty">Nessun file di audit nella cartella configurata.</div></div>
+<div class="card"><div class="empty">Nessuna esecuzione registrata.</div></div>
 {% endif %}
 {% include "_audit_notes.html" %}
 {% endblock %}

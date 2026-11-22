@@ -42,6 +42,9 @@ class SessionContext:
     role: AccountRole
     csrf_token: str
     session_ref: str
+    # Name and surname of the person; None for accounts created before
+    # names existed.
+    display_name: str | None = None
 
 
 def tokens_match(
@@ -274,6 +277,7 @@ class ConsoleAuth:
             role=lookup.role,
             csrf_token=session_csrf_token(self._kind, raw_token),
             session_ref=lookup.session_ref,
+            display_name=lookup.display_name,
         )
 
     def logout(

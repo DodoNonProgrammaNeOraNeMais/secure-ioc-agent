@@ -77,6 +77,20 @@ def _describe(tool_name: str, details: dict[str, object]) -> str:
         if tool_name == "create_decision_plan":
             return f"{plan} creato, in attesa di approvazione dell'operatore."
 
+        request_id = (
+            result.get("request_id") if isinstance(result, dict) else None
+        )
+
+        if (
+            isinstance(result, dict)
+            and result.get("request_closed") is True
+            and isinstance(request_id, str)
+        ):
+            return (
+                f"{plan} applicato alle liste; richiesta {request_id} "
+                "chiusa: ogni indicatore ha una decisione."
+            )
+
         return f"{plan} applicato alle liste."
 
     if status == "DENIED":

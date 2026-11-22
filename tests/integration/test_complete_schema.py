@@ -12,6 +12,7 @@ EXPECTED_TABLES = {
     "indicators",
     "plan_approvals",
     "received_messages",
+    "request_emails",
     "request_indicators",
     "validation_requests",
 }
@@ -38,8 +39,8 @@ def test_creates_complete_database_schema() -> None:
         for table_name in actual_tables
     )
 
-    assert foreign_key_count == 15
-    assert check_constraint_count == 19
+    assert foreign_key_count == 16
+    assert check_constraint_count == 24
 
     engine.dispose()
 

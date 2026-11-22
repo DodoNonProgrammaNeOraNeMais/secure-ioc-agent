@@ -369,6 +369,12 @@ _TRANSLATIONS: tuple[tuple[str, _Template], ...] = (
         "caratteri."),
     ),
     (r"Role must be ANALYST or OPERATOR", "Il ruolo deve essere ANALYST o OPERATOR."),
+    (
+        (r"Display name must be (?P<low>\d+) to (?P<high>\d+) printable "
+        r"characters on one line, with at least one letter"),
+        ("Nome non valido: da {low} a {high} caratteri su una riga, con "
+        "almeno una lettera, senza caratteri di controllo o invisibili."),
+    ),
     # --- files, settings, configuration -------------------------------------
     (
         (r"Database (?:file )?path (?:cannot be blank|must use .+)|Database "

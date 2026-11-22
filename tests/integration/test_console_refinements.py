@@ -171,7 +171,7 @@ def test_outcome_shows_a_ready_command_with_the_console_paths(
         ]
     )
     assert "&lt;" not in match.group(1)
-    assert "avvia Unsloth Studio e carica la chiave del modello" in outcome
+    assert "Eseguire il comando entro il tempo indicato." in outcome
     assert "SECURE_IOC_QWEN" not in outcome
     assert "<button" not in outcome.split("<main", 1)[1]
     assert "<script" not in outcome.lower()
@@ -315,16 +315,18 @@ def test_plan_detail_shows_the_linked_message_and_citations(
 # 5. Texts
 
 
-def test_data_note_appears_once_per_page(tmp_path: Path) -> None:
+def test_data_note_is_not_shown(tmp_path: Path) -> None:
+    # The note explained an internal control: the consoles no longer
+    # print it (phase 1 of DOCKER 02, texts of a product in use).
     _, operator, _ = operator_prepared(subdirectory(tmp_path, "operatore"))
     _, analyst = analyst_prepared(subdirectory(tmp_path, "analista"))
 
-    assert operator.get(f"/plans/{PLAN_ID}").text.count(DATA_NOTE) == 1
+    assert operator.get(f"/plans/{PLAN_ID}").text.count(DATA_NOTE) == 0
 
     request_page = analyst.get("/requests/REQ-0001").text
 
     assert request_page.count("Mittente</div>") == 2  # two messages
-    assert request_page.count(DATA_NOTE) == 1
+    assert request_page.count(DATA_NOTE) == 0
 
 
 def test_sender_gets_a_wide_cell(tmp_path: Path) -> None:

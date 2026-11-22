@@ -3,6 +3,10 @@
 These tables live in a separate authentication database: the analyst
 console can then open the IOC database strictly read-only while logins
 and sessions are still recorded.
+
+Columns added after the first release are created at start-up by
+``create_auth_schema`` on databases that do not have them yet, so an
+existing database keeps all of its accounts and sessions.
 """
 
 from datetime import datetime
@@ -17,6 +21,8 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     String,
+    inspect,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -32,6 +38,15 @@ class AccountRole(StrEnum):
 
     ANALYST = "ANALYST"
     OPERATOR = "OPERATOR"
+
+
+# Title shown under the name of the person, for example in the signature
+# of the request emails.
+ROLE_TITLES: dict[AccountRole, str] = {
+    AccountRole.ANALYST: "Analista SOC",
+    AccountRole.OPERATOR: "Operatore SOC",
+}
+MAX_DISPLAY_NAME_LENGTH = 60
 
 
 class ConsoleKind(StrEnum):
@@ -123,6 +138,13 @@ class OperatorAccount(AuthBase):
         nullable=True,
         default=None,
     )
+    # Name and surname of the person. Accounts created before the column
+    # existed have none and are shown by their identifier.
+    display_name: Mapped[str | None] = mapped_column(
+        String(MAX_DISPLAY_NAME_LENGTH),
+        nullable=True,
+        default=None,
+    )
 
 
 class ConsoleSession(AuthBase):
@@ -187,6 +209,35 @@ class ConsoleSession(AuthBase):
     )
 
 
+# Columns added to existing tables after the first release: name and the
+# SQL type used when an older database gains them. Only nullable columns,
+# so that no existing row needs a value.
+_ADDED_COLUMNS: tuple[tuple[str, str, str], ...] = (
+    (
+        OperatorAccount.__tablename__,
+        "display_name",
+        f"VARCHAR({MAX_DISPLAY_NAME_LENGTH})",
+    ),
+)
+
+
 def create_auth_schema(engine: Engine) -> None:
-    """Create the authentication tables on the supplied engine."""
+    """Create the authentication tables and add the newer columns.
+
+    Missing tables are created by SQLAlchemy; missing columns of tables
+    that already exist are added with ALTER TABLE. Running it again on a
+    complete database changes nothing.
+    """
     AuthBase.metadata.create_all(engine)
+
+    with engine.begin() as connection:
+        inspector = inspect(connection)
+
+        for table, column, sql_type in _ADDED_COLUMNS:
+            existing = {item["name"] for item in inspector.get_columns(table)}
+
+            if column not in existing:
+                # Fixed identifiers from the tuple above, never input.
+                connection.execute(
+                    text(f"ALTER TABLE {table} ADD COLUMN {column} {sql_type}")
+                )

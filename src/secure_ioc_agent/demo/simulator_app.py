@@ -37,12 +37,14 @@ from secure_ioc_agent.backend.models import (
     ProposedAction,
     ReceivedMessage,
     ValidationRequest,
+    ValidationRequestStatus,
 )
 from secure_ioc_agent.backend.operator_accounts import ConsoleKind
 from secure_ioc_agent.backend.repositories import (
     ValidationRequestDetails,
     get_validation_request,
 )
+from secure_ioc_agent.backend.request_emails import signer_for_account
 from secure_ioc_agent.backend.request_lifecycle import OPEN_REQUEST_STATUSES
 from secure_ioc_agent.backend.sender_validation import (
     MessageSenderValidationError,
@@ -347,6 +349,11 @@ def create_simulator_app(
                 audit_log=audit_log,
                 clock=clock,
                 user_id=context.user_id,
+                signer=signer_for_account(
+                    context.user_id,
+                    context.display_name,
+                    context.role,
+                ),
                 customer_id=cliente,
                 indicator_text=ioc,
                 raw_actions=actions,
@@ -493,6 +500,13 @@ def create_simulator_app(
                 else (open_requests[0].request_id if open_requests else None)
             )
             unknown_request = bool(request_id) and request_id not in known
+            closed_request = (
+                request_id
+                if unknown_request
+                and isinstance(request_id, str)
+                and _is_closed_request(session, request_id)
+                else None
+            )
             details: ValidationRequestDetails | None = None
             senders: tuple[SenderOption, ...] = ()
 
@@ -520,6 +534,7 @@ def create_simulator_app(
                 "draft_info": draft_info,
                 "max_guidance": MAX_GUIDANCE_CHARACTERS,
                 "unknown_request": unknown_request,
+                "closed_request": closed_request,
                 "error": error,
             },
             session_context=context,
@@ -690,6 +705,16 @@ def create_simulator_app(
 # Services of the simulator and of request creation write their messages
 # in Italian for the person using the page: they are shown as raised.
 _ITALIAN_ERRORS = (RequestCreationError, SimulatorError, CustomerSimulatorError)
+
+
+def _is_closed_request(session: Session, request_id: str) -> bool:
+    """Return whether the request exists and is no longer open."""
+    stored = session.get(ValidationRequest, request_id)
+
+    return (
+        stored is not None
+        and stored.status is ValidationRequestStatus.CLOSED
+    )
 
 
 def _shown_error(error: Exception) -> str:

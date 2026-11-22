@@ -34,7 +34,7 @@ from secure_ioc_agent.backend.operator_accounts import (
     ConsoleSession,
 )
 from secure_ioc_agent.backend.schema import create_database_schema
-from secure_ioc_agent.cli.run_console import build_console_app
+from secure_ioc_agent.cli.run_console import build_console_app, parse_arguments
 from secure_ioc_agent.web.core import LOGIN_ERROR_MESSAGE
 from secure_ioc_agent.web.settings import (
     ConsoleSettings,
@@ -845,3 +845,41 @@ def test_analyst_console_has_no_state_changing_route_besides_auth(
                 unsafe_routes.add((method, route.path))
 
     assert unsafe_routes == {("POST", "/login"), ("POST", "/logout")}
+
+
+def test_agent_command_style_is_an_operator_option(tmp_path: Path) -> None:
+    (tmp_path / "logs").mkdir()
+    database_path = tmp_path / "ioc.db"
+    engine = create_sqlite_engine(f"sqlite+pysqlite:///{database_path.as_posix()}")
+    create_database_schema(engine)
+    engine.dispose()
+    def build(kind: ConsoleKind, port: int, agent_command: str) -> FastAPI:
+        app, _ = build_console_app(
+            kind=kind,
+            database=str(database_path),
+            auth_database=str(tmp_path / "auth.db"),
+            log_directory=str(tmp_path / "logs"),
+            port=port,
+            agent_command=agent_command,
+        )
+        return app
+
+    assert isinstance(build(ConsoleKind.OPERATOR, 8802, "docker"), FastAPI)
+
+    with pytest.raises(ConsoleSettingsError, match="console operatore"):
+        build(ConsoleKind.ANALYST, 8801, "docker")
+
+    with pytest.raises(ConsoleSettingsError, match="powershell o docker"):
+        build(ConsoleKind.OPERATOR, 8802, "bash")
+
+
+def test_agent_command_option_is_parsed() -> None:
+    arguments = parse_arguments(
+        ["operator", "--database", "x.db", "--auth-database", "a.db", "--log-dir", "logs",
+         "--agent-command", "docker"]
+    )
+    assert arguments.agent_command == "docker"
+    default = parse_arguments(
+        ["operator", "--database", "x.db", "--auth-database", "a.db", "--log-dir", "logs"]
+    )
+    assert default.agent_command is None

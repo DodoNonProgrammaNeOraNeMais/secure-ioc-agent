@@ -23,6 +23,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Session
 
 from secure_ioc_agent.backend.operator_accounts import (
+    MAX_DISPLAY_NAME_LENGTH,
     AccountRole,
     ConsoleKind,
     ConsoleSession,
@@ -41,6 +42,12 @@ MAX_FAILED_ATTEMPTS = 5
 LOCK_DURATION = timedelta(minutes=15)
 SESSION_IDLE_TIMEOUT = timedelta(minutes=15)
 SESSION_ABSOLUTE_TIMEOUT = timedelta(hours=8)
+MIN_DISPLAY_NAME_LENGTH = 2
+_DISPLAY_NAME_MESSAGE = (
+    f"Display name must be {MIN_DISPLAY_NAME_LENGTH} to "
+    f"{MAX_DISPLAY_NAME_LENGTH} printable characters on one line, "
+    "with at least one letter"
+)
 
 ALLOWED_ROLES: dict[ConsoleKind, frozenset[AccountRole]] = {
     ConsoleKind.ANALYST: frozenset(
@@ -90,6 +97,7 @@ class AccountSummary:
     locked_until: datetime | None
     created_at: datetime
     last_login_at: datetime | None
+    display_name: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -117,6 +125,32 @@ class SessionLookup:
     role: AccountRole | None
     session_ref: str | None
     end_reason: SessionEndReason | None
+    display_name: str | None = None
+
+
+def normalize_display_name(raw_value: object) -> str:
+    """Return the name and surname of a person, on one printable line.
+
+    Surrounding spaces are removed and inner runs of spaces become one.
+    Control, formatting and bidirectional characters (line breaks, tabs,
+    zero-width spaces, direction overrides) are refused: ``isprintable``
+    is false for all of them. At least one letter is required.
+    """
+    if not isinstance(raw_value, str):
+        raise AccountError(_DISPLAY_NAME_MESSAGE)
+
+    # Split on the plain space only: tabs and line breaks stay in the
+    # text and are refused below.
+    name = " ".join(part for part in raw_value.split(" ") if part)
+
+    if (
+        not MIN_DISPLAY_NAME_LENGTH <= len(name) <= MAX_DISPLAY_NAME_LENGTH
+        or not name.isprintable()
+        or not any(character.isalpha() for character in name)
+    ):
+        raise AccountError(_DISPLAY_NAME_MESSAGE)
+
+    return name
 
 
 def create_account(
@@ -125,10 +159,20 @@ def create_account(
     role: object,
     password: str,
     now: datetime,
+    display_name: object = None,
 ) -> AccountSummary:
-    """Create one account; an existing identifier is never overwritten."""
+    """Create one account; an existing identifier is never overwritten.
+
+    ``display_name`` is required by manage_accounts for every new
+    account; None is kept for programmatic callers and tests.
+    """
     validated_user_id = _require_user_id(user_id)
     validated_role = _require_role(role)
+    validated_name = (
+        normalize_display_name(display_name)
+        if display_name is not None
+        else None
+    )
 
     if session.get(OperatorAccount, validated_user_id) is not None:
         raise AccountError(
@@ -146,6 +190,7 @@ def create_account(
         active=True,
         failed_attempts=0,
         created_at=_require_aware(now),
+        display_name=validated_name,
     )
     session.add(account)
     session.flush()
@@ -526,6 +571,7 @@ def resolve_session(
 
     account = session.get(OperatorAccount, stored.user_id)
     role = account.role if account is not None else None
+    display_name = account.display_name if account is not None else None
 
     def lookup(
         state: SessionState,
@@ -537,6 +583,7 @@ def resolve_session(
             role=role,
             session_ref=session_reference(stored.token_hash),
             end_reason=end_reason,
+            display_name=display_name,
         )
 
     if stored.ended_at is not None:
@@ -754,4 +801,5 @@ def _to_summary(account: OperatorAccount) -> AccountSummary:
             if account.last_login_at is not None
             else None
         ),
+        display_name=account.display_name,
     )

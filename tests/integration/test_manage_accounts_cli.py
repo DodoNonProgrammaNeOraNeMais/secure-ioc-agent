@@ -60,6 +60,7 @@ def test_add_asks_the_password_twice_and_creates_the_account(
         factory,
         user_id="OP-ROSSI",
         role="OPERATOR",
+        display_name="Lorenzo Pizzocolo",
         password_prompt=prompt,
     )
 
@@ -78,6 +79,7 @@ def test_add_rejects_different_passwords_without_creating_anything(
             factory,
             user_id="OP-ROSSI",
             role="OPERATOR",
+            display_name="Lorenzo Pizzocolo",
             password_prompt=prompts(CLI_PASSWORD, CLI_PASSWORD + "x"),
         )
 
@@ -98,6 +100,7 @@ def test_add_rejects_a_short_password(tmp_path: Path) -> None:
             factory,
             user_id="OP-ROSSI",
             role="OPERATOR",
+            display_name="Lorenzo Pizzocolo",
             password_prompt=prompts("corta", "corta"),
         )
 
@@ -139,6 +142,8 @@ def test_main_add_list_disable_unlock(
             "OP-ROSSI",
             "--role",
             "OPERATOR",
+            "--name",
+            "Lorenzo Pizzocolo",
         ]
     )
     main(["--auth-database", database, "disable", "--user-id", "OP-ROSSI"])
@@ -173,6 +178,8 @@ def test_add_refuses_to_read_a_password_that_would_be_echoed(
                 "OP-ROSSI",
                 "--role",
                 "OPERATOR",
+                "--name",
+                "Lorenzo Pizzocolo",
             ]
         )
 
@@ -205,6 +212,7 @@ def test_disable_and_unlock_helpers(tmp_path: Path) -> None:
         factory,
         user_id="AN-BIANCHI",
         role="ANALYST",
+        display_name="Lorenzo Pizzocolo",
         password_prompt=prompts(CLI_PASSWORD, CLI_PASSWORD),
     )
 

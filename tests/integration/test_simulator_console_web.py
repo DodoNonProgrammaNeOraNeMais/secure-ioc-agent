@@ -932,7 +932,7 @@ def test_reply_page_lists_open_requests_as_links(simulator: Simulator) -> None:
     assert "Indicatori della richiesta REQ-0008" in other
 
     unknown = client.get("/risposta?richiesta=REQ-9999").text
-    assert "La richiesta indicata non è aperta" in unknown
+    assert "La richiesta indicata non esiste" in unknown
 
 
 def test_mail_rows_link_to_reply_and_preview_states_direction(tmp_path: Path) -> None:
@@ -944,12 +944,12 @@ def test_mail_rows_link_to_reply_and_preview_states_direction(tmp_path: Path) ->
     assert '<a href="/risposta?richiesta=REQ-0007">Simula la risposta</a>' in mail
 
     outgoing = client.get("/posta?cartella=outbox&file=REQ-0007.eml").text
-    assert "in uscita</span> da <strong>mountainsSecurity</strong> a <strong>Resegone Retail S.r.l.</strong>" in outgoing
+    assert "Inviata al cliente</span> da <strong>mountainsSecurity</strong> a <strong>Resegone Retail S.r.l.</strong>" in outgoing
     assert outgoing.index("Anteprima REQ-0007.eml") < outgoing.index("<caption>Posta in uscita</caption>")
 
     post(client, "/risposta/consegna", reply_form(bozza="Buongiorno,\n203[.]0[.]113[.]45 bloccatelo."))
     incoming = client.get("/posta?cartella=inbox&file=MSG-0008.eml").text
-    assert "in arrivo</span> da <strong>Resegone Retail S.r.l.</strong> a <strong>mountainsSecurity</strong>" in incoming
+    assert "Ricevuta dal cliente</span> da <strong>Resegone Retail S.r.l.</strong> a <strong>mountainsSecurity</strong>" in incoming
 
 
 # --- red team RT-20261118-02 ---------------------------------------------
@@ -1050,16 +1050,19 @@ def test_outcome_belongs_to_the_session_that_wrote(simulator: Simulator) -> None
     assert "Richiesta creata" in writer.get(created.headers["location"]).text
 
 
-def test_mail_page_shows_the_folder_as_given(
+def test_mail_page_does_not_show_the_folder(
     simulator: Simulator,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The sentence with the folder of the .eml files was removed from
+    # the page (phase 1 of DOCKER 02): neither the given name nor the
+    # absolute path appears.
     monkeypatch.chdir(tmp_path)
     simulator.mailbox = SimulatedMailbox("posta-demo")
     page = simulator.client().get("/posta").text
 
-    assert '<span class="mono">posta-demo</span>' in page
+    assert "posta-demo" not in page
     assert str(tmp_path) not in page
 
 

@@ -31,6 +31,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from secure_ioc_agent.backend.demo_marker import DATABASE_ID_PATTERN
+from secure_ioc_agent.backend.request_emails import EmailSigner
 from secure_ioc_agent.backend.validation_request_service import (
     CreatedValidationRequest,
 )
@@ -39,7 +40,8 @@ from secure_ioc_agent.ingestion.defang import defang_ipv4
 from secure_ioc_agent.ingestion.indicator import IndicatorType
 
 DEFAULT_MAIL_DIR = Path("data") / "mail"
-COMPANY_SENDER = "validazioni@mountainssecurity.example"
+COMPANY_DOMAIN = "mountainssecurity.example"
+COMPANY_SENDER = f"validazioni@{COMPANY_DOMAIN}"
 COMPANY_NAME = "mountainsSecurity S.r.l."
 MAX_EML_BYTES = 1024 * 1024
 # File, inside the mailbox of one database, that names the database.
@@ -468,11 +470,15 @@ def request_id_from_subject(subject: str) -> str | None:
     return matches.pop()
 
 
-def build_request_email(
+def request_email_body(
     created: CreatedValidationRequest,
-    at_time: datetime,
-) -> bytes:
-    """Compose the email that asks the customer to validate the IOC."""
+    signer: EmailSigner,
+) -> str:
+    """Return the text of the email that asks to validate the IOC.
+
+    The same text is written to the .eml file and stored in the
+    database; it is signed by the person who created the request.
+    """
     lines = [
         f"Gentile referente di {created.customer_name},",
         "",
@@ -519,18 +525,28 @@ def build_request_email(
             ),
             "",
             "Cordiali saluti,",
-            "Servizio validazione IOC",
+            signer.name,
+            signer.title,
             COMPANY_NAME,
         ]
     )
 
+    return "\n".join(lines)
+
+
+def build_request_email(
+    created: CreatedValidationRequest,
+    at_time: datetime,
+    signer: EmailSigner,
+) -> bytes:
+    """Compose the email that asks the customer to validate the IOC."""
     return _compose(
         sender=COMPANY_SENDER,
         recipient=created.recipient_email,
         subject=request_subject(created.request_id),
-        body="\n".join(lines),
+        body=request_email_body(created, signer),
         at_time=at_time,
-        message_domain="mountainssecurity.example",
+        message_domain=COMPANY_DOMAIN,
     )
 
 

@@ -3,7 +3,6 @@
 {% block content %}
 <div class="page-head">
 <h1>Esito della decisione</h1>
-<p>Registrata nel database e nell'audit dell'operatore.</p>
 </div>
 <section class="card">
 <div class="card-head"><h2>{{ approval.plan_id }}</h2><span class="{{ approval.status | badge }}">{{ approval.status }}</span></div>
@@ -22,10 +21,10 @@
 {% if granted and not expired %}
 {% if agent_command %}
 <div>
-<div class="fact-label">Prossimo passo: comando da eseguire nel terminale dell'analista (PowerShell)</div>
+<div class="fact-label">Comando per l'agente ({% if agent_command.style == "docker" %}Docker{% else %}PowerShell{% endif %})</div>
 <pre class="terminal">{{ agent_command.text }}</pre>
 </div>
-<p class="hint">Prima di eseguirlo: avvia Unsloth Studio e carica la chiave del modello nel terminale dell'analista. Il terminale chiederà ancora <code>APPROVA</code> prima di modificare le liste. Il tempo residuo è calcolato al caricamento della pagina.</p>
+<p class="hint">Eseguire il comando entro il tempo indicato.</p>
 {% else %}
 <p class="hint">Il comando per l'agente non può essere composto: un identificativo salvato non ha il formato atteso.</p>
 {% endif %}

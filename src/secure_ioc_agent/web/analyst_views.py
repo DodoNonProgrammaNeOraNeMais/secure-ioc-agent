@@ -28,6 +28,10 @@ from secure_ioc_agent.backend.models import (
     ReceivedMessage,
     ValidationRequest,
 )
+from secure_ioc_agent.backend.request_emails import (
+    StoredRequestEmail,
+    load_request_email,
+)
 from secure_ioc_agent.backend.request_lifecycle import OPEN_REQUEST_STATUSES
 from secure_ioc_agent.backend.security_lists import (
     BlocklistEntry,
@@ -139,6 +143,20 @@ class PlanRow:
 
 
 @dataclass(frozen=True, slots=True)
+class CorrespondenceEntry:
+    """One email of the correspondence of a request.
+
+    ``direction`` is "sent" for the email sent to the customer (``email``
+    set) and "received" for a reply of the customer (``message`` set).
+    """
+
+    direction: str
+    at: datetime
+    email: StoredRequestEmail | None = None
+    message: MessageView | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class RequestDetail:
     """Everything shown on the page of one request."""
 
@@ -146,6 +164,7 @@ class RequestDetail:
     indicators: tuple[IndicatorRow, ...]
     messages: tuple[MessageView, ...]
     plans: tuple[PlanRow, ...]
+    correspondence: tuple[CorrespondenceEntry, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -325,21 +344,45 @@ def load_request_detail(
             )
         )
 
+    message_views = tuple(
+        MessageView(
+            message_id=message.id,
+            sender=message.sender,
+            subject=message.subject,
+            body_text=message.body_text,
+            received_at=as_utc(message.received_at),
+            processing_status=message.processing_status.value,
+            sender_authorized=sender_authorized(session, message.id),
+        )
+        for message in messages
+    )
+    sent_email = load_request_email(session, request.id)
+    entries = [
+        CorrespondenceEntry(
+            direction="received",
+            at=view.received_at,
+            message=view,
+        )
+        for view in message_views
+    ]
+
+    if sent_email is not None:
+        entries.append(
+            CorrespondenceEntry(
+                direction="sent",
+                at=sent_email.sent_at,
+                email=sent_email,
+            )
+        )
+
+    # Date order; at the same instant the email sent comes first.
+    entries.sort(key=lambda entry: (entry.at, entry.direction != "sent"))
+
     return RequestDetail(
         row=_to_request_row(request),
         indicators=tuple(indicator_rows),
-        messages=tuple(
-            MessageView(
-                message_id=message.id,
-                sender=message.sender,
-                subject=message.subject,
-                body_text=message.body_text,
-                received_at=as_utc(message.received_at),
-                processing_status=message.processing_status.value,
-                sender_authorized=sender_authorized(session, message.id),
-            )
-            for message in messages
-        ),
+        messages=message_views,
+        correspondence=tuple(entries),
         plans=tuple(
             PlanRow(
                 plan_id=plan.id,

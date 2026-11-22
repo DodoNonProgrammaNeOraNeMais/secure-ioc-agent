@@ -245,6 +245,9 @@ async def test_atomically_applies_approved_plan(
     assert result.structured_content["request_id"] == "REQ-0001"
     assert result.structured_content["customer_id"] == "CUS-0001"
     assert result.structured_content["new_request_version"] == 2
+    # Both indicators of the request are decided: the request is closed.
+    assert result.structured_content["request_status"] == "CLOSED"
+    assert result.structured_content["request_closed"] is True
     assert result.structured_content["operation_count"] == 2
 
     session_factory = create_session_factory(engine)

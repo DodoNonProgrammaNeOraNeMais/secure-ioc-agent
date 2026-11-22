@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.console_audit import ConsoleAuditLog
 from secure_ioc_agent.audit.jsonl_logger import AuditLoggingError
+from secure_ioc_agent.backend.account_service import SESSION_IDLE_TIMEOUT
 from secure_ioc_agent.backend.operator_accounts import (
     AccountRole,
     ConsoleKind,
@@ -270,6 +271,7 @@ class ConsoleCore:
             "navigation": self._navigation,
             "current_section": self._current_section(request.url.path),
             "user_id": None,
+            "display_name": None,
             "role_label": None,
             "csrf_value": None,
             "demo_band": (
@@ -281,6 +283,7 @@ class ConsoleCore:
 
         if session_context is not None:
             values["user_id"] = session_context.user_id
+            values["display_name"] = session_context.display_name
             values["role_label"] = ROLE_LABELS[session_context.role]
             values["csrf_value"] = session_context.csrf_token
 
@@ -446,6 +449,9 @@ class ConsoleCore:
                         cookie_value
                     ),
                     "error": error,
+                    "idle_minutes": int(
+                        SESSION_IDLE_TIMEOUT.total_seconds() // 60
+                    ),
                 },
                 status_code=status_code,
             )

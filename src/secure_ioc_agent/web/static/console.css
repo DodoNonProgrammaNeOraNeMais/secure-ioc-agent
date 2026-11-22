@@ -268,6 +268,18 @@ td {
   align-items: baseline;
 }
 .pager { display: flex; gap: 12px; align-items: center; padding: 14px 18px; }
+/* Runs of the audit page: one link each, most recent first */
+.run-list { display: flex; flex-direction: column; max-height: 360px; overflow-y: auto; }
+.run-link {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+  min-height: 44px; padding: 8px 18px; color: var(--ink); text-decoration: none;
+  border-bottom: 1px solid var(--line-soft); border-left: 3px solid transparent;
+}
+.run-link > * { min-width: 0; overflow-wrap: anywhere; }
+.run-link:hover { background: var(--ground); color: var(--accent-dark); }
+.run-link[aria-current="page"] {
+  background: var(--info-bg); border-left-color: var(--accent); font-weight: 600;
+}
 
 /* Login */
 .login-body {

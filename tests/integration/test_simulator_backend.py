@@ -40,6 +40,7 @@ from secure_ioc_agent.backend.models import (
     ValidationRequestStatus,
 )
 from secure_ioc_agent.backend.repositories import get_validation_request
+from secure_ioc_agent.backend.request_emails import EmailSigner
 from secure_ioc_agent.backend.request_lifecycle import (
     RequestTransitionError,
     change_request_status,
@@ -84,6 +85,7 @@ NEW_IP = "203.0.113.45"
 SEEDED_IP = "203.0.113.18"
 NEW_SHA = "a" * 64
 USER_ID = "AN-MTBIANCO"
+SIGNER = EmailSigner(name="Marta Bianchetti", title="Analista SOC")
 
 
 class Clock:
@@ -134,6 +136,7 @@ class Simulator:
             audit_log=self.audit_log,
             clock=self.clock,
             user_id=USER_ID,
+            signer=SIGNER,
             customer_id=customer_id,
             indicator_text=text,
             raw_actions=chosen,

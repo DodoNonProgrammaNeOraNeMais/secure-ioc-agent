@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head">
 <h1>Risposta del cliente</h1>
-<p>Il modello locale recita il cliente; la bozza si può correggere prima di consegnarla e non viene mai consegnata da sola.</p>
+<p>Bozza scritta dal modello, da rivedere prima della consegna.</p>
 </div>
 {% if error %}
 <div role="alert" class="alert alert-error">{{ error }}</div>
@@ -11,8 +11,10 @@
 {% if not open_requests %}
 <div class="notice">Nessuna richiesta aperta: crearne una da <a href="/">Nuova richiesta</a>.</div>
 {% else %}
-{% if unknown_request %}
-<div role="status" class="notice">La richiesta indicata non è aperta: è mostrata la più recente.</div>
+{% if closed_request %}
+<div role="status" class="notice">Richiesta {{ closed_request }} chiusa: non accetta altre risposte.</div>
+{% elif unknown_request %}
+<div role="status" class="notice">La richiesta indicata non esiste: è mostrata la più recente.</div>
 {% endif %}
 <section class="card">
 <div class="card-head"><h2>Richiesta a cui rispondere</h2></div>
@@ -38,7 +40,7 @@
 </tbody>
 </table>
 </div>
-<p class="hint">Risponde il cliente {{ details.customer_name }} a mountainsSecurity; firmatario simulato: {{ signatory.name }}, {{ signatory.role }}.</p>
+<p class="hint">Risponde {{ signatory.name }}, {{ signatory.role }} di {{ details.customer_name }}.</p>
 {% endif %}
 </div>
 </section>
@@ -71,7 +73,7 @@
 <div class="field">
 <label for="indicazioni">Indicazioni per il cliente simulato (facoltative, max {{ max_guidance }} caratteri)</label>
 <textarea id="indicazioni" name="indicazioni" class="textarea" rows="2" maxlength="{{ max_guidance }}">{{ guidance }}</textarea>
-<span class="hint">Descrivono la situazione del cliente; il testo lo scrive il modello. Sono passate al modello come dati non fidati.</span>
+<span class="hint">Descrivono la situazione del cliente; il testo lo scrive il modello.</span>
 </div>
 <div class="actions"><button type="submit" class="button">{{ "Rigenera bozza" if draft else "Genera bozza" }}</button></div>
 </div>
@@ -87,15 +89,14 @@
 </ul>
 </div>
 {% endif %}
-<p class="hint">Modificabile prima della consegna: ogni testo è un input non fidato per il sistema. Saluto finale e firma ({{ signatory.name }}, {{ signatory.role }}, {{ details.customer_name }}) li aggiunge il simulatore, non il modello.</p>
+<p class="hint">Modificabile prima della consegna. Saluto finale e firma ({{ signatory.name }}, {{ signatory.role }}, {{ details.customer_name }}) li aggiunge il simulatore.</p>
 <div class="field">
 <label for="bozza">Testo della risposta</label>
 <textarea id="bozza" name="bozza" class="textarea" rows="14">{{ draft }}</textarea>
 </div>
 <div class="actions">
-<button type="submit" formaction="/risposta/consegna" class="button button-primary">Consegna nella casella del sistema</button>
+<button type="submit" formaction="/risposta/consegna" class="button button-primary">Consegna la risposta</button>
 </div>
-<p class="hint">La consegna passa dall'acquisizione dei messaggi del sistema, come un vero gateway di posta: da lì in poi lavorano l'agente, l'operatore e i controlli.</p>
 </div>
 </section>
 </form>

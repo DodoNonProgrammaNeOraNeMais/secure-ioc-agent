@@ -58,11 +58,24 @@ from secure_ioc_agent.backend.models import (
     ValidationRequest,
     ValidationRequestStatus,
 )
+from secure_ioc_agent.backend.operator_accounts import AccountRole
 from secure_ioc_agent.backend.plan_application_service import (
     apply_approved_decision_plan,
 )
-from secure_ioc_agent.backend.request_lifecycle import change_request_status
+from secure_ioc_agent.backend.request_emails import (
+    record_request_email,
+    signer_for_account,
+)
 from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.backend.validation_request_service import (
+    CreatedValidationRequest,
+    RequestedIndicator,
+)
+from secure_ioc_agent.demo.mailbox import (
+    COMPANY_SENDER,
+    request_email_body,
+    request_subject,
+)
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.input_limits import require_new_identifier
@@ -103,6 +116,22 @@ DEMO_SIGNATORIES: dict[str, DemoSignatory] = {
         "Paolo Cervini", "Responsabile dei sistemi informativi"
     ),
 }
+
+
+@dataclass(frozen=True, slots=True)
+class DemoAnalyst:
+    """An analyst of the security company who signed demo requests."""
+
+    user_id: str
+    name: str
+
+
+# Invented analysts, mountain names like the customers' people. Their
+# accounts are not created: manage_accounts creates the real ones.
+DEMO_ANALYSTS = (
+    DemoAnalyst("AN-PRESOLANA", "Giulia Presolana"),
+    DemoAnalyst("AN-LEGNONE", "Marco Legnone"),
+)
 
 # SHA-256 of the fixed ASCII strings
 # "secure-ioc-agent console demo sample A" ... "sample F", computed once
@@ -235,7 +264,7 @@ _CONTACTS = (
 )
 
 # Requests are created AWAITING_RESPONSE; the two whose plan is applied
-# are closed after the application, as an analyst would do.
+# are closed by the application itself, which decides every indicator.
 _REQUESTS = (
     _Request(
         "REQ-0001",
@@ -717,6 +746,60 @@ def _insert_base_records(
 
         session.add(validation_request)
 
+    session.flush()
+
+    for position, request in enumerate(_REQUESTS):
+        if request.sent is not None:
+            _record_demo_email(
+                session,
+                request,
+                customers[request.customer_id].name,
+                DEMO_ANALYSTS[position % len(DEMO_ANALYSTS)],
+                now + request.created,
+                now + request.sent,
+            )
+
+
+def _record_demo_email(
+    session: Session,
+    request: "_Request",
+    customer_name: str,
+    analyst: DemoAnalyst,
+    created_at: datetime,
+    sent_at: datetime,
+) -> None:
+    """Store the email of one demo request, as the simulator would."""
+    contact = next(
+        item
+        for item in _CONTACTS
+        if item.customer_id == request.customer_id and item.valid_until is None
+    )
+    created = CreatedValidationRequest(
+        request_id=request.request_id,
+        customer_id=request.customer_id,
+        customer_name=customer_name,
+        recipient_contact_id=contact.contact_id,
+        recipient_email=contact.email,
+        indicators=tuple(
+            RequestedIndicator(indicator=indicator, proposed_action=action)
+            for indicator, action in request.indicators
+        ),
+        note=None,
+        created_at=created_at,
+    )
+    signer = signer_for_account(analyst.user_id, analyst.name, AccountRole.ANALYST)
+    record_request_email(
+        session=session,
+        request_id=request.request_id,
+        sender=COMPANY_SENDER,
+        recipient=contact.email,
+        subject=request_subject(request.request_id),
+        body_text=request_email_body(created, signer),
+        sent_at=sent_at,
+        sent_by=analyst.user_id,
+        signer=signer,
+    )
+
 
 def _create_plan(
     session_factory: sessionmaker[Session],
@@ -780,25 +863,26 @@ def _apply(
     plan: DecisionPlanDetails,
     applied_at: datetime,
 ) -> None:
-    """Apply an approved plan in one transaction and close its request."""
+    """Apply an approved plan in one transaction.
+
+    Every demo plan that is applied decides all the indicators of its
+    request: the application closes the request by itself.
+    """
     with session_factory() as session:
-        apply_approved_decision_plan(
+        result = apply_approved_decision_plan(
             session=session,
             plan_id=plan.plan_id,
             approval_id=approval_id,
             approved_payload_hash=plan.payload_hash,
             applied_at=applied_at,
         )
-        validation_request = session.get(ValidationRequest, plan.request_id)
 
-        if validation_request is None:
+        if not result.request_closed:
             raise ConsoleDemoSeedError(
-                f"Validation request not found: {plan.request_id}"
+                f"Validation request {plan.request_id} was expected to be "
+                "closed by the application"
             )
 
-        change_request_status(
-            validation_request, ValidationRequestStatus.CLOSED
-        )
         session.commit()
 
 

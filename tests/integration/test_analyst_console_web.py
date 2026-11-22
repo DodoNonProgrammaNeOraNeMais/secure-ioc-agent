@@ -320,7 +320,7 @@ def test_overview_shows_counters_requests_and_runs(tmp_path: Path) -> None:
     text = response.text
 
     assert response.status_code == 200
-    assert "Questa console è in sola lettura" in text
+    assert "Richieste, piani ed esecuzioni recenti." in text
     assert 'href="/requests/REQ-0001"' in text
     assert "AWAITING_RESPONSE" in text
     assert "2 (IPv4, SHA-256)" in text
@@ -704,7 +704,12 @@ def test_run_spread_over_several_files_is_flagged_with_origins(
     assert "run-vero.jsonl, zz-altro.jsonl" in page
     assert page.count('<span class="small mono">zz-altro.jsonl</span>') == 1
     assert page.count('<span class="small mono">run-vero.jsonl</span>') == 2
-    assert "RUN-VERO · ESITI DISCORDANTI · più file" in page
+    assert re.search(
+        r'<span class="mono">RUN-VERO</span><span class="badge badge-warn">'
+        r'ESITI DISCORDANTI</span><span class="small mono">[^<]*</span>'
+        r'<span class="small">più file</span>',
+        page,
+    )
     assert "più file" in overview
     assert 'badge badge-warn">ESITI DISCORDANTI' in overview
     single = client.get("/audit", params={"run": "RUN-ONE"}).text
@@ -893,3 +898,50 @@ def test_web_package_never_reaches_the_model_or_the_mcp_servers() -> None:
         text = source.read_text(encoding="utf-8")
 
         assert forbidden.search(text) is None, source.name
+
+
+def test_audit_page_uses_links_instead_of_drop_down_lists(tmp_path: Path) -> None:
+    environment = create_console_environment(tmp_path)
+    seed_data(environment)
+    seed_audit(environment)
+    write_run(
+        environment,
+        "run-two.jsonl",
+        [
+            audit_line("RUN-TWO", "RUN_STARTED", minute=30),
+            audit_line("RUN-TWO", "RUN_FAILED", step=1, success=False, minute=31),
+        ],
+    )
+    client = logged_in_client(environment)
+
+    text = client.get("/audit", params={"run": "RUN-ONE", "tipo": "errori"}).text
+
+    assert "<select" not in text
+    assert ">Mostra</button>" not in text
+    assert "Scarica JSONL" in text
+    # Runs: most recent first, each keeps the chosen event type; the
+    # selected one is marked.
+    two = text.index('href="/audit?run=RUN-TWO&amp;tipo=errori"')
+    one = text.index('href="/audit?run=RUN-ONE&amp;tipo=errori"')
+    assert two < one
+    assert re.search(
+        r'<a class="run-link" href="/audit\?run=RUN-ONE&amp;tipo=errori" aria-current="page">',
+        text,
+    )
+    assert "16/11/2026 17:30 UTC" in text
+    # Event types: pills that keep the chosen run.
+    assert re.search(
+        r'<a class="tab" href="/audit\?run=RUN-ONE&amp;tipo=errori" aria-current="page">',
+        text,
+    )
+    assert '<a class="tab" href="/audit?run=RUN-ONE&amp;tipo=tutti">Tutti</a>' in text
+    assert '<a class="tab" href="/audit?run=RUN-ONE&amp;tipo=scritture">Solo scritture</a>' in text
+
+
+def test_no_console_page_keeps_a_filter_only_drop_down(tmp_path: Path) -> None:
+    _, client = prepared(tmp_path)
+
+    for path in (*PAGES, "/audit?run=RUN-ONE"):
+        text = client.get(path).text
+        assert "<select" not in text, path
+        assert ">Mostra</button>" not in text, path

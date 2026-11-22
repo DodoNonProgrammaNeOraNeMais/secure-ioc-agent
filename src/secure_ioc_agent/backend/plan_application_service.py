@@ -35,8 +35,12 @@ from secure_ioc_agent.backend.models import (
     ReceivedMessage,
     RequestIndicator,
     ValidationRequest,
+    ValidationRequestStatus,
 )
-from secure_ioc_agent.backend.request_lifecycle import OPEN_REQUEST_STATUSES
+from secure_ioc_agent.backend.request_lifecycle import (
+    OPEN_REQUEST_STATUSES,
+    change_request_status,
+)
 from secure_ioc_agent.backend.security_lists import (
     BlocklistEntry,
     ExceptionEntry,
@@ -73,6 +77,10 @@ class PlanApplicationResult:
     new_request_version: int
     applied_at: datetime
     operations: tuple[AppliedOperationDetails, ...]
+    # Status of the request after the application, and whether this
+    # application closed it.
+    request_status: str = ValidationRequestStatus.AWAITING_RESPONSE.value
+    request_closed: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -232,6 +240,17 @@ def apply_approved_decision_plan(
 
     session.flush()
 
+    # Same transaction: the request is closed together with the lists, or
+    # not at all.
+    request_closed = _every_indicator_decided(session, validation_request)
+
+    if request_closed:
+        change_request_status(
+            validation_request,
+            ValidationRequestStatus.CLOSED,
+        )
+        session.flush()
+
     return PlanApplicationResult(
         plan_id=plan.id,
         approval_id=validated_approval_id,
@@ -240,7 +259,71 @@ def apply_approved_decision_plan(
         new_request_version=validation_request.version,
         applied_at=validated_applied_at,
         operations=applied_operations,
+        request_status=validation_request.status.value,
+        request_closed=request_closed,
     )
+
+
+def _every_indicator_decided(
+    session: Session,
+    validation_request: ValidationRequest,
+) -> bool:
+    """Return whether every indicator has an applied block or exception.
+
+    All the applied plans of the request count, the current one
+    included (already flushed as APPLIED). Pending indicators never
+    appear among the operations of a plan, so one of them, or an
+    indicator without any decision, keeps the request open.
+    """
+    requested = {
+        (link.indicator.indicator_type.value, link.indicator.normalized_value)
+        for link in validation_request.indicator_links
+    }
+
+    if not requested:
+        return False
+
+    decided: set[tuple[str, str]] = set()
+    applied_plans = session.scalars(
+        select(DecisionPlan).where(
+            DecisionPlan.request_id == validation_request.id,
+            DecisionPlan.status == DecisionPlanStatus.APPLIED,
+        )
+    )
+
+    for applied_plan in applied_plans:
+        decided |= _applied_indicator_keys(applied_plan.payload_json)
+
+    return requested <= decided
+
+
+def _applied_indicator_keys(payload_json: str) -> set[tuple[str, str]]:
+    """Return type and value of the operations of a stored plan.
+
+    Read leniently: a plan applied in an earlier format still counts,
+    and an unreadable payload simply contributes nothing, so the
+    request stays open rather than the application failing.
+    """
+    try:
+        payload = json.loads(payload_json)
+    except (ValueError, RecursionError):
+        return set()
+
+    operations = payload.get("operations") if isinstance(payload, dict) else None
+
+    if not isinstance(operations, list):
+        return set()
+
+    actions = {action.value for action in PlanOperationAction}
+
+    return {
+        (operation["indicator_type"], operation["normalized_value"])
+        for operation in operations
+        if isinstance(operation, dict)
+        and operation.get("action") in actions
+        and isinstance(operation.get("indicator_type"), str)
+        and isinstance(operation.get("normalized_value"), str)
+    }
 
 
 def is_legacy_plan_payload(payload_json: str) -> bool:
