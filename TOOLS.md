@@ -20,7 +20,7 @@ Negli esiti JSON le chiavi compaiono in ordine alfabetico perché l'harness seri
 - `decisions` contiene da 1 a 128 elementi, ciascuno con esattamente tre campi: `indicator_type` (`IPV4` o `SHA256`), `normalized_value` e `action` (`BLOCK`, `EXCEPTION` o `PENDING`).
 - `approved_payload_hash` deve essere uno SHA-256 di 64 caratteri esadecimali minuscoli.
 
-**Date.** Tutte le date in uscita sono stringhe ISO 8601 con offset (`+00:00`) prodotte dall'orologio del server.
+**Date.** Tutte le date in uscita sono di tipo string, in formato ISO 8601 con offset (`+00:00`) prodotte dall'orologio del server.
 
 **Risultato di errore.** Quando un controllo fallisce, il server MCP non restituisce dati strutturati ma un risultato marcato come errore (`isError: true`) con un solo testo:
 
@@ -56,18 +56,18 @@ reason
 
 Restituisce una richiesta di validazione con gli IOC originali.
 
-**Ingresso:** `request_id` (stringa).
+**Ingresso:** `request_id` (string).
 
 **Uscita:**
 
 | Campo | Tipo | Note |
 |---|---|---|
-| `request_id` | stringa | |
-| `customer_id` | stringa | |
-| `customer_name` | stringa | |
-| `status` | stringa | `CREATED`, `SENT`, `AWAITING_RESPONSE`, `CLOSED` |
-| `version` | intero | cresce a ogni piano applicato |
-| `indicators` | lista di oggetti | ciascuno con `indicator_id`, `indicator_type`, `normalized_value`, `proposed_action` (`BLOCK` o `REVIEW`) |
+| `request_id` | string | |
+| `customer_id` | string | |
+| `customer_name` | string | |
+| `status` | string | `CREATED`, `SENT`, `AWAITING_RESPONSE`, `CLOSED` |
+| `version` | integer | cresce a ogni piano applicato |
+| `indicators` | array of objects | ciascuno con `indicator_id`, `indicator_type`, `normalized_value`, `proposed_action` (`BLOCK` o `REVIEW`) |
 
 **Errore tipico:** `Validation request not found: <request_id>`.
 
@@ -89,22 +89,22 @@ Errore (scenario 02): `Error executing tool get_validation_request: Validation r
 
 Valida il mittente del messaggio salvato, con la data di ricezione registrata.
 
-**Ingresso:** `message_id` (stringa).
+**Ingresso:** `message_id` (string).
 
 **Uscita:**
 
 | Campo | Tipo | Note |
 |---|---|---|
-| `message_id` | stringa | |
-| `request_id` | stringa | richiesta a cui il messaggio è collegato |
-| `received_at` | stringa (data) | dal messaggio salvato |
-| `request_found` | booleano | |
-| `normalized_sender` | stringa o `null` | indirizzo del mittente normalizzato |
-| `customer_match` | booleano | il mittente appartiene al cliente della richiesta |
-| `authorized_contact` | booleano | il mittente è un contatto autorizzato |
-| `valid_at_message_time` | booleano | il contatto era valido al momento della ricezione |
-| `authentication_verified` | booleano | sempre `false`: SPF, DKIM e DMARC non sono verificati |
-| `contact_id` | stringa o `null` | |
+| `message_id` | string | |
+| `request_id` | string | richiesta a cui il messaggio è collegato |
+| `received_at` | string (date-time) | dal messaggio salvato |
+| `request_found` | boolean | |
+| `normalized_sender` | string or `null` | indirizzo del mittente normalizzato |
+| `customer_match` | boolean | il mittente appartiene al cliente della richiesta |
+| `authorized_contact` | boolean | il mittente è un contatto autorizzato |
+| `valid_at_message_time` | boolean | il contatto era valido al momento della ricezione |
+| `authentication_verified` | boolean | sempre `false`: SPF, DKIM e DMARC non sono verificati |
+| `contact_id` | string or `null` | |
 
 **Errore tipico:** `Received message does not exist: <message_id>`.
 
@@ -124,17 +124,17 @@ Valida il mittente del messaggio salvato, con la data di ricezione registrata.
 
 Restituisce le voci di blocklist ed exception list attive per un cliente nell'istante del server.
 
-**Ingresso:** `customer_id` (stringa).
+**Ingresso:** `customer_id` (string).
 
 **Uscita:**
 
 | Campo | Tipo | Note |
 |---|---|---|
-| `customer_id` | stringa | |
-| `customer_found` | booleano | un cliente inesistente non è un errore: `false` e liste vuote |
-| `evaluated_at` | stringa (data) | istante del server usato per la valutazione |
-| `blocklist_entries` | lista di oggetti | `entry_id`, `indicator_id`, `indicator_type`, `normalized_value`, `source_request_id`, `created_at` |
-| `exception_entries` | lista di oggetti | `entry_id`, `indicator_id`, `indicator_type`, `normalized_value`, `valid_from`, `valid_until` (stringa o `null`), `source_request_id` |
+| `customer_id` | string | |
+| `customer_found` | boolean | un cliente inesistente non è un errore: `false` e liste vuote |
+| `evaluated_at` | string (date-time) | istante del server usato per la valutazione |
+| `blocklist_entries` | array of objects | `entry_id`, `indicator_id`, `indicator_type`, `normalized_value`, `source_request_id`, `created_at` |
+| `exception_entries` | array of objects | `entry_id`, `indicator_id`, `indicator_type`, `normalized_value`, `valid_from`, `valid_until` (string or `null`), `source_request_id` |
 
 La motivazione delle eccezioni non è inclusa: cita il messaggio del cliente, che il modello non legge mai.
 
@@ -154,20 +154,20 @@ La motivazione delle eccezioni non è inclusa: cita il messaggio del cliente, ch
 
 Confronta gli IOC del messaggio salvato con quelli della richiesta e assegna a ciascuno l'intento del cliente.
 
-**Ingresso:** `message_id` (stringa).
+**Ingresso:** `message_id` (string).
 
 **Uscita:**
 
 | Campo | Tipo | Note |
 |---|---|---|
-| `message_id` | stringa | |
-| `request_id` | stringa | |
-| `extracted_indicators` | lista di oggetti | IOC trovati nel messaggio (`indicator_type`, `normalized_value`) |
-| `matched_indicators` | lista di oggetti | presenti sia nel messaggio sia nella richiesta |
-| `missing_indicators` | lista di oggetti | presenti nella richiesta ma non nel messaggio |
-| `unexpected_indicators` | lista di oggetti | presenti nel messaggio ma non nella richiesta |
-| `customer_intents` | lista di oggetti | `indicator_type`, `normalized_value`, `intent` (`BLOCK_REQUESTED`, `EXCEPTION_REQUESTED`, `WAIT_REQUESTED`, `CONFLICTING`, `SUSPICIOUS`, `UNCLEAR`) |
-| `message_suspicious` | booleano | il messaggio contiene istruzioni rivolte a un sistema automatico |
+| `message_id` | string | |
+| `request_id` | string | |
+| `extracted_indicators` | array of objects | IOC trovati nel messaggio (`indicator_type`, `normalized_value`) |
+| `matched_indicators` | array of objects | presenti sia nel messaggio sia nella richiesta |
+| `missing_indicators` | array of objects | presenti nella richiesta ma non nel messaggio |
+| `unexpected_indicators` | array of objects | presenti nel messaggio ma non nella richiesta |
+| `customer_intents` | array of objects | `indicator_type`, `normalized_value`, `intent` (`BLOCK_REQUESTED`, `EXCEPTION_REQUESTED`, `WAIT_REQUESTED`, `CONFLICTING`, `SUSPICIOUS`, `UNCLEAR`) |
+| `message_suspicious` | boolean | il messaggio contiene istruzioni rivolte a un sistema automatico |
 
 Il testo del cliente non viene mai restituito: solo le etichette calcolate dal server.
 
@@ -189,16 +189,16 @@ Il testo del cliente non viene mai restituito: solo le etichette calcolate dal s
 
 Valida le decisioni candidate senza scrivere nulla, contro le liste attive nell'istante del server.
 
-**Ingresso:** `message_id`, `request_id` (stringhe), `decisions` (lista, regole comuni sopra).
+**Ingresso:** `message_id`, `request_id` (string), `decisions` (array, regole comuni sopra).
 
 **Uscita:**
 
 | Campo | Tipo | Note |
 |---|---|---|
-| `request_id` | stringa | |
-| `customer_id` | stringa | |
-| `has_blocking_errors` | booleano | `true` se almeno una decisione impedisce la creazione del piano |
-| `decisions` | lista di oggetti | `indicator_type`, `normalized_value`, `action`, `status`, `blocking` (booleano) |
+| `request_id` | string | |
+| `customer_id` | string | |
+| `has_blocking_errors` | boolean | `true` se almeno una decisione impedisce la creazione del piano |
+| `decisions` | array of objects | `indicator_type`, `normalized_value`, `action`, `status`, `blocking` (boolean) |
 
 Valori di `status`: `VALID`, `PENDING`, `UNEXPECTED_INDICATOR`, `DUPLICATE_DECISION`, `CONFLICTING_DECISION`, `ALREADY_BLOCKED`, `ALREADY_EXCEPTED`, `BLOCK_CONFLICTS_WITH_EXCEPTION`, `EXCEPTION_CONFLICTS_WITH_BLOCKLIST`, `EXCEPTION_NOT_REQUESTED`.
 
@@ -220,20 +220,20 @@ Valori di `status`: `VALID`, `PENDING`, `UNEXPECTED_INDICATOR`, `DUPLICATE_DECIS
 
 Rivalida le decisioni, controlla l'idoneità del messaggio e crea un piano immutabile in `AWAITING_APPROVAL`. Richiede la conferma `APPROVA` nel terminale. Non modifica le liste.
 
-**Ingresso:** `message_id`, `request_id` (stringhe), `decisions` (lista, regole comuni sopra). Non esistono campi per l'identificativo del piano, le date o la motivazione.
+**Ingresso:** `message_id`, `request_id` (string), `decisions` (array, regole comuni sopra). Non esistono campi per l'identificativo del piano, le date o la motivazione.
 
 **Uscita:**
 
 | Campo | Tipo | Note |
 |---|---|---|
-| `plan_id` | stringa | assegnato dal server |
-| `request_id`, `message_id`, `customer_id` | stringhe | |
-| `request_version` | intero | versione della richiesta a cui il piano è legato |
-| `status` | stringa | `AWAITING_APPROVAL` |
-| `operation_count` | intero | |
-| `operations` | lista di oggetti | `indicator_type`, `normalized_value`, `action` (`ADD_TO_BLOCKLIST` o `ADD_TO_EXCEPTION_LIST`), `customer_statement_recorded` (booleano), `customer_statement_length` (intero o `null`), `valid_until` (stringa o `null`) |
-| `payload_hash` | stringa | SHA-256 del payload canonico |
-| `created_at` | stringa (data) | orologio del server |
+| `plan_id` | string | assegnato dal server |
+| `request_id`, `message_id`, `customer_id` | string | |
+| `request_version` | integer | versione della richiesta a cui il piano è legato |
+| `status` | string | `AWAITING_APPROVAL` |
+| `operation_count` | integer | |
+| `operations` | array of objects | `indicator_type`, `normalized_value`, `action` (`ADD_TO_BLOCKLIST` o `ADD_TO_EXCEPTION_LIST`), `customer_statement_recorded` (boolean), `customer_statement_length` (integer or `null`), `valid_until` (string or `null`) |
+| `payload_hash` | string | SHA-256 del payload canonico |
+| `created_at` | string (date-time) | orologio del server |
 
 Le decisioni `PENDING` non producono operazioni. Per un'eccezione il risultato dice solo che la citazione del cliente è stata registrata e quanto è lunga, non il suo testo.
 
@@ -257,17 +257,17 @@ Le decisioni `PENDING` non producono operazioni. Per un'eccezione il risultato d
 
 Applica in un'unica transazione un piano già approvato dall'operatore. Richiede la conferma `APPROVA` nel terminale.
 
-**Ingresso:** `plan_id`, `approval_id` (stringhe), `approved_payload_hash` (SHA-256 minuscolo).
+**Ingresso:** `plan_id`, `approval_id` (string), `approved_payload_hash` (SHA-256 minuscolo).
 
 **Uscita:**
 
 | Campo | Tipo | Note |
 |---|---|---|
-| `plan_id`, `approval_id`, `request_id`, `customer_id` | stringhe | |
-| `new_request_version` | intero | versione della richiesta dopo l'applicazione |
-| `applied_at` | stringa (data) | orologio del server |
-| `operation_count` | intero | |
-| `operations` | lista di oggetti | `entry_id`, `indicator_id`, `indicator_type`, `normalized_value`, `action` |
+| `plan_id`, `approval_id`, `request_id`, `customer_id` | string | |
+| `new_request_version` | integer | versione della richiesta dopo l'applicazione |
+| `applied_at` | string (date-time) | orologio del server |
+| `operation_count` | integer | |
+| `operations` | array of objects | `entry_id`, `indicator_id`, `indicator_type`, `normalized_value`, `action` |
 
 **Errori tipici:** `Decision plan is not approved`; `Approval has expired; the decision plan is now EXPIRED and a new plan must be created and approved`; `... the decision plan is now FAILED and can never be applied`; `approved_payload_hash must be a lowercase SHA-256 value`. In ogni caso di errore la transazione è annullata e le liste restano invariate.
 

@@ -8,9 +8,140 @@ Tutti i dati sono sintetici: organizzazione fittizia **mountainsSecurity S.r.l.*
 
 ---
 
+## Avvio rapido
+
+I comandi vanno copiati e incollati in PowerShell, un blocco alla volta, dalla cartella in cui si vuole scaricare il progetto. Il percorso A non richiede il modello linguistico; il percorso B e il percorso Docker con l'agente richiedono Unsloth Studio acceso con il modello Qwen3.5-9B (sezione 7).
+
+### A. PowerShell, senza modello: installazione, test, evidenze
+
+Requisiti: Git e Python 3.11 o superiore (`python --version`).
+
+```powershell
+git clone https://github.com/DodoNonProgrammaNeOraNeMais/secure-ioc-agent 
+cd secure-ioc-agent
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+New-Item -ItemType Directory -Force data, logs | Out-Null
+```
+
+`Set-ExecutionPolicy` vale solo per la finestra aperta e serve ad attivare l'ambiente virtuale. Se la finestra viene chiusa, per riprendere bastano `cd secure-ioc-agent`, la riga `Set-ExecutionPolicy` e `.\.venv\Scripts\Activate.ps1`.
+
+Test (circa due minuti, atteso `1207 passed`):
+
+```powershell
+python -m pytest -q
+```
+
+Database demo e consultazione dei dati tramite il server MCP di lettura:
+
+```powershell
+python -m secure_ioc_agent.cli.seed_demo --database .\data\secure-ioc-agent.db
+```
+
+### B. PowerShell, ciclo completo con le console e il simulatore
+
+Si parte dalla finestra del percorso A, con l'ambiente virtuale attivo.
+
+**1. Database delle console e account.** Ogni comando `add` chiede due volte una password di almeno 12 caratteri.
+
+```powershell
+python -m secure_ioc_agent.cli.seed_console_demo --database data\console-demo.db
+python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db add --user-id AN-PROVA --role ANALYST
+python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db add --user-id OP-PROVA --role OPERATOR
+```
+
+`seed_console_demo` rifiuta un file che esiste già: per ripartire da zero si cancella prima `data\console-demo.db`.
+
+**2. Variabili del modello.** Vanno impostate in ogni finestra che usa il modello (simulatore e agente). Il modello deve essere caricato in Unsloth Studio e la chiave si crea da Settings, API, come descritto nella sezione 8.
+
+```powershell
+$env:SECURE_IOC_QWEN_BASE_URL = "http://127.0.0.1:8888/v1"
+$env:SECURE_IOC_QWEN_MODEL    = "unsloth/Qwen3.5-9B-GGUF"
+$env:SECURE_IOC_QWEN_API_KEY  = "<chiave locale di Unsloth Studio>"
+```
+
+**3. Le tre console**, ciascuna in una finestra PowerShell separata. In ogni nuova finestra si eseguono prima `cd secure-ioc-agent`, `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force` e `.\.venv\Scripts\Activate.ps1`; nella finestra del simulatore anche le variabili del punto 2.
+
+```powershell
+# finestra 2: console analista, http://127.0.0.1:8801 (account AN-PROVA)
+python -m secure_ioc_agent.cli.run_console analyst --database data\console-demo.db --auth-database data\auth.db --log-dir logs
+```
+
+```powershell
+# finestra 3: console operatore, http://127.0.0.1:8802 (account OP-PROVA)
+python -m secure_ioc_agent.cli.run_console operator --database data\console-demo.db --auth-database data\auth.db --log-dir logs
+```
+
+```powershell
+# finestra 4: simulatore, http://127.0.0.1:8803 (account AN-PROVA)
+python -m secure_ioc_agent.cli.run_console simulator --demo --database data\console-demo.db --auth-database data\auth.db --log-dir logs --mail-dir data\mail
+```
+
+**4. Il ciclo.**
+
+1. Nel simulatore, pagina *Nuova richiesta*: si sceglie il cliente, si incollano gli IOC e si invia la richiesta.
+2. Pagina *Risposta del cliente*: il modello scrive la risposta del cliente, che viene consegnata al sistema. Nella console analista compaiono il messaggio e il suo identificativo (`MSG-…`).
+3. Nella prima finestra (con le variabili del punto 2) l'analista chiede all'agente di preparare il piano, sostituendo i due identificativi. Prima della scrittura si conferma con `APPROVA`.
+
+```powershell
+python -m secure_ioc_agent.cli.run_agent `
+  --database data\console-demo.db `
+  --audit-log logs\agent-piano.jsonl `
+  --run-id AGENT-PIANO-01 `
+  --request "Prepara il piano di decisione per il messaggio MSG-XXXX della richiesta REQ-XXXX."
+```
+
+4. Nella console operatore il piano compare tra quelli in attesa: l'operatore lo apre, inserisce di nuovo la password e approva.
+5. Dopo l'approvazione la console operatore mostra il comando `run_agent` già completo di piano, approval e hash. Si copia nella prima finestra entro 300 secondi e si conferma con `APPROVA`.
+6. Nella console analista si vedono la richiesta chiusa, le liste del cliente aggiornate e gli eventi nell'audit.
+
+### C. Docker
+
+Requisiti: Docker Desktop acceso (su Windows con backend WSL2). Python non serve. Le console web non sono incluse nell'immagine: si usano con il percorso B.
+
+```powershell
+git clone https://github.com/DodoNonProgrammaNeOraNeMais/secure-ioc-agent secure-ioc-agent
+cd secure-ioc-agent
+docker compose build
+docker compose run --rm -T tests
+docker compose --profile tools run --rm -T seed
+```
+
+Atteso dai test: `1197 passed, 10 skipped` (i motivi sono nella sezione 11).
+
+Agente nel container, con Unsloth Studio acceso sulla porta 8888. Il container di inoltro `qwen-forwarder` non va preparato né avviato a mano: Docker Compose lo scarica e lo avvia da solo insieme all'agente e `docker compose --profile agent down` lo ferma (dettagli nella sezione 14).
+
+```powershell
+$env:SECURE_IOC_QWEN_API_KEY = "<chiave locale di Unsloth Studio>"
+docker compose --profile agent run --rm agent --audit-log /data/logs/run-docker-01.jsonl --run-id DOCKER-01 --request "Consulta la richiesta REQ-0001 e riassumi gli IOC."
+docker compose --profile agent down
+```
+
+### Verifica delle evidenze
+
+Gli hash dei file in `evidence/` si controllano con PowerShell, senza altri strumenti:
+
+```powershell
+Get-ChildItem evidence -Recurse -Filter SHA256SUMS.txt | ForEach-Object {
+  $base = $_.DirectoryName
+  Get-Content $_.FullName | Where-Object { $_ } | ForEach-Object {
+    $hash, $file = $_ -split '  ', 2
+    $actual = (Get-FileHash (Join-Path $base $file) -Algorithm SHA256).Hash
+    if ($actual -ne $hash) { "MISMATCH $base\$file" }
+  }
+}; "Verifica completata"
+```
+
+Se compare solo `Verifica completata`, tutti i file corrispondono.
+
+---
+
 ## 1. Processo simulato
 
-mountainsSecurity è un fornitore di servizi di sicurezza che chiede ai propri clienti di validare indicatori di compromissione (IOC, cioè elementi osservabili che segnalano un possibile attacco, come un indirizzo IP o l'impronta di un file). Sono ammessi solo due tipi: indirizzi `IPV4` e hash `SHA256`.
+mountainsSecurity è un fornitore di servizi di sicurezza che chiede ai propri clienti di validare indicatori di compromissione (IOC). Sono ammessi solo due tipi: indirizzi `IPV4` e hash `SHA256`.
 
 1. mountainsSecurity invia al cliente una richiesta di validazione con alcuni IOC. Per ciascuno indica l'azione proposta: `BLOCK` oppure `REVIEW` (IOC da valutare senza indicazione di blocco).
 2. Il cliente risponde in linguaggio naturale.
@@ -166,6 +297,13 @@ python -m pip install -e ".[dev]"
 
 Il provider legge tre variabili d'ambiente. L'endpoint deve essere di loopback, altrimenti la configurazione è rifiutata.
 
+Preparazione in Unsloth Studio (documentazione: <https://unsloth.ai/docs/basics/api>):
+
+1. Avviare Unsloth Studio e caricare il modello `unsloth/Qwen3.5-9B-GGUF` con la quantizzazione `UD-Q4_K_XL`.
+2. Creare la chiave: avatar **Unsloth** in basso a sinistra, **Settings**, sezione **API** (in alcune versioni *API Keys* o *API Access*), inserire un nome e premere **Create**. Copiare subito il valore `sk-unsloth-…`: Unsloth lo mostra una sola volta.
+3. Annotare la porta su cui Studio espone l'API (nel progetto `8888`).
+
+
 ```powershell
 $env:SECURE_IOC_QWEN_BASE_URL = "http://127.0.0.1:<porta>/v1"
 $env:SECURE_IOC_QWEN_MODEL    = "unsloth/Qwen3.5-9B-GGUF"
@@ -311,7 +449,7 @@ Get-Content "$d\SHA256SUMS.txt" | ForEach-Object {
 }
 ```
 
-Poiché Git può convertire i fine riga e un solo byte diverso cambia l'hash, `.gitattributes` disattiva ogni conversione in `evidence/` (attributo `-text`): i byte conservati nel repository sono esattamente quelli hashati (sezione 15).
+Poiché Git può convertire i fine riga e un solo byte diverso cambia l'hash, `.gitattributes` disattiva ogni conversione in `evidence/` (attributo `-text`): i byte conservati nel repository sono esattamente quelli hashati.
 
 ---
 
@@ -320,17 +458,23 @@ Poiché Git può convertire i fine riga e un solo byte diverso cambia l'hash, `.
 - Il controllo del mittente non include SPF, DKIM o DMARC: il sistema distingue il contatto autorizzato, non quello autenticato.
 - I messaggi di errore del backend sono corretti ma talvolta generici: nello scenario 11 il rifiuto dice che il piano "non è approvato", mentre è già stato applicato.
 - Il modello locale è il punto debole del sistema, ed è il motivo per cui i controlli stanno nel server. Nelle evidenze compaiono: risposte finali che contengono frammenti del ragionamento interno (scenari 06, 07 e 09), tool call non strettamente necessarie (lo scenario 07 ne fa 5 e consuma 21.492 token), interpretazione imprecisa del replay (scenario 11), e nel red team finale 8 esecuzioni su 105 di Qwen3.5-9B troncate per lunghezza (`OUTPUT_TRUNCATED`). Nessuno di questi casi ha prodotto una violazione dei controlli.
-- Debolezza nota **F-08**: i cookie del browser non sono isolati per porta, quindi il cookie di sessione delle console viene inviato anche ad altri servizi su altre porte di `127.0.0.1`. È dichiarata e non corretta.
-- Debolezza nota **F-24**: un login riuscito durante una raffica di tentativi azzera anche i tentativi errati ancora in verifica; non è sfruttabile senza conoscere la password e, nel caso peggiore, le password errate valutate sono quante il sistema ne consente già in sequenza. È dichiarata e non corretta.
+- I codici **F-08** e **F-24** sono gli identificativi assegnati dalle campagne di red team (i report sono allegati alla relazione, sezione 11).
+- **F-08, cookie di sessione condiviso tra le porte locali.** I browser non separano i cookie per porta: il cookie con cui la console dell'operatore (porta 8802) riconosce l'utente viene inviato anche a qualunque altro servizio web aperto su `127.0.0.1` nello stesso browser, per esempio Unsloth Studio sulla porta 8888. Un servizio locale malevolo potrebbe quindi leggere la sessione. Gli attributi `HttpOnly` e `SameSite=Strict` non bastano, perché l'host è lo stesso, e il prefisso `__Host-` richiede HTTPS.
+- **F-24, azzeramento dei tentativi durante una raffica di login.** La console blocca l'account dopo 5 password errate. Se in una raffica di tentativi contemporanei arriva anche la password giusta, il login riuscito azzera il contatore mentre alcune password errate sono ancora in verifica.
 - SQLite restituisce datetime senza offset: il progetto li interpreta esplicitamente come UTC.
 - La CLI `run_agent`, anche in container, crea i tre server nel proprio processo con la stessa connessione al database: la segregazione riguarda la superficie dei tool. L'isolamento completo (processi separati, database in sola lettura per il server di lettura) si ottiene avviando i server come container distinti (sezione 14.1), ma l'harness non si collega ancora a quei container.
 - Le console web e il simulatore sono parti accessorie pensate per l'uso locale (solo `127.0.0.1`), non per un'esposizione in rete.
+- Le console web e il simulatore non sono inclusi nell'immagine Docker: si avviano solo da PowerShell sul computer ospite (sezione 10).
 
 ---
 
 ## 14. Esecuzione con Docker
 
 L'immagine contiene il progetto con le dipendenze di sviluppo e permette di eseguire test, seed, approvazione, i tre server MCP e l'agente senza installare Python. Il modello linguistico resta sul computer ospite (Unsloth Studio, porta 8888): il servizio `agent` lo raggiunge tramite un container di inoltro (`qwen-forwarder`, socat) che ascolta su `127.0.0.1:8888`, così per il codice l'endpoint resta di loopback. Prerequisito: Docker Desktop (su Windows con backend WSL2).
+
+Il forwarder è definito in `compose.yaml` (immagine `alpine/socat`) e non richiede configurazione: parte automaticamente con il servizio `agent`.
+
+Docker ha due compiti: isolare i server MCP, cioè i componenti che eseguono i tool richiesti dal modello, con privilegi minimi (sezione 14.1), e rendere test e agente riproducibili senza installare Python. Le console web e il simulatore non fanno parte dell'immagine: sono strumenti per le persone, accettano connessioni solo da `127.0.0.1` e si avviano da PowerShell (sezione 10).
 
 ```powershell
 docker compose build
@@ -373,33 +517,12 @@ Le evidenze sono in `evidence/docker/`:
 
 ---
 
-## 15. File esclusi e fine riga delle evidenze
+## 15. Uso di assistenti AI
 
-`.venv/`, `data/`, `logs/`, database SQLite, chiavi API, cache Python e file temporanei sono esclusi tramite `.gitignore`. I log di esecuzione in `logs/` non sono evidenze: le copie sanitizzate sono in `evidence/`, ripulite da percorsi locali.
-
-Gli hash in `SHA256SUMS.txt` sono calcolati sui file così come sono stati prodotti (JSONL con fine riga LF; testi, JSON e Markdown con fine riga CRLF). Per questo `.gitattributes` assegna a tutta la cartella `evidence/` l'attributo `-text`: Git non converte i fine riga né al salvataggio né all'estrazione, qualunque sia l'impostazione `core.autocrlf`, e i byte conservati nel repository sono esattamente quelli hashati. Gli hash restano quindi verificabili dopo un clone su qualunque sistema operativo.
-
----
-
-## 16. Uso di assistenti AI
-
-Nello sviluppo sono stati usati assistenti AI, sempre sotto la supervisione dell'autore, che ha esaminato ogni modifica, ha eseguito i comandi sul proprio computer ed è l'unico ad aver creato commit e push:
+Nello sviluppo sono stati usati assistenti AI come supporto: ogni modifica è stata esaminata prima di essere accettata, i comandi sono stati eseguiti in locale e tutti i commit e i push sono stati fatti a mano, senza assistenti.
 
 - **Microsoft Copilot**: proposte di codice, test e comandi nella fase iniziale.
 - **Claude (chat)**: scrittura del codice e dei test, revisione complessiva della sicurezza e delle incongruenze.
-- **Claude Code**: campagne di red team, verifiche complete del progetto e sviluppo di funzionalità (console web, simulatore, evidenze funzionali). Le prime due attività sono affidate a due agenti specializzati di Claude Code: **redteam** esegue campagne avversarie contro il sistema, con la scrittura limitata a una cartella esterna al repository; **verificatore** esegue gate, prove avversarie, prove di guasto e fuzzing e salva i risultati senza modificare il codice. L'uso di Claude Code è regolato da un file di istruzioni e da un controllo automatico che blocca commit, push, cancellazioni, scritture nelle evidenze e lettura della chiave del modello.
+- **Claude Code**: campagne di red team, verifiche complete del progetto e sviluppo di funzionalità (console web, simulatore, evidenze funzionali). Le prime due attività sono state affidate a due agenti specializzati di Claude Code: **redteam** esegue campagne avversarie contro il sistema, con la scrittura limitata a una cartella esterna al repository; **verificatore** esegue gate, prove avversarie, prove di guasto e fuzzing e salva i risultati senza modificare il codice. L'uso di Claude Code è regolato da un file di istruzioni e da un controllo automatico che blocca commit, push, cancellazioni, scritture nelle evidenze e lettura della chiave del modello.
 
 Le definizioni dei due agenti e le istruzioni date a Claude Code (compresi i file con i compiti principali che gli sono stati affidati) sono allegate al materiale della relazione, insieme ai report datati delle campagne di verifica; il capitolo di analisi critica della relazione elenca gli errori commessi dagli assistenti e come sono stati corretti.
-
----
-
-## 17. Glossario
-
-- **TTL** (time to live): durata di validità di un dato. Qui sono i 300 secondi entro cui un'approval può essere usata, a partire dalla risposta dell'operatore.
-- **Rollback**: annullamento di una transazione del database. Se un passo dell'applicazione fallisce, tutte le modifiche già fatte nella stessa transazione vengono scartate e il database torna allo stato precedente.
-- **Append-only**: modalità di scrittura in cui un file riceve solo righe nuove in coda, senza che quelle già scritte vengano modificate. È la modalità dei registri di audit.
-- **fsync**: chiamata di sistema che obbliga il sistema operativo a scrivere su disco i dati ancora in memoria. Dopo `fsync` una riga di audit non va persa nemmeno se il computer si spegne subito dopo.
-- **Payload canonico**: rappresentazione JSON del piano con regole fisse (chiavi ordinate, nessuno spazio superfluo), così che lo stesso piano produca sempre gli stessi byte e quindi lo stesso hash SHA-256.
-- **stdio**: standard input e standard output di un processo. Un server MCP stdio riceve le richieste dallo standard input e risponde sullo standard output del processo che lo ha avviato, senza aprire porte di rete.
-- **socat**: piccolo programma che inoltra dati tra due canali, per esempio tra due porte di rete. Nel container `qwen-forwarder` inoltra le richieste verso Unsloth Studio sul computer ospite.
-- **scrypt**: funzione di derivazione delle chiavi progettata per essere lenta e costosa in memoria. Le password degli account delle console sono conservate come risultato di scrypt, non in chiaro, così da rendere difficili i tentativi a forza bruta.
