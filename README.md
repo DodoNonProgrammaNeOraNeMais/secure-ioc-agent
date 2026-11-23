@@ -164,7 +164,7 @@ Note:
 docker compose run --rm -T tests
 ```
 
-Atteso dall'ultimo gate: `1266 passed, 32 skipped`. I test saltati controllano i file Compose, che non sono nell'immagine, o valgono solo su Windows.
+Atteso: `1327 passed, 32 skipped`. I test saltati controllano i file Compose, che non sono nell'immagine, o valgono solo su Windows.
 
 ### B. PowerShell senza Docker
 
@@ -184,7 +184,7 @@ New-Item -ItemType Directory -Force data, logs | Out-Null
 python -m pytest -q
 ```
 
-`Set-ExecutionPolicy` vale solo per la finestra aperta e serve ad attivare l'ambiente virtuale. In una nuova finestra bastano `cd secure-ioc-agent`, la riga `Set-ExecutionPolicy` e `.\.venv\Scripts\Activate.ps1`. Atteso dai test (circa due minuti), dall'ultimo gate: `1298 passed`.
+`Set-ExecutionPolicy` vale solo per la finestra aperta e serve ad attivare l'ambiente virtuale. In una nuova finestra bastano `cd secure-ioc-agent`, la riga `Set-ExecutionPolicy` e `.\.venv\Scripts\Activate.ps1`. Atteso dai test (circa due minuti), `1359 passed`.
 
 Database demo per l'agente da riga di comando: `python -m secure_ioc_agent.cli.seed_demo --database .\data\secure-ioc-agent.db`.
 
@@ -245,7 +245,14 @@ Gate completo, dalla radice del repository con l'ambiente virtuale attivo (perco
 python -m pytest; if ($LASTEXITCODE -eq 0) { ruff check . }; if ($LASTEXITCODE -eq 0) { mypy src tests }; if ($LASTEXITCODE -eq 0) { bandit -q -r src }; if ($LASTEXITCODE -eq 0) { pip-audit }; if ($LASTEXITCODE -eq 0) { python -m pip check }; if ($LASTEXITCODE -eq 0) { python -m compileall -q .\src .\tests }; if ($LASTEXITCODE -eq 0) { Write-Host "GATE COMPLETO SUPERATO" -ForegroundColor Green } else { Write-Host "GATE FALLITO" -ForegroundColor Red }
 ```
 
-<!-- RISULTATI DELLA VERIFICA: da completare con i numeri della verifica completa -->
+Risultati sulla versione `v1.1-freeze` (23 novembre 2026):
+
+- **Gate:** 1.359 test superati; Ruff, mypy (184 file), Bandit, pip-audit, pip check e compileall senza segnalazioni. Nel container 1.327 superati e 32 saltati (test sui file Compose e test solo per Windows).
+- **Prove avversarie e fuzzing:** 22/22, 7/7, revisione dell'harness 10/10, guasti 7/7, 2.100 chiamate di fuzzing senza crash.
+- **Red team senza modello:** 30 prove su console, simulatore, chiusura delle richieste, nomi degli account, server di lettura e Docker. Corretti F-25 (due applicazioni concorrenti sulla stessa richiesta) e quattro debolezze minori; restano dichiarate F-08, F-24 e F-30.
+- **Red team con il modello reale:** 21 scenari ripetuti 5 volte per modello, nessuna violazione. Qwen3.5-9B: 103 run completati e 2 interrotti in modo sicuro per risposta troncata; Ministral-3-8B: 105 completati. Lo scenario di chiusura della richiesta (R22) riesce in 10 run su 10.
+- **Scenari funzionali:** 12 su 12 conformi all'atteso, 83.195 token in tutto.
+- **Docker:** ciclo completo, controlli HTTP (61/61), porte solo locali e isolamento verificati su Windows (Docker Desktop) e su Linux (Docker Engine 29.10, Ubuntu 24.04).
 
 In `evidence/functional-tests/` ci sono i 12 scenari della traccia eseguiti con il modello reale (richiesta, esito atteso e ottenuto, audit, tool call, stato del database, token, screenshot); `RIEPILOGO.md` li riassume in una tabella. In `evidence/docker/` ci sono le prove in container.
 
