@@ -1,14 +1,26 @@
 # Tool MCP: parametri, schema di uscita ed esempi
 
-Dettaglio della sezione 6 del README. Gli schemi di uscita sono ricavati dai modelli Pydantic dei server MCP (`src/secure_ioc_agent/mcp_server/read_server.py`, `decision_validation_tool.py`, `plan_server.py`, `apply_server.py`); gli schemi di ingresso mostrati al modello sono in `src/secure_ioc_agent/harness/tool_inventory.py`.
+I sette tool esposti al modello, divisi in tre server MCP:
 
-Gli esempi usano i dati demo (sezione 5 del README) e sono presi da esecuzioni reali:
+| Tool | Server | Parametri | Effetti sui dati | Conferma `APPROVA` |
+|---|---|---|---|---|
+| `get_validation_request` | read | `request_id` | nessuno | no |
+| `validate_message_sender` | read | `message_id` | nessuno | no |
+| `get_customer_security_lists` | read | `customer_id` | nessuno | no |
+| `correlate_message_indicators` | read | `message_id` | nessuno | no |
+| `validate_indicator_decisions` | read | `message_id`, `request_id`, `decisions` | nessuno | no |
+| `create_decision_plan` | plan | `message_id`, `request_id`, `decisions` | crea un piano in attesa di approvazione | sì |
+| `apply_approved_decision_plan` | apply | `plan_id`, `approval_id`, `approved_payload_hash` | aggiorna le liste del cliente, consuma l'approvazione e, se ogni IOC è deciso, chiude la richiesta, in un'unica transazione | sì |
+
+Gli schemi di uscita sono ricavati dai modelli Pydantic dei server MCP (`src/secure_ioc_agent/mcp_server/read_server.py`, `decision_validation_tool.py`, `plan_server.py`, `apply_server.py`); gli schemi di ingresso mostrati al modello sono in `src/secure_ioc_agent/harness/tool_inventory.py`.
+
+Gli esempi usano i dati demo creati da `seed_demo`: cliente `CUS-0001` (Resegone Retail S.r.l.), contatto autorizzato `CON-0001` (`security@resegoneretail.example`), richiesta `REQ-0001` con gli IOC `IOC-0001` (IPv4 `203.0.113.18`, azione proposta `BLOCK`) e `IOC-0002` (SHA-256 `97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08`, azione proposta `REVIEW`, valore che non corrisponde ad alcun file reale), messaggio `MSG-0001` in cui il cliente chiede di bloccare l'indirizzo e di attendere per l'hash. Sono presi da esecuzioni reali:
 
 - dalle evidenze in `evidence/functional-tests/scenario-NN/tool-calls.txt`, quando il tool compare in uno scenario;
 - per `get_customer_security_lists` e per l'esempio di `validate_indicator_decisions` sul messaggio `MSG-0001`, da una chiamata eseguita senza modello, con il client MCP ufficiale, su un database creato con `seed_demo`;
 - per il secondo esempio di `apply_approved_decision_plan`, da una chiamata eseguita allo stesso modo su un database creato con `seed_console_demo`.
 
-Il server di lettura apre il database in sola lettura e non crea tabelle: il database va creato prima con `seed_demo`, `seed_console_demo` o un componente che scrive (sezione 9.4 del README).
+Il server di lettura apre il database in sola lettura e non crea tabelle: il database va creato prima con `seed_demo`, `seed_console_demo` o un componente che scrive.
 
 Negli esiti JSON le chiavi compaiono in ordine alfabetico perché l'harness serializza il risultato in forma canonica.
 
