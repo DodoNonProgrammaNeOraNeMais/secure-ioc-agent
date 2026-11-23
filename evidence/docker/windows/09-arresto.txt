@@ -1,0 +1,41 @@
+09 Arresto
+Raccolto: 2026-11-23T16:46:31+00:00 (UTC)
+Comandi:
+  docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml --profile console down
+  docker ps -a --filter label=com.docker.compose.project=secure-ioc-evidenze
+  docker volume ls --filter name=secure-ioc-evidenze-data
+
+$ down
+ Container secure-ioc-evidenze-simulator-1 Stopping 
+ Container secure-ioc-evidenze-operator-1 Stopping 
+ Container secure-ioc-evidenze-analyst-1 Stopping 
+ Container secure-ioc-evidenze-analyst-1 Stopped 
+ Container secure-ioc-evidenze-analyst-1 Removing 
+ Container secure-ioc-evidenze-simulator-1 Stopped 
+ Container secure-ioc-evidenze-simulator-1 Removing 
+ Container secure-ioc-evidenze-simulator-1 Removed 
+ Container secure-ioc-evidenze-analyst-1 Removed 
+ Container secure-ioc-evidenze-operator-1 Stopped 
+ Container secure-ioc-evidenze-operator-1 Removing 
+ Container secure-ioc-evidenze-operator-1 Removed 
+ Container secure-ioc-evidenze-gateway-1 Stopping 
+ Container secure-ioc-evidenze-gateway-1 Stopped 
+ Container secure-ioc-evidenze-gateway-1 Removing 
+ Container secure-ioc-evidenze-gateway-1 Removed 
+ Network secure-ioc-evidenze_default Removing 
+ Network secure-ioc-evidenze_default Removed 
+
+$ docker ps -a (progetto)
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+
+$ docker volume ls
+DRIVER    VOLUME NAME
+local     secure-ioc-evidenze-data
+
+Il volume resta: down non lo rimuove (i dati non vanno persi).
+
+Controlli:
+  [OK] down termina con codice 0
+  [OK] nessun container residuo
+
+ESITO: OK

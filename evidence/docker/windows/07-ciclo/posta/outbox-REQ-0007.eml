@@ -1,0 +1,31 @@
+From: validazioni@mountainssecurity.example
+To: security@resegoneretail.example
+Subject: Richiesta di validazione IOC REQ-0007
+Date: Mon, 23 Nov 2026 16:36:17 +0000
+Message-ID: <179545177727.1.8465375465908483890@mountainssecurity.example>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Gentile referente di Resegone Retail S.r.l.,
+
+il nostro servizio di monitoraggio ha individuato gli indicatori di compromis=
+sione (IOC) elencati qui sotto. Vi chiediamo di indicarci, per ciascuno, se p=
+ossiamo bloccarlo, se va inserito tra le eccezioni (con la motivazione) oppur=
+e se preferite attendere una vostra verifica.
+
+Riferimento della richiesta: REQ-0007
+
+1. IPv4 203[.]0[.]113[.]77
+   azione proposta: blocco
+
+Gli indirizzi IPv4 sono scritti in forma non cliccabile (con [.] al posto del=
+ punto).
+
+Rispondete a questa email citando gli indicatori. Senza una vostra risposta n=
+on applichiamo alcuna modifica.
+
+Cordiali saluti,
+Giulia Presolana
+Analista SOC
+mountainsSecurity S.r.l.

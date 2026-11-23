@@ -1,0 +1,25 @@
+== analyst
+uid=10001(app) gid=10001(app) groups=10001(app)
+CapEff:	0000000000000000
+NoNewPrivs:	1
+touch: cannot touch '/x': Read-only file system
+== operator
+uid=10001(app) gid=10001(app) groups=10001(app)
+CapEff:	0000000000000000
+NoNewPrivs:	1
+touch: cannot touch '/x': Read-only file system
+== simulator
+uid=10001(app) gid=10001(app) groups=10001(app)
+CapEff:	0000000000000000
+NoNewPrivs:	1
+touch: cannot touch '/x': Read-only file system
+== gateway
+uid=65534(nobody) gid=65534(nobody) groups=65534(nobody)
+CapEff:	0000000000000000
+NoNewPrivs:	1
+touch: /x: Read-only file system
+== model-relay
+uid=65534(nobody) gid=65534(nobody) groups=65534(nobody)
+CapEff:	0000000000000000
+NoNewPrivs:	1
+touch: /x: Read-only file system

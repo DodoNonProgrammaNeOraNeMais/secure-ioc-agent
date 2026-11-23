@@ -1,0 +1,3 @@
+USER ID              RUOLO     ATTIVO  FALLITI  BLOCCATO FINO A            ULTIMO ACCESSO             NOME
+AN-PRESOLANA         ANALYST   si      0        -                          -                          Giulia Presolana
+OP-GRIGNONE          OPERATOR  si      0        -                          -                          Carlo Grignone

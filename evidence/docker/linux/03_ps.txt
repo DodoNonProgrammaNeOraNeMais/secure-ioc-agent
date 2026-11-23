@@ -1,0 +1,6 @@
+NAME                             IMAGE              COMMAND                    SERVICE       CREATED              STATUS              PORTS
+secure-ioc-agent-analyst-1       secure-ioc-agent   "python -m secure_io…"     analyst       About a minute ago   Up 8 seconds        
+secure-ioc-agent-gateway-1       alpine/socat       "sh -c 'set -eu\nip=\"…"   gateway       About a minute ago   Up 8 seconds        127.0.0.1:8801-8803->8801-8803/tcp
+secure-ioc-agent-model-relay-1   alpine/socat       "socat UNIX-LISTEN:/…"     model-relay   About a minute ago   Up About a minute   
+secure-ioc-agent-operator-1      secure-ioc-agent   "python -m secure_io…"     operator      About a minute ago   Up 8 seconds        
+secure-ioc-agent-simulator-1     secure-ioc-agent   "python -m secure_io…"     simulator     About a minute ago   Up 8 seconds        

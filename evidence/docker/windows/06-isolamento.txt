@@ -1,0 +1,57 @@
+06 Isolamento dei container
+Raccolto: 2026-11-23T16:31:53+00:00 (UTC)
+Comandi:
+  docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml --profile console exec -T <servizio> sh -c 'id; grep -E \'^(CapEff|NoNewPrivs)\' /proc/self/status; touch /x 2>&1 | head -1; echo "radice: $(grep \' / \' /proc/mounts | head -1 | cut -d\' \' -f4 | cut -d, -f1)"'
+  docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml run --rm -T --no-deps --entrypoint sh mcp-read -c '<come sopra, più rete e volume>'
+  docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml --profile mcp config --format json   (network_mode dei server MCP)
+
+== analyst
+uid=10001(app) gid=10001(app) groups=10001(app)
+CapEff:	0000000000000000
+NoNewPrivs:	1
+touch: cannot touch '/x': Read-only file system
+radice: ro
+== operator
+uid=10001(app) gid=10001(app) groups=10001(app)
+CapEff:	0000000000000000
+NoNewPrivs:	1
+touch: cannot touch '/x': Read-only file system
+radice: ro
+== simulator
+uid=10001(app) gid=10001(app) groups=10001(app)
+CapEff:	0000000000000000
+NoNewPrivs:	1
+touch: cannot touch '/x': Read-only file system
+radice: ro
+== gateway
+uid=65534(nobody) gid=65534(nobody) groups=65534(nobody)
+CapEff:	0000000000000000
+NoNewPrivs:	1
+touch: /x: Read-only file system
+radice: ro
+== mcp-read
+ Container secure-ioc-evidenze-mcp-read-run-<id> Creating 
+ Container secure-ioc-evidenze-mcp-read-run-<id> Created 
+uid=10001(app) gid=10001(app) groups=10001(app)
+CapEff:	0000000000000000
+NoNewPrivs:	1
+touch: cannot touch '/x': Read-only file system
+radice: ro
+interfacce di rete: lo 
+touch: cannot touch '/data/x': Read-only file system
+rete: OSError [Errno 101] Network is unreachable
+== network_mode dei server MCP nella configurazione risolta
+mcp-read: network_mode=none read_only=True cap_drop=['ALL'] security_opt=['no-new-privileges:true']
+mcp-plan: network_mode=none read_only=True cap_drop=['ALL'] security_opt=['no-new-privileges:true']
+mcp-apply: network_mode=none read_only=True cap_drop=['ALL'] security_opt=['no-new-privileges:true']
+
+Controlli:
+  [OK] analyst: uid=10001(app), CapEff nullo, NoNewPrivs 1, radice in sola lettura
+  [OK] operator: uid=10001(app), CapEff nullo, NoNewPrivs 1, radice in sola lettura
+  [OK] simulator: uid=10001(app), CapEff nullo, NoNewPrivs 1, radice in sola lettura
+  [OK] gateway: uid=65534(nobody), CapEff nullo, NoNewPrivs 1, radice in sola lettura
+  [OK] mcp-read: uid=10001(app), CapEff nullo, NoNewPrivs 1, radice e volume in sola lettura
+  [OK] mcp-read: solo l'interfaccia lo, nessuna connessione possibile
+  [OK] mcp-read, mcp-plan, mcp-apply: network_mode none, read_only, cap_drop ALL
+
+ESITO: OK

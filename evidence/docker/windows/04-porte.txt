@@ -1,0 +1,42 @@
+04 Porte in ascolto sul computer ospite
+Raccolto: 2026-11-23T16:31:27+00:00 (UTC)
+Comandi:
+  Get-NetTCPConnection -State Listen -LocalPort 8801,8802,8803 (indirizzo, porta, processo)
+  docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml port gateway <porta>
+  connessione TCP a ogni indirizzo IPv4 non di loopback del computer, porte 8801-8803
+
+--- in ascolto
+127.0.0.1 8801 com.docker.backend
+127.0.0.1 8802 com.docker.backend
+127.0.0.1 8803 com.docker.backend
+--- porte pubblicate dal gateway
+8801 -> 127.0.0.1:8801
+8802 -> 127.0.0.1:8802
+8803 -> 127.0.0.1:8803
+--- dagli altri indirizzi del computer (6; atteso: nessuna connessione)
+indirizzo 1:8801 -> nessuna connessione (ConnectionRefusedError)
+indirizzo 1:8802 -> nessuna connessione (ConnectionRefusedError)
+indirizzo 1:8803 -> nessuna connessione (ConnectionRefusedError)
+indirizzo 2:8801 -> nessuna connessione (ConnectionRefusedError)
+indirizzo 2:8802 -> nessuna connessione (ConnectionRefusedError)
+indirizzo 2:8803 -> nessuna connessione (ConnectionRefusedError)
+indirizzo 3:8801 -> nessuna connessione (OSError)
+indirizzo 3:8802 -> nessuna connessione (OSError)
+indirizzo 3:8803 -> nessuna connessione (OSError)
+indirizzo 4:8801 -> nessuna connessione (OSError)
+indirizzo 4:8802 -> nessuna connessione (OSError)
+indirizzo 4:8803 -> nessuna connessione (OSError)
+indirizzo 5:8801 -> nessuna connessione (OSError)
+indirizzo 5:8802 -> nessuna connessione (OSError)
+indirizzo 5:8803 -> nessuna connessione (OSError)
+indirizzo 6:8801 -> nessuna connessione (OSError)
+indirizzo 6:8802 -> nessuna connessione (OSError)
+indirizzo 6:8803 -> nessuna connessione (OSError)
+
+Controlli:
+  [OK] 8801, 8802 e 8803 in ascolto
+  [OK] solo su 127.0.0.1
+  [OK] porte pubblicate dal gateway solo su 127.0.0.1
+  [OK] nessuna connessione dagli altri indirizzi
+
+ESITO: OK

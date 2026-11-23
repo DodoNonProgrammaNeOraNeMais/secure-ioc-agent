@@ -1,0 +1,6 @@
+ Volume secure-ioc-agent-data Creating 
+ Volume secure-ioc-agent-data Created 
+ Container secure-ioc-agent-setup-run-<id> Creating 
+ Container secure-ioc-agent-setup-run-<id> Created 
+Errore: setup chiede le password nel terminale: avviarlo senza -T, da un terminale interattivo. Nessuna modifica fatta.
+

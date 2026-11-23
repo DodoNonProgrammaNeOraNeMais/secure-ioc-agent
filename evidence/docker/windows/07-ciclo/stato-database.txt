@@ -1,0 +1,32 @@
+Stato nel database delle console dopo il ciclo, richiesta REQ-0007
+Raccolto: 2026-11-23T16:44:55+00:00 (UTC), lettura in sola lettura (mcp-read, mode=ro)
+
+richiesta: [['REQ-0007', 'CUS-0001', 'CLOSED', 2]]
+indicatori della richiesta: [[1]]
+email registrate: [[1]]
+messaggi: [['MSG-0008', 'PROCESSED']]
+piani: [["PLAN-0007", "MSG-0008", "APPLIED", 1, "974eb519c9db736077c5a8368d2e71cfd4e6ea9166caac2e9259fa21f41a697f"]]
+approval: [["APR-4372FFCBA5E562ED", "PLAN-0007", "USED", "OP-GRIGNONE"]]
+
+File letti dal volume: 5 di audit, 2 email (codice di uscita di tar: 0)
+File raccolti:
+  audit/agent-PLAN-0007-164250.jsonl: 11 righe
+  audit/agent-piano-01.jsonl: 19 righe
+  audit/console-operator.jsonl: 1 righe
+  audit/console-simulator.jsonl: 4 righe
+  posta/inbox-MSG-0008.eml
+  posta/outbox-REQ-0007.eml
+  terminale.txt
+
+Controlli:
+  [OK] database letto
+  [OK] almeno un piano APPLIED sulla richiesta
+  [OK] approval del piano applicato USED
+  [OK] richiesta CLOSED
+  [OK] audit dell'agente: request_closed vero e request_status CLOSED
+  [OK] audit della console operatore: PLAN_DECISION_RECORDED del piano applicato
+  [OK] email della richiesta e risposta del cliente presenti
+  [OK] terminale: riga Docker della console operatore eseguita
+  [NO] terminale: richiesta chiusa riportata dall'agente
+
+ESITO: NON OK

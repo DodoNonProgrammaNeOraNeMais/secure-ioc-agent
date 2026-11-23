@@ -1,0 +1,9 @@
+request created REQ-0007 customer CUS-0001 actions ['IPV4:203.0.113.77=BLOCK']
+draft status 200 model Qwen3.5-9B sender contact:CON-0001 length 154 cites indicator False
+deliver status 303 location ['/posta?cartella=inbox&file=MSG-0008.eml']
+analyst request detail 200 shows message MSG-0008 True
+Corrispondenza section: True
+sent before received: True
+Inviata da: ('Giulia Presolana · Analista SOC ', 'AN-PRESOLANA')
+signature: ['Cordiali saluti,', 'Giulia Presolana', 'Analista SOC', 'mountainsSecurity S.r.l.']
+Servizio validazione IOC absent: True

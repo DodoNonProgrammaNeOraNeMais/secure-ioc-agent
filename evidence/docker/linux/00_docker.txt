@@ -1,0 +1,3 @@
+server 29.10.0 linux/amd64
+sistema Ubuntu 24.04.5 LTS
+Docker Compose version v5.8.0

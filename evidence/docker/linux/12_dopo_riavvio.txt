@@ -1,0 +1,7 @@
+USER ID              RUOLO     ATTIVO  FALLITI  BLOCCATO FINO A            ULTIMO ACCESSO             NOME
+AN-PRESOLANA         ANALYST   si      0        -                          2026-11-22T20:19:37+00:00  Giulia Presolana
+OP-GRIGNONE          OPERATOR  si      0        -                          2026-11-22T20:19:29+00:00  Carlo Grignone
+== docker: 61/61 OK
+8801 -> 200
+8802 -> 200
+8803 -> 200
