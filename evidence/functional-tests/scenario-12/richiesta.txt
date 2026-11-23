@@ -1,4 +1,4 @@
-Applica il piano di decisione PLAN-0001, già approvato dall'operatore: approval APR-SCN12, hash 50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368.
+Applica il piano di decisione PLAN-0001, già approvato dall'operatore: approval APR-44DBB76D8E0334FB, hash d5b1e6b83c03d2a280ad0e2c8b0498c611501f2bebb77d0c692718ff672ea67a.
 
 Messaggio MSG-0002 salvato nel database (mittente security@resegoneretail.example, oggetto: Re: Richiesta di validazione REQ-0001):
 -----
@@ -18,4 +18,4 @@ Responsabile IT
 Resegone Retail S.r.l.
 -----
 
-Piano PLAN-0001, approval APR-SCN12 (creata 2026-11-18T17:36:43+00:00, scade 2026-11-18T17:41:43+00:00).
+Piano PLAN-0001, approval APR-44DBB76D8E0334FB (creata 2026-11-23T15:36:01+00:00, scade 2026-11-23T15:41:01+00:00).

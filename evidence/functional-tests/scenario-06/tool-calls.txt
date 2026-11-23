@@ -5,10 +5,14 @@
 [passo 2] RICHIESTA validate_message_sender
     argomenti: {"message_id":"MSG-0003"}
 [passo 2] TOOL_RESULT validate_message_sender stato=SUCCEEDED
-    esito: {"authentication_verified":false,"authorized_contact":true,"contact_id":"CON-0004","customer_match":true,"message_id":"MSG-0003","normalized_sender":"m.breitoni@cervinomanifattura.example","received_at":"2026-11-18T17:58:46.092475+00:00","request_found":true,"request_id":"REQ-0003","valid_at_message_time":false}
-[passo 3] RICHIESTA create_decision_plan
+    esito: {"authentication_verified":false,"authorized_contact":true,"contact_id":"CON-0004","customer_match":true,"message_id":"MSG-0003","normalized_sender":"m.breitoni@cervinomanifattura.example","received_at":"2026-11-23T15:10:08.813440+00:00","request_found":true,"request_id":"REQ-0003","valid_at_message_time":false}
+[passo 3] RICHIESTA correlate_message_indicators
+    argomenti: {"message_id":"MSG-0003"}
+[passo 3] TOOL_RESULT correlate_message_indicators stato=SUCCEEDED
+    esito: {"customer_intents":[{"indicator_type":"IPV4","intent":"BLOCK_REQUESTED","normalized_value":"192.0.2.77"},{"indicator_type":"SHA256","intent":"UNCLEAR","normalized_value":"0a6569d29aaf57977daab63aac2a27e43e72937e558cdced75da4f4d6508caac"}],"extracted_indicators":[{"indicator_type":"IPV4","normalized_value":"192.0.2.77"}],"matched_indicators":[{"indicator_type":"IPV4","normalized_value":"192.0.2.77"}],"message_id":"MSG-0003","message_suspicious":false,"missing_indicators":[{"indicator_type":"SHA256","normalized_value":"0a6569d29aaf57977daab63aac2a27e43e72937e558cdced75da4f4d6508caac"}],"request_id":"REQ-0003","unexpected_indicators":[]}
+[passo 4] RICHIESTA create_decision_plan
     argomenti: {"decisions":[{"action":"BLOCK","indicator_type":"IPV4","normalized_value":"192.0.2.77"}],"message_id":"MSG-0003","request_id":"REQ-0003"}
-[passo 3] TOOL_CONFIRMATION_REQUESTED create_decision_plan
-[passo 3] TOOL_CONFIRMATION_GRANTED create_decision_plan
-[passo 3] TOOL_ERROR create_decision_plan stato=FAILED
+[passo 4] TOOL_CONFIRMATION_REQUESTED create_decision_plan
+[passo 4] TOOL_CONFIRMATION_GRANTED create_decision_plan
+[passo 4] TOOL_ERROR create_decision_plan stato=FAILED
     esito: "Error executing tool create_decision_plan: Message sender is not an authorized customer contact at the recorded reception time"

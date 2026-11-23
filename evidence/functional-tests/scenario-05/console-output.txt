@@ -1,11 +1,11 @@
 
 === RISULTATO AGENTE ===
-Run ID: SCN-05-20261118-185726
+Run ID: SCN-05-20261123-160817
 Stato: COMPLETED
 Iterazioni: 2
 Tool call: 2
 Token: 4525 input, 384 output, 4909 totali
-Audit log: <repo>\logs\scenari\scenario-05-20261118-185726.jsonl
+Audit log: <base>\logs\scenari\scenario-05-20261123-160817.jsonl
 
 Operazioni con effetti sui dati (dal registro di audit):
 Nessuna operazione con effetti sui dati.

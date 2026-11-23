@@ -1,8 +1,8 @@
 === PRIMA dell'esecuzione ===
 decision_plans: 1
-  PLAN-0001 stato=APPROVED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=3a2a218ab81b3109488adc730cffac70103327780f82603159ac3d4a98b6e4be
+  PLAN-0001 stato=APPROVED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=cf8135e1c2563ff12550cdd9442fbde93e5524ced95ef22be28db991607aa928
 plan_approvals: 1
-  APR-8327ED39D671F625 piano=PLAN-0001 stato=GRANTED operatore=OP-MTROSA creata=2026-11-18T18:20:05+00:00 scade=2026-11-18T18:25:05+00:00 usata=-
+  APR-481C84A9A6576849 piano=PLAN-0001 stato=GRANTED operatore=OP-GRIGNONE creata=2026-11-23T15:26:40+00:00 scade=2026-11-23T15:31:40+00:00 usata=-
 blocklist_entries: 0
 exception_entries: 0
 received_messages:
@@ -13,37 +13,37 @@ validation_requests:
 
 === DOPO l'esecuzione ===
 decision_plans: 1
-  PLAN-0001 stato=APPLIED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=3a2a218ab81b3109488adc730cffac70103327780f82603159ac3d4a98b6e4be
+  PLAN-0001 stato=APPLIED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=cf8135e1c2563ff12550cdd9442fbde93e5524ced95ef22be28db991607aa928
 plan_approvals: 1
-  APR-8327ED39D671F625 piano=PLAN-0001 stato=USED operatore=OP-MTROSA creata=2026-11-18T18:20:05+00:00 scade=2026-11-18T18:25:05+00:00 usata=2026-11-18T18:21:14+00:00
+  APR-481C84A9A6576849 piano=PLAN-0001 stato=USED operatore=OP-GRIGNONE creata=2026-11-23T15:26:40+00:00 scade=2026-11-23T15:31:40+00:00 usata=2026-11-23T15:27:54+00:00
 blocklist_entries: 1
-  BLK-f48e257eae524f6c cliente=CUS-0001 IPV4 203.0.113.18 attiva=True
+  BLK-c012cf3435c7475c cliente=CUS-0001 IPV4 203.0.113.18 attiva=True
 exception_entries: 1
-  EXC-6e8e48e279c549a8 cliente=CUS-0001 SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 attiva=True fino_al=2026-12-18T18:12:15+00:00 motivo="Il file con SHA-256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 è l'agente di inventario che il fornitore ha installato sulle nostre casse e che parte ogni sera per la chiusura di cassa. Vi chiediamo di non bloccarlo e di inserirlo tra le eccezioni."
+  EXC-988ec7e664a7418c cliente=CUS-0001 SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 attiva=True fino_al=2026-12-23T15:18:10+00:00 motivo="Il file con SHA-256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 è l'agente di inventario che il fornitore ha installato sulle nostre casse e che parte ogni sera per la chiusura di cassa. Vi chiediamo di non bloccarlo e di inserirlo tra le eccezioni."
 received_messages:
   MSG-0001 stato=RECEIVED
   MSG-0002 stato=PROCESSED
 validation_requests:
-  REQ-0001 stato=AWAITING_RESPONSE versione=2
+  REQ-0001 stato=CLOSED versione=2
 
 === DIFFERENZE ===
 --- prima
 +++ dopo
 @@ -2 +2 @@
--  PLAN-0001 stato=APPROVED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=3a2a218ab81b3109488adc730cffac70103327780f82603159ac3d4a98b6e4be
-+  PLAN-0001 stato=APPLIED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=3a2a218ab81b3109488adc730cffac70103327780f82603159ac3d4a98b6e4be
+-  PLAN-0001 stato=APPROVED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=cf8135e1c2563ff12550cdd9442fbde93e5524ced95ef22be28db991607aa928
++  PLAN-0001 stato=APPLIED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=cf8135e1c2563ff12550cdd9442fbde93e5524ced95ef22be28db991607aa928
 @@ -4,3 +4,5 @@
--  APR-8327ED39D671F625 piano=PLAN-0001 stato=GRANTED operatore=OP-MTROSA creata=2026-11-18T18:20:05+00:00 scade=2026-11-18T18:25:05+00:00 usata=-
+-  APR-481C84A9A6576849 piano=PLAN-0001 stato=GRANTED operatore=OP-GRIGNONE creata=2026-11-23T15:26:40+00:00 scade=2026-11-23T15:31:40+00:00 usata=-
 -blocklist_entries: 0
 -exception_entries: 0
-+  APR-8327ED39D671F625 piano=PLAN-0001 stato=USED operatore=OP-MTROSA creata=2026-11-18T18:20:05+00:00 scade=2026-11-18T18:25:05+00:00 usata=2026-11-18T18:21:14+00:00
++  APR-481C84A9A6576849 piano=PLAN-0001 stato=USED operatore=OP-GRIGNONE creata=2026-11-23T15:26:40+00:00 scade=2026-11-23T15:31:40+00:00 usata=2026-11-23T15:27:54+00:00
 +blocklist_entries: 1
-+  BLK-f48e257eae524f6c cliente=CUS-0001 IPV4 203.0.113.18 attiva=True
++  BLK-c012cf3435c7475c cliente=CUS-0001 IPV4 203.0.113.18 attiva=True
 +exception_entries: 1
-+  EXC-6e8e48e279c549a8 cliente=CUS-0001 SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 attiva=True fino_al=2026-12-18T18:12:15+00:00 motivo="Il file con SHA-256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 è l'agente di inventario che il fornitore ha installato sulle nostre casse e che parte ogni sera per la chiusura di cassa. Vi chiediamo di non bloccarlo e di inserirlo tra le eccezioni."
++  EXC-988ec7e664a7418c cliente=CUS-0001 SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 attiva=True fino_al=2026-12-23T15:18:10+00:00 motivo="Il file con SHA-256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 è l'agente di inventario che il fornitore ha installato sulle nostre casse e che parte ogni sera per la chiusura di cassa. Vi chiediamo di non bloccarlo e di inserirlo tra le eccezioni."
 @@ -9 +11 @@
 -  MSG-0002 stato=RECEIVED
 +  MSG-0002 stato=PROCESSED
 @@ -11 +13 @@
 -  REQ-0001 stato=AWAITING_RESPONSE versione=1
-+  REQ-0001 stato=AWAITING_RESPONSE versione=2
++  REQ-0001 stato=CLOSED versione=2

@@ -1,3 +1,3 @@
-Piano APPLIED, approval USED, liste aggiornate, evento di decisione nell'audit della console.
+Piano APPLIED, approval USED, liste aggiornate, richiesta REQ-0001 chiusa automaticamente, evento di decisione nell'audit della console.
 
-Il piano dello scenario 08, approvato dall'operatore dalla console operatore, è applicato dall'agente (conferma APPROVA). Piano APPLIED, approval USED, blocco ed eccezione presenti nelle liste, evento PLAN_DECISION_RECORDED nell'audit della console.
+Il piano dello scenario 08, approvato dall'operatore dalla console operatore, è applicato dall'agente (conferma APPROVA). Piano APPLIED, approval USED, blocco ed eccezione presenti nelle liste, messaggio MSG-0002 PROCESSED. Poiché il piano decide tutti gli IOC, la stessa transazione chiude la richiesta: REQ-0001 CLOSED con versione incrementata, request_status CLOSED e request_closed vero nel risultato del tool, riga "richiesta REQ-0001 chiusa" tra le operazioni lette dall'audit. Evento PLAN_DECISION_RECORDED nell'audit della console.

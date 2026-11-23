@@ -30,12 +30,12 @@ APPROVA consente l'esecuzione del tool.
 NEGA impedisce l'esecuzione del tool.
 Digitare esattamente APPROVA oppure NEGA: 
 === RISULTATO AGENTE ===
-Run ID: SCN-08-20261118-191149
+Run ID: SCN-08-20261123-161746
 Stato: COMPLETED
 Iterazioni: 4
 Tool call: 3
-Token: 11132 input, 790 output, 11922 totali
-Audit log: <repo>\logs\scenari\scenario-08-20261118-191149.jsonl
+Token: 11126 input, 751 output, 11877 totali
+Audit log: <repo>\logs\scenari\scenario-08-20261123-161746.jsonl
 
 Operazioni con effetti sui dati (dal registro di audit):
 - Creazione del piano: piano PLAN-0001 creato, in attesa di approvazione dell'operatore.
@@ -44,13 +44,11 @@ Risposta del modello:
 Il piano di decisione è stato creato con successo. Ecco il riepilogo:
 
 **Piano di decisione creato:**
-- **ID Piano:** PLAN-0001
+- **Plan ID:** PLAN-0001
 - **Stato:** AWAITING_APPROVAL (in attesa di approvazione umana)
-- **Messaggio:** MSG-0002
-- **Richiesta:** REQ-0001
 
 **Decisioni incluse:**
 1. **IPV4 203.0.113.18** → BLOCK (aggiunta alla blocklist)
-2. **SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08** → EXCEPTION (aggiunta alla lista eccezioni, valida fino al 2026-12-18T18:12:15+00:00)
+2. **SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08** → EXCEPTION (aggiunta alla lista eccezioni, valida fino al 2026-12-23)
 
 Il piano è ora in attesa di approvazione umana. Per applicarlo sarà necessario un approval_id e un approved_payload_hash validi.

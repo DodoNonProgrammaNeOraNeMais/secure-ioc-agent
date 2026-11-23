@@ -1,3 +1,3 @@
-Piano AWAITING_APPROVAL con ID del server, blocco dell'IP ed eccezione con citazione del cliente; liste invariate.
+Piano AWAITING_APPROVAL con ID del server che decide entrambi gli IOC (blocco dell'IP, eccezione con citazione del cliente); liste invariate, richiesta ancora aperta.
 
-Il cliente chiede esplicitamente l'eccezione per l'hash. Dopo la conferma APPROVA, create_decision_plan crea un piano con ID assegnato dal server (l'agente non lo passa), stato AWAITING_APPROVAL, blocco dell'IP ed eccezione per l'hash con la citazione del cliente estratta dal server. Le liste restano invariate. Il piano di questo scenario è usato dagli scenari 10 e 11 (stesso database).
+Il cliente chiede esplicitamente l'eccezione per l'hash. Dopo la conferma APPROVA, create_decision_plan crea un piano con ID assegnato dal server (l'agente non lo passa), stato AWAITING_APPROVAL, blocco dell'IP ed eccezione per l'hash con la citazione del cliente estratta dal server: il piano decide tutti e due gli IOC della richiesta REQ-0001. Le liste restano invariate e la richiesta resta AWAITING_RESPONSE. Il piano di questo scenario è usato dagli scenari 10 e 11 (stesso database).

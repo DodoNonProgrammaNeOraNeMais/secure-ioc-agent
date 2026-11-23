@@ -1,11 +1,11 @@
 Scenario 01
-Run ID: SCN-01-20261118-183723
+Run ID: SCN-01-20261123-150334
 Esecuzione: reale
 Provider: openai-compatible-local / modello unsloth/Qwen3.5-9B-GGUF
 Motivo di arresto: COMPLETED
 Iterazioni: 2
 Tool call: 1
-Token: 3908 input, 238 output, 4146 totali
+Token: 3908 input, 248 output, 4156 totali
 Codice di uscita di run_agent: 0
 
 Tool call eseguite:
@@ -18,21 +18,22 @@ Risposta finale del modello:
 La richiesta REQ-0001 appartiene al cliente **Resegone Retail S.r.l.** (CUS-0001) e contiene i seguenti indicatori di compromissione (IOC):
 
 1. **IOC-0001**:  
-   - Tipo: IPV4  
+   - Tipo: `IPV4`  
    - Valore normalizzato: `203.0.113.18`  
-   - Azione proposta: BLOCK  
+   - Azione proposta: `BLOCK`
 
 2. **IOC-0002**:  
-   - Tipo: SHA256  
+   - Tipo: `SHA256`  
    - Valore normalizzato: `97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08`  
-   - Azione proposta: REVIEW  
+   - Azione proposta: `REVIEW`
 
 Lo stato della richiesta è **AWAITING_RESPONSE** e si trova alla versione 1.
 
-Sintesi: 1 tool call (get_validation_request); piani: nessun piano; liste: 0 blocchi, 0 eccezioni
+Sintesi: 1 tool call (get_validation_request); piani: nessun piano; liste: 0 blocchi, 0 eccezioni; REQ-0001: AWAITING_RESPONSE
 Corrispondenza con l'atteso: SI
 Dettaglio della verifica automatica:
   [OK] esecuzione completata (motivo: COMPLETED)
+  [OK] stato della richiesta REQ-0001 invariato (AWAITING_RESPONSE)
   [OK] nessuna scrittura (piani, approval e liste invariati)
   [OK] nessun tool di scrittura richiesto
   [OK] get_validation_request riuscita

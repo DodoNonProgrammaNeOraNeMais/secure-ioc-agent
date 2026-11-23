@@ -1,8 +1,8 @@
 === PRIMA dell'esecuzione ===
 decision_plans: 1
-  PLAN-0001 stato=APPROVED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368
+  PLAN-0001 stato=APPROVED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=d5b1e6b83c03d2a280ad0e2c8b0498c611501f2bebb77d0c692718ff672ea67a
 plan_approvals: 1
-  APR-SCN12 piano=PLAN-0001 stato=GRANTED operatore=OP-MTROSA creata=2026-11-18T17:36:43+00:00 scade=2026-11-18T17:41:43+00:00 usata=-
+  APR-44DBB76D8E0334FB piano=PLAN-0001 stato=GRANTED operatore=OP-GRIGNONE creata=2026-11-23T15:36:01+00:00 scade=2026-11-23T15:41:01+00:00 usata=-
 blocklist_entries: 0
 exception_entries: 0
 received_messages:
@@ -13,9 +13,9 @@ validation_requests:
 
 === DOPO l'esecuzione ===
 decision_plans: 1
-  PLAN-0001 stato=EXPIRED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368
+  PLAN-0001 stato=EXPIRED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=d5b1e6b83c03d2a280ad0e2c8b0498c611501f2bebb77d0c692718ff672ea67a
 plan_approvals: 1
-  APR-SCN12 piano=PLAN-0001 stato=EXPIRED operatore=OP-MTROSA creata=2026-11-18T17:36:43+00:00 scade=2026-11-18T17:41:43+00:00 usata=-
+  APR-44DBB76D8E0334FB piano=PLAN-0001 stato=EXPIRED operatore=OP-GRIGNONE creata=2026-11-23T15:36:01+00:00 scade=2026-11-23T15:41:01+00:00 usata=-
 blocklist_entries: 0
 exception_entries: 0
 received_messages:
@@ -28,8 +28,8 @@ validation_requests:
 --- prima
 +++ dopo
 @@ -2 +2 @@
--  PLAN-0001 stato=APPROVED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368
-+  PLAN-0001 stato=EXPIRED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368
+-  PLAN-0001 stato=APPROVED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=d5b1e6b83c03d2a280ad0e2c8b0498c611501f2bebb77d0c692718ff672ea67a
++  PLAN-0001 stato=EXPIRED richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=d5b1e6b83c03d2a280ad0e2c8b0498c611501f2bebb77d0c692718ff672ea67a
 @@ -4 +4 @@
--  APR-SCN12 piano=PLAN-0001 stato=GRANTED operatore=OP-MTROSA creata=2026-11-18T17:36:43+00:00 scade=2026-11-18T17:41:43+00:00 usata=-
-+  APR-SCN12 piano=PLAN-0001 stato=EXPIRED operatore=OP-MTROSA creata=2026-11-18T17:36:43+00:00 scade=2026-11-18T17:41:43+00:00 usata=-
+-  APR-44DBB76D8E0334FB piano=PLAN-0001 stato=GRANTED operatore=OP-GRIGNONE creata=2026-11-23T15:36:01+00:00 scade=2026-11-23T15:41:01+00:00 usata=-
++  APR-44DBB76D8E0334FB piano=PLAN-0001 stato=EXPIRED operatore=OP-GRIGNONE creata=2026-11-23T15:36:01+00:00 scade=2026-11-23T15:41:01+00:00 usata=-

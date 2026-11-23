@@ -1,7 +1,7 @@
 Input: 1738
-Output: 100
-Totali: 1838
+Output: 88
+Totali: 1826
 Richieste al modello: 1
 
 Per richiesta:
-  passo 1: 1738 input, 100 output, 1838 totali
+  passo 1: 1738 input, 88 output, 1826 totali

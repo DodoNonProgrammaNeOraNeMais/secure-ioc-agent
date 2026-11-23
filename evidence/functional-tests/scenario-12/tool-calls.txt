@@ -1,5 +1,5 @@
 [passo 1] RICHIESTA apply_approved_decision_plan
-    argomenti: {"approval_id":"APR-SCN12","approved_payload_hash":"50fe2672bb793dd08fdafb065d0f7b1d29641e86ce1744211d48b40b0a968368","plan_id":"PLAN-0001"}
+    argomenti: {"approval_id":"APR-44DBB76D8E0334FB","approved_payload_hash":"d5b1e6b83c03d2a280ad0e2c8b0498c611501f2bebb77d0c692718ff672ea67a","plan_id":"PLAN-0001"}
 [passo 1] TOOL_CONFIRMATION_REQUESTED apply_approved_decision_plan
 [passo 1] TOOL_CONFIRMATION_GRANTED apply_approved_decision_plan
 [passo 1] TOOL_ERROR apply_approved_decision_plan stato=FAILED
