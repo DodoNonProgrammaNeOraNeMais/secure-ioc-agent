@@ -16,8 +16,11 @@ from pathlib import Path
 import pytest
 from mcp import Client
 from sqlalchemy import inspect
+from sqlalchemy.exc import DatabaseError
 
 from secure_ioc_agent.backend.database import (
+    DatabaseJournalModeError,
+    create_readonly_sqlite_engine,
     create_session_factory,
     create_sqlite_engine,
 )
@@ -183,7 +186,7 @@ def test_the_server_engine_cannot_write(tmp_path: Path) -> None:
 
     with (
         engine.connect() as connection,
-        pytest.raises(Exception, match="readonly|read-only|query_only|attempt to write"),
+        pytest.raises(Exception, match="readonly|read-only|query_only|attempt to write|not authorized"),
     ):
         connection.exec_driver_sql("CREATE TABLE intruder (id INTEGER)")
 
@@ -219,3 +222,140 @@ def test_schema_message_is_translated() -> None:
     )
 
     assert message.startswith("Il database non è pronto: mancano le tabelle customers, indicators.")
+
+
+# --- RT-20261123-04 F-28: database in WAL mode -------------------------------
+
+
+def _set_wal(path: Path) -> None:
+    connection = sqlite3.connect(path)
+    try:
+        assert connection.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+    finally:
+        connection.close()
+
+
+def _files(directory: Path) -> list[str]:
+    return sorted(entry.name for entry in directory.iterdir())
+
+
+def test_wal_database_is_refused_without_creating_files(tmp_path: Path) -> None:
+    path = tmp_path / "ioc.db"
+    _complete_database(path)
+    _set_wal(path)
+    assert _files(tmp_path) == ["ioc.db"]
+    content = path.read_bytes()
+
+    with pytest.raises(DatabaseJournalModeError, match="WAL"):
+        create_stdio_server(str(path))
+
+    assert _files(tmp_path) == ["ioc.db"]
+    assert path.read_bytes() == content
+
+
+def test_wal_database_is_refused_by_every_read_only_engine(tmp_path: Path) -> None:
+    # The analyst console opens the database with the same function.
+    path = tmp_path / "ioc.db"
+    _complete_database(path)
+    _set_wal(path)
+
+    with pytest.raises(DatabaseJournalModeError):
+        create_readonly_sqlite_engine(str(path))
+
+    assert _files(tmp_path) == ["ioc.db"]
+
+
+def test_main_stops_with_an_italian_message_for_a_wal_database(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    path = tmp_path / "ioc.db"
+    _complete_database(path)
+    _set_wal(path)
+    monkeypatch.setattr("sys.argv", ["read_stdio", "--database", str(path)])
+
+    with pytest.raises(SystemExit) as exit_info:
+        read_stdio.main()
+
+    assert exit_info.value.code == 1
+    error = capsys.readouterr().err
+    assert error.startswith("Errore: Il database è in modalità WAL")
+    assert "journal_mode=DELETE" in error
+    assert _files(tmp_path) == ["ioc.db"]
+
+
+def test_default_journal_mode_is_still_accepted(tmp_path: Path) -> None:
+    path = tmp_path / "ioc.db"
+    _complete_database(path)
+
+    create_stdio_server(str(path))
+
+    assert _files(tmp_path) == ["ioc.db"]
+
+
+# --- RT-20261123-04 F-29: only reads on the read-only engine -----------------
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "ATTACH DATABASE '{new}' AS intruder",
+        "PRAGMA query_only=OFF",
+        "PRAGMA journal_mode=WAL",
+        "PRAGMA writable_schema=ON",
+        "CREATE TEMP TABLE intruder (id INTEGER)",
+        "UPDATE validation_requests SET version = 99",
+    ],
+)
+def test_read_only_engine_refuses_everything_but_reads(
+    tmp_path: Path,
+    statement: str,
+) -> None:
+    path = tmp_path / "ioc.db"
+    _complete_database(path)
+    new = tmp_path / "nuovo.db"
+    engine = read_stdio.open_read_engine(str(path))
+
+    try:
+        with (
+            engine.connect() as connection,
+            pytest.raises(DatabaseError, match="not authorized"),
+        ):
+            connection.exec_driver_sql(statement.format(new=new.as_posix()))
+    finally:
+        engine.dispose()
+
+    assert _files(tmp_path) == ["ioc.db"]
+    checker = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    try:
+        assert checker.execute("SELECT version FROM validation_requests").fetchall() == [(1,)]
+    finally:
+        checker.close()
+
+
+def test_read_only_engine_still_reads_and_inspects(tmp_path: Path) -> None:
+    path = tmp_path / "ioc.db"
+    _complete_database(path)
+    engine = read_stdio.open_read_engine(str(path))
+
+    try:
+        inspector = inspect(engine)
+        assert "validation_requests" in inspector.get_table_names()
+        assert inspector.has_table("request_emails")
+        assert "id" in {column["name"] for column in inspector.get_columns("customers")}
+
+        with engine.connect() as connection:
+            recursive = connection.exec_driver_sql(
+                "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 3) "
+                "SELECT count(*), lower('A') FROM n"
+            ).one()
+            assert tuple(recursive) == (3, "a")
+            identifiers = connection.exec_driver_sql(
+                "SELECT id FROM validation_requests"
+            ).scalars().all()
+            assert identifiers == ["REQ-0001"]
+    finally:
+        engine.dispose()
+
+    assert _files(tmp_path) == ["ioc.db"]

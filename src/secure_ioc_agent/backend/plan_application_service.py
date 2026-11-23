@@ -3,9 +3,10 @@
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any, cast
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import CursorResult, select, update
 from sqlalchemy.orm import Session
 
 from secure_ioc_agent.backend.approval_service import (
@@ -221,6 +222,15 @@ def apply_approved_decision_plan(
         consumed_at=validated_applied_at,
     )
 
+    # Conditional update right after the first write: if another
+    # application changed the version after the check above, nothing of
+    # this one is kept (the caller rolls back the whole transaction).
+    _increment_request_version(
+        session=session,
+        validation_request=validation_request,
+        expected_version=plan.request_version,
+    )
+
     applied_operations = tuple(
         _persist_operation(
             session=session,
@@ -235,7 +245,6 @@ def apply_approved_decision_plan(
     plan.status = DecisionPlanStatus.APPLIED
     plan.applied_at = validated_applied_at
 
-    validation_request.version += 1
     message.processing_status = MessageProcessingStatus.PROCESSED
 
     session.flush()
@@ -262,6 +271,33 @@ def apply_approved_decision_plan(
         request_status=validation_request.status.value,
         request_closed=request_closed,
     )
+
+
+def _increment_request_version(
+    session: Session,
+    validation_request: ValidationRequest,
+    expected_version: int,
+) -> None:
+    """Increase the request version only if it is still the expected one."""
+    update_result = cast(
+        CursorResult[Any],
+        session.execute(
+            update(ValidationRequest)
+            .where(
+                ValidationRequest.id == validation_request.id,
+                ValidationRequest.version == expected_version,
+            )
+            .values(version=ValidationRequest.version + 1)
+            .execution_options(synchronize_session=False)
+        ),
+    )
+
+    if update_result.rowcount != 1:
+        raise PlanApplicationError(
+            "Validation request version has changed"
+        )
+
+    session.refresh(validation_request, attribute_names=["version"])
 
 
 def _every_indicator_decided(

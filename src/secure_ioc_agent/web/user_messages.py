@@ -307,7 +307,7 @@ _TRANSLATIONS: tuple[tuple[str, _Template], ...] = (
     ),
     (
         (r"Database is busy; (?:no plan was created|the plan was not "
-        r"applied), retry later"),
+        r"applied|no decision was recorded), retry later"),
         "Il database è occupato: nessuna modifica è stata fatta, riprovare.",
     ),
     (
@@ -391,6 +391,16 @@ _TRANSLATIONS: tuple[tuple[str, _Template], ...] = (
     (
         r"Database file does not exist",
         "Il file del database indicato con --database non esiste.",
+    ),
+    (
+        (r"Database uses the WAL journal mode, which a read-only component "
+        r"cannot open without creating files next to it"),
+        ("Il database è in modalità WAL (un file -wal di scrittura accanto al "
+        "database): aprendolo in sola lettura SQLite creerebbe i file -wal e "
+        "-shm, quindi il componente non parte. Il progetto non usa questa "
+        "modalità: riportare il database a quella predefinita con PRAGMA "
+        "journal_mode=DELETE (da un client SQLite con permesso di scrittura, "
+        "a componenti fermi) e riavviare."),
     ),
     (
         (r"Database file already exists: (?P<path>.+?)\. The console demo is "

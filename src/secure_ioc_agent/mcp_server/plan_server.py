@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
+from secure_ioc_agent.backend.database import begin_immediate_transaction
 from secure_ioc_agent.backend.decision_plan_service import (
     DecisionPlanDetails,
     DecisionPlanError,
@@ -197,6 +198,11 @@ def _create_plan_once(
     """
     with session_factory() as session:
         try:
+            # Write lock first: the request status and version, the
+            # message eligibility and the next plan ID are read under the
+            # same lock that inserts the plan, so a request being closed
+            # by a concurrent application cannot receive a new plan.
+            begin_immediate_transaction(session)
             validation_result = validate_indicator_decisions(
                 session=session,
                 request_id=request_id,

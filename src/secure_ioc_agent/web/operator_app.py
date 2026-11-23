@@ -16,7 +16,7 @@ from urllib.parse import quote
 from fastapi import Depends, FastAPI, Form, Path, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.console_audit import (
@@ -29,6 +29,7 @@ from secure_ioc_agent.backend.approval_service import (
     APPROVAL_TTL_SECONDS,
     HumanApprovalDecision,
 )
+from secure_ioc_agent.backend.database import begin_immediate_transaction
 from secure_ioc_agent.backend.operator_accounts import ConsoleKind
 from secure_ioc_agent.backend.plan_approvals import (
     PlanApproval,
@@ -101,6 +102,10 @@ MESSAGE_PLAN_STATE = (
 MESSAGE_PLAN_CHANGED = (
     "Il piano è cambiato rispetto a quello mostrato. Rileggere il piano "
     "prima di decidere. Nessuna decisione è stata registrata."
+)
+MESSAGE_DATABASE_BUSY = (
+    "Il database è occupato da un'altra operazione. Nessuna decisione è "
+    "stata registrata: riprovare tra qualche secondo."
 )
 MESSAGE_HASH = (
     "Il codice di verifica non corrisponde al piano. "
@@ -394,6 +399,8 @@ def create_operator_app(
             return refuse("PLAN_CHANGED", MESSAGE_PLAN_CHANGED, 409)
         except (ApprovalCliError, IntegrityError):
             return refuse("PLAN_NOT_AWAITING", MESSAGE_PLAN_STATE, 409)
+        except OperationalError:
+            return refuse("DATABASE_BUSY", MESSAGE_DATABASE_BUSY, 503)
 
         return RedirectResponse(
             f"{PLANS_PATH}/{quote(plan_id, safe='')}/outcome",
@@ -424,6 +431,9 @@ def _record_decision(
     """
     with data_session_factory() as session:
         try:
+            # Write lock before the checks: two decisions on the same plan
+            # (console and CLI) are recorded one after the other.
+            begin_immediate_transaction(session)
             summary = load_plan_for_approval(session, plan_id)
 
             if not tokens_match(summary.payload_hash, displayed_hash):

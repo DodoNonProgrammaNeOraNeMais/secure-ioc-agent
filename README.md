@@ -282,6 +282,7 @@ Se compare solo `Verifica completata`, tutti i file corrispondono.
 - `run_agent` crea i tre server MCP nel proprio processo: la separazione riguarda i tool esposti. I server isolati in container sono provati a parte, ma l'harness non vi si collega.
 - **F-08:** il cookie di sessione delle console viene inviato anche ad altri servizi locali su `127.0.0.1`; mitigazione: un profilo del browser dedicato. **F-24:** durante una raffica di login, un accesso riuscito azzera anche i tentativi errati ancora in verifica. Entrambe di gravità bassa, dichiarate e non corrette.
 - In Docker, se il gateway cade e lo riavvia il motore, le console si riagganciano con `docker compose --profile console restart gateway`.
+- **F-30:** in Docker le console hanno una route verso l'esterno, anche se al sistema serve solo il modello sull'ospite. Una rete interna toglierebbe anche l'accesso al modello: servirebbe un filtro dell'uscita sull'ospite. I server MCP in container non hanno rete.
 
 ---
 

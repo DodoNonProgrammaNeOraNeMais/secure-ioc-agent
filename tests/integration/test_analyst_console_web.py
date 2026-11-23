@@ -16,7 +16,7 @@ from console_helpers import (
     log_in,
     make_client,
 )
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DatabaseError
 from starlette.testclient import TestClient
 
 from secure_ioc_agent.backend.database import (
@@ -819,10 +819,13 @@ def test_data_engine_refuses_every_write(tmp_path: Path) -> None:
         assert customer is not None
         customer.name = "modificato"
 
-        with pytest.raises(OperationalError, match="readonly"):
+        # Refused by the read-only authorizer when the statement is
+        # prepared ("not authorized"), before mode=ro ("readonly"):
+        # DatabaseError is the parent of OperationalError.
+        with pytest.raises(DatabaseError, match="not authorized|readonly"):
             session.commit()
 
-    with engine.connect() as connection, pytest.raises(OperationalError):
+    with engine.connect() as connection, pytest.raises(DatabaseError):
         connection.exec_driver_sql("PRAGMA query_only=OFF")
         connection.exec_driver_sql("DELETE FROM customers")
 

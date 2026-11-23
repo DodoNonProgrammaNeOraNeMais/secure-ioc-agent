@@ -8,6 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import pytest
+from concurrency_helpers import StatementRecorder
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -39,8 +40,13 @@ from secure_ioc_agent.backend.models import (
     ValidationRequest,
     ValidationRequestStatus,
 )
+from secure_ioc_agent.backend.operator_accounts import AccountRole
 from secure_ioc_agent.backend.repositories import get_validation_request
-from secure_ioc_agent.backend.request_emails import EmailSigner
+from secure_ioc_agent.backend.request_emails import (
+    EmailSigner,
+    load_request_email,
+    signer_for_account,
+)
 from secure_ioc_agent.backend.request_lifecycle import (
     RequestTransitionError,
     change_request_status,
@@ -716,6 +722,60 @@ def test_refuses_sender_outside_the_closed_list(
         simulator.deliver("REQ-0004", sender_key, "203.0.113.99 bloccatelo")
 
     assert simulator.mailbox.list_folder(MailFolder.INBOX).entries == ()
+
+
+def test_tampered_account_name_is_not_used_to_sign_the_email(
+    simulator: Simulator,
+) -> None:
+    # A name written directly in auth.db with CRLF and a bidi override is
+    # not a valid display name: the email is signed with the account ID.
+    tampered = "Mario Rossi\r\nBcc: spia@evil.example\r\nX-Inj: 1\u202e"
+    text = f"{NEW_IP}\n{NEW_SHA}"
+    parsed = parse_indicator_lines(text)
+
+    sent = create_and_send_request(
+        session_factory=simulator.session_factory,
+        mailbox=simulator.mailbox,
+        audit_log=simulator.audit_log,
+        clock=simulator.clock,
+        user_id=USER_ID,
+        signer=signer_for_account(USER_ID, tampered, AccountRole.ANALYST),
+        customer_id=RESEGONE_ID,
+        indicator_text=text,
+        raw_actions={line.key: line.default_action.value for line in parsed.accepted},
+        note=None,
+        acknowledged_rejections="0",
+    )
+
+    with simulator.session_factory() as session:
+        stored = load_request_email(session, sent.request_id)
+        assert stored is not None
+        assert stored.signer_name == USER_ID
+
+    data = (simulator.mailbox.directory(MailFolder.OUTBOX) / sent.outbox_file).read_bytes()
+    message = BytesParser(policy=policy.default).parsebytes(data)
+    assert message["Bcc"] is None
+    body = data.decode("utf-8")
+    assert "\u202e" not in body
+    assert "Mario Rossi" not in body
+    assert "\r" not in body.replace("\r\n", "")
+
+
+def test_reply_checks_the_request_under_the_write_lock(
+    simulator: Simulator,
+) -> None:
+    # The request status is read after BEGIN IMMEDIATE: a reply cannot be
+    # registered on a request that a concurrent application is closing.
+    engine = simulator.session_factory.kw["bind"]
+    recorder = StatementRecorder(engine)
+
+    simulator.deliver(
+        "REQ-0004",
+        simulator.contact_key(RESEGONE_EMAIL),
+        "203[.]0[.]113[.]99 bloccatelo pure.",
+    )
+
+    recorder.assert_checked_under_lock("VALIDATION_REQUESTS")
 
 
 def test_duplicate_reply_is_refused_and_its_file_removed(

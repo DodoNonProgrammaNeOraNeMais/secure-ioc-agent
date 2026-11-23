@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
+from secure_ioc_agent.backend.account_service import stored_display_name
 from secure_ioc_agent.backend.models import RequestEmail
 from secure_ioc_agent.backend.operator_accounts import (
     ROLE_TITLES,
@@ -53,9 +54,13 @@ def signer_for_account(
     display_name: str | None,
     role: AccountRole,
 ) -> EmailSigner:
-    """Return the signature of an account; without a name, its ID."""
+    """Return the signature of an account; without a valid name, its ID.
+
+    The name comes from auth.db: it is validated again here, so a value
+    written there by hand never reaches the body of an email.
+    """
     return EmailSigner(
-        name=display_name or user_id,
+        name=stored_display_name(display_name) or user_id,
         title=ROLE_TITLES[role],
     )
 

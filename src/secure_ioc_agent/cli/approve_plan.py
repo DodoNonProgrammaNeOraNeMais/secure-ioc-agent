@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.console_audit import (
@@ -23,6 +24,7 @@ from secure_ioc_agent.backend.approval_service import (
     record_plan_approval,
 )
 from secure_ioc_agent.backend.database import (
+    begin_immediate_transaction,
     create_session_factory,
     create_sqlite_engine,
 )
@@ -228,6 +230,19 @@ def run_interactive_approval(
                     "Approval input was not provided"
                 ) from exc
 
+            # The plan was shown outside any write transaction, so the
+            # database is never locked while the operator decides. The
+            # decision is recorded under the write lock: record_plan_approval
+            # checks again state, version and hash of the plan shown.
+            session.rollback()
+
+            try:
+                begin_immediate_transaction(session)
+            except OperationalError as exc:
+                raise ApprovalCliError(
+                    "Database is busy; no decision was recorded, retry later"
+                ) from exc
+
             details = record_human_decision(
                 session=session,
                 summary=summary,
@@ -248,7 +263,12 @@ def run_interactive_approval(
                     channel=CHANNEL_CLI,
                 )
 
-            session.commit()
+            try:
+                session.commit()
+            except OperationalError as exc:
+                raise ApprovalCliError(
+                    "Database is busy; no decision was recorded, retry later"
+                ) from exc
         except Exception:
             session.rollback()
             raise

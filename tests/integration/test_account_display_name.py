@@ -24,6 +24,8 @@ from secure_ioc_agent.backend.account_service import (
     AccountError,
     create_account,
     list_accounts,
+    normalize_display_name,
+    stored_display_name,
 )
 from secure_ioc_agent.backend.database import (
     create_session_factory,
@@ -35,6 +37,7 @@ from secure_ioc_agent.backend.operator_accounts import (
     create_auth_schema,
 )
 from secure_ioc_agent.backend.password_hashing import hash_new_password
+from secure_ioc_agent.backend.request_emails import signer_for_account
 from secure_ioc_agent.cli.manage_accounts import (
     add_account,
     format_account_lines,
@@ -109,6 +112,51 @@ def test_invalid_display_names_are_refused(tmp_path: Path, name: str) -> None:
 
     with factory() as session:
         assert list_accounts(session) == []
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "\u3164\u3164",  # HANGUL FILLER: a letter for Python, invisible
+        "\u3164 \u3164",
+        "\u115f\u1160",  # HANGUL CHOSEONG and JUNGSEONG FILLER
+        "\uffa0\uffa0",  # HALFWIDTH HANGUL FILLER
+        "\u2800A\u2800",  # BRAILLE PATTERN BLANK around one letter
+        "Marta\u3164Ferretti",
+        "Marta\u2800Ferretti",
+        "A" + "\u0301" * 12,  # a letter under a pile of accents
+        "Marta Fe\u0301\u0301\u0301rretti",
+        "\u0301Marta Ferretti",  # a mark with nothing to sit on
+        "Ma\u034frta Ferretti",  # COMBINING GRAPHEME JOINER, invisible
+        "Marta\u200cFerretti",  # ZERO WIDTH NON-JOINER
+        "Marta\u200dFerretti",  # ZERO WIDTH JOINER
+        "Marta\u2060Ferretti",  # WORD JOINER
+        "Marta\ufeffFerretti",  # ZERO WIDTH NO-BREAK SPACE
+        "A",
+        "A 1",
+        "\u3164A",
+    ],
+)
+def test_invisible_display_names_are_refused(name: str) -> None:
+    with pytest.raises(AccountError, match="Display name"):
+        normalize_display_name(name)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Niccolò Rossi",
+        "Ćosić",
+        "Niccolo\u0300 Rossi",  # the same accent as a combining mark
+        "Đặng Văn Lâm",
+        "Ngô Bảo Châu",
+        "O'Brien",
+        "Jean-Luc",
+        "Lu Xun",
+    ],
+)
+def test_names_with_accents_are_accepted(name: str) -> None:
+    assert normalize_display_name(name) == name
 
 
 def test_name_is_required_on_the_command_line() -> None:
@@ -264,3 +312,55 @@ def test_badge_falls_back_to_the_identifier(tmp_path: Path) -> None:
     assert log_in(client, ANALYST_ORIGIN, "AN-MTBIANCO", "analista-prova-0001").status_code == 303
 
     assert '<span class="who-badge">AN-MTBIANCO · analista</span>' in client.get("/").text
+
+
+TAMPERED_NAME = "Mario Rossi\r\nBcc: spia@evil.example\r\nX-Inj: 1\u202e"
+
+
+def _tamper_display_name(database: Path, user_id: str, name: str) -> None:
+    """Write a name directly in auth.db, bypassing manage_accounts."""
+    connection = sqlite3.connect(database)
+
+    try:
+        connection.execute(
+            "UPDATE operator_accounts SET display_name = ? WHERE user_id = ?",
+            (name, user_id),
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+@pytest.mark.parametrize(
+    "stored",
+    [TAMPERED_NAME, "\u3164\u3164", "M", "x" * 61, ""],
+)
+def test_invalid_stored_name_is_ignored(stored: str) -> None:
+    assert stored_display_name(stored) is None
+
+
+def test_valid_stored_name_is_kept() -> None:
+    assert stored_display_name(None) is None
+    assert stored_display_name("Marta Ferrante") == "Marta Ferrante"
+
+
+def test_signature_falls_back_to_the_identifier_for_an_invalid_name() -> None:
+    signer = signer_for_account("AN-FERRANTE", TAMPERED_NAME, AccountRole.ANALYST)
+
+    assert signer.name == "AN-FERRANTE"
+    assert signer.title == "Analista SOC"
+    assert signer_for_account(
+        "AN-FERRANTE", "Marta Ferrante", AccountRole.ANALYST
+    ).name == "Marta Ferrante"
+
+
+def test_badge_ignores_a_name_tampered_in_the_auth_database(tmp_path: Path) -> None:
+    environment = create_console_environment(tmp_path)
+    _tamper_display_name(tmp_path / "auth.db", "AN-MTBIANCO", TAMPERED_NAME)
+
+    client = make_client(environment.analyst_app(), ANALYST_ORIGIN)
+    assert log_in(client, ANALYST_ORIGIN, "AN-MTBIANCO", "analista-prova-0001").status_code == 303
+    page = client.get("/").text
+
+    assert '<span class="who-badge">AN-MTBIANCO · analista</span>' in page
+    assert "Mario Rossi" not in page

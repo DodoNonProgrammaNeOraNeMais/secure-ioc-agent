@@ -1,5 +1,8 @@
 """MCP server for applying explicitly approved decision plans."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict
@@ -11,6 +14,7 @@ from secure_ioc_agent.backend.approval_service import (
     PlanApprovalExpiredError,
     expire_plan_approval,
 )
+from secure_ioc_agent.backend.database import begin_immediate_transaction
 from secure_ioc_agent.backend.plan_application_service import (
     AppliedOperationDetails,
     PlanApplicationError,
@@ -109,6 +113,10 @@ def create_apply_server(
 
         with session_factory() as session:
             try:
+                # Write lock first: every check of the application runs
+                # inside the transaction that writes, so a concurrent
+                # application waits and then sees the committed state.
+                begin_immediate_transaction(session)
                 result = apply_backend_decision_plan(
                     session=session,
                     plan_id=validated_plan_id,
@@ -119,13 +127,17 @@ def create_apply_server(
                 session.commit()
             except PlanApprovalExpiredError as exc:
                 session.rollback()
-                expire_plan_approval(
-                    session=session,
-                    approval_id=validated_approval_id,
-                    plan_id=validated_plan_id,
-                    at_time=parsed_applied_at,
-                )
-                session.commit()
+
+                with _busy_database_as_tool_error(session):
+                    begin_immediate_transaction(session)
+                    expire_plan_approval(
+                        session=session,
+                        approval_id=validated_approval_id,
+                        plan_id=validated_plan_id,
+                        at_time=parsed_applied_at,
+                    )
+                    session.commit()
+
                 raise ToolError(
                     f"{exc}; the decision plan is now EXPIRED and a new "
                     "plan must be created and approved"
@@ -136,11 +148,21 @@ def create_apply_server(
             ) as exc:
                 session.rollback()
 
-                if retire_stale_plan(
-                    session=session,
-                    plan_id=validated_plan_id,
-                ):
-                    session.commit()
+                # The plan state is read again under the write lock: a
+                # concurrent application may have just applied it.
+                with _busy_database_as_tool_error(session):
+                    begin_immediate_transaction(session)
+                    retired = retire_stale_plan(
+                        session=session,
+                        plan_id=validated_plan_id,
+                    )
+
+                    if retired:
+                        session.commit()
+                    else:
+                        session.rollback()
+
+                if retired:
                     raise ToolError(
                         f"{exc}; the decision plan is now FAILED and can "
                         "never be applied"
@@ -149,9 +171,7 @@ def create_apply_server(
                 raise ToolError(str(exc)) from exc
             except OperationalError as exc:
                 session.rollback()
-                raise ToolError(
-                    "Database is busy; the plan was not applied, retry later"
-                ) from exc
+                raise ToolError(BUSY_DATABASE_MESSAGE) from exc
             except IntegrityError as exc:
                 session.rollback()
                 raise ToolError(
@@ -167,6 +187,19 @@ def create_apply_server(
     forbid_extra_tool_arguments(server)
 
     return server
+
+
+BUSY_DATABASE_MESSAGE = "Database is busy; the plan was not applied, retry later"
+
+
+@contextmanager
+def _busy_database_as_tool_error(session: Session) -> Iterator[None]:
+    """Report a lock timeout of a follow-up transaction as a tool error."""
+    try:
+        yield
+    except OperationalError as exc:
+        session.rollback()
+        raise ToolError(BUSY_DATABASE_MESSAGE) from exc
 
 
 def _require_non_blank_text(

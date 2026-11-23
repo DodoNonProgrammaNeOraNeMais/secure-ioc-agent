@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.console_audit import ConsoleAuditLog
 from secure_ioc_agent.audit.models import AuditEventType
+from secure_ioc_agent.backend.database import begin_immediate_transaction
 from secure_ioc_agent.backend.email_address import (
     EmailAddressValidationError,
     normalize_email_address,
@@ -349,6 +350,16 @@ def deliver_customer_reply(
     reply_body = normalize_reply_body(body)
 
     with session_factory() as session:
+        # Write lock before reading the request status: a reply cannot be
+        # registered on a request that a concurrent application is closing.
+        try:
+            begin_immediate_transaction(session)
+        except OperationalError as exc:
+            raise SimulatorError(
+                "Il database è occupato: la risposta non è stata consegnata, "
+                "riprovare"
+            ) from exc
+
         validation_request = _require_request(session, request_id)
 
         if validation_request.status not in OPEN_REQUEST_STATUSES:
