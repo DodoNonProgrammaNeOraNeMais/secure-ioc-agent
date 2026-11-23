@@ -60,9 +60,35 @@ def test_tool_error_text_loses_its_prefix_and_keeps_every_part() -> None:
     )
 
     assert user_message(text) == (
-        "L'approvazione è scaduta.; il piano è ora scaduto (EXPIRED): va "
+        "L'approvazione è scaduta; il piano è ora scaduto (EXPIRED): va "
         "creato e approvato un nuovo piano."
     )
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (
+            ("Approval has expired; the decision plan is now EXPIRED and a new "
+            "plan must be created and approved"),
+            ("L'approvazione è scaduta; il piano è ora scaduto (EXPIRED): va "
+            "creato e approvato un nuovo piano."),
+        ),
+        (
+            ("Approval was already used; the decision plan is now FAILED and "
+            "can never be applied"),
+            ("L'approvazione è già stata usata; il piano è ora fallito (FAILED) "
+            "e non potrà mai essere applicato."),
+        ),
+    ],
+)
+def test_joined_parts_have_no_period_before_semicolon(raw: str, expected: str) -> None:
+    assert user_message(raw) == expected
+    assert user_message(f"Error executing tool apply_approved_decision_plan: {raw}") == expected
+
+
+def test_single_part_keeps_its_final_period() -> None:
+    assert user_message("Approval has expired") == "L'approvazione è scaduta."
 
 
 def test_italian_messages_are_kept() -> None:

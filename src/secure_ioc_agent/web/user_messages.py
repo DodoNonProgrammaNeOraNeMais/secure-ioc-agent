@@ -492,7 +492,11 @@ def user_message(error: BaseException | str) -> str:
         whole = _translate_part(text)
         return whole if whole is not None else GENERIC_MESSAGE
 
-    return "; ".join(part for part in parts if part is not None)
+    translated = [part for part in parts if part is not None]
+
+    return "; ".join(
+        [part.removesuffix(".") for part in translated[:-1]] + translated[-1:]
+    )
 
 
 def _translate_part(text: str) -> str | None:
