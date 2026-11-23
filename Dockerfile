@@ -1,5 +1,5 @@
 # Reproducible image for Secure IOC Agent tests, seed, approval, MCP servers and agent.
-# The language model is not included: the compose "agent" service runs run_agent here and reaches Qwen on the host through the qwen-forwarder container.
+# The language model is not included: the compose "agent" service runs run_agent here and reaches the model on the host through the gateway container.
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
