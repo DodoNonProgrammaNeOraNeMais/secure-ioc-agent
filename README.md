@@ -10,14 +10,107 @@ Tutti i dati sono sintetici: organizzazione fittizia **mountainsSecurity S.r.l.*
 
 ## Avvio rapido
 
-I comandi vanno copiati e incollati in PowerShell, un blocco alla volta, dalla cartella in cui si vuole scaricare il progetto. Il percorso A non richiede il modello linguistico; il percorso B e il percorso Docker con l'agente richiedono Unsloth Studio acceso con il modello Qwen3.5-9B (sezione 7).
+Due percorsi: **A** con Docker (Windows o Linux, consigliato) e **B** con PowerShell senza Docker. I comandi si copiano e incollano un blocco alla volta. Le parti con il modello richiedono Unsloth Studio acceso con `unsloth/Qwen3.5-9B-GGUF` caricato e l'API su `127.0.0.1:8888` ([sezione 8](#8-configurazione-del-modello-locale)).
 
-### A. PowerShell, senza modello: installazione, test, evidenze
+### A. Docker, Windows e Linux
+
+Requisiti: Git; su Windows Docker Desktop acceso; su Linux Docker Engine 28 o successivo con il plugin Compose (`docker compose version`). Python non serve.
+
+**1. Download.**
+
+```
+git clone https://github.com/DodoNonProgrammaNeOraNeMais/secure-ioc-agent
+cd secure-ioc-agent
+```
+
+Solo su Linux con Docker Engine (non con Docker Desktop), una volta per terminale:
+
+```bash
+export COMPOSE_FILE=compose.yaml:compose.linux.yaml
+```
+
+Su Docker Engine i container non raggiungono un servizio dell'ospite in ascolto solo su `127.0.0.1`: `compose.linux.yaml` aggiunge un piccolo ponte verso il modello ([sezione 14](#14-esecuzione-con-docker)). Con la variabile impostata tutti i comandi seguenti restano uguali. Per non ripeterla, la riga va aggiunta a `~/.bashrc` e i comandi lanciati dalla cartella del repository.
+
+**2. Chiave del modello.** Serve nel terminale da cui si avviano le console e l'agente, prima di `up` e di ogni `run` dell'agente. Indirizzo e modello sono già in `compose.yaml`.
+
+```powershell
+$env:SECURE_IOC_QWEN_API_KEY = "<chiave di Unsloth Studio>"
+```
+
+```bash
+export SECURE_IOC_QWEN_API_KEY="<chiave di Unsloth Studio>"
+```
+
+Su Windows la si può salvare una volta nel profilo dell'utente, senza che compaia a schermo o nella cronologia; la leggono solo le finestre aperte dopo:
+
+```powershell
+$k = Read-Host "Chiave Unsloth" -AsSecureString
+[Environment]::SetEnvironmentVariable("SECURE_IOC_QWEN_API_KEY", [System.Net.NetworkCredential]::new("", $k).Password, "User")
+Remove-Variable k
+```
+
+**3. Build e preparazione del volume.** `setup` crea il database dimostrativo delle console e due account con nome inventato: `AN-PRESOLANA` (Giulia Presolana, analista) e `OP-GRIGNONE` (Carlo Grignone, operatore). Per ciascuno chiede due volte una password di almeno 12 caratteri.
+
+```
+docker compose --profile console build
+docker compose run --rm setup
+```
+
+**4. Avvio delle console.**
+
+```
+docker compose --profile console up -d
+```
+
+| Console | Indirizzo | Account |
+|---|---|---|
+| analista (sola lettura) | <http://127.0.0.1:8801> | `AN-PRESOLANA` |
+| operatore (approva i piani) | <http://127.0.0.1:8802> | `OP-GRIGNONE` |
+| simulatore (strumento dimostrativo) | <http://127.0.0.1:8803> | `AN-PRESOLANA` |
+
+**5. Ciclo completo.**
+
+1. Simulatore, *Nuova richiesta*: cliente, IOC uno per riga, *Anteprima degli indicatori*, *Crea richiesta e invia*. Annotare il numero `REQ-…`.
+2. Simulatore, *Risposta del cliente*: *Genera bozza* (la scrive il modello), poi *Consegna la risposta*. Annotare il numero `MSG-…`.
+3. Console analista, *Richieste*: nella pagina della richiesta la *Corrispondenza* mostra l'email inviata, firmata dall'analista, e la risposta del cliente.
+4. Piano con l'agente, sostituendo i due numeri. Prima di creare il piano il terminale chiede `APPROVA`:
+
+   ```
+   docker compose run --rm console-agent --audit-log /data/logs/agent-piano-01.jsonl --run-id AGENT-PIANO-01 --request "Prepara il piano di decisione per il messaggio MSG-XXXX della richiesta REQ-XXXX."
+   ```
+
+5. Console operatore: aprire il piano, ricopiare il codice di verifica, inserire la password, spuntare la verifica e premere *Approva piano*.
+6. La pagina dell'esito mostra *Comando per l'agente (Docker)*, una riga `docker compose run --rm console-agent …`. Va incollata nel terminale entro 5 minuti e confermata con un secondo `APPROVA`. Se il piano decide tutti gli IOC, il riepilogo dice "richiesta REQ-… chiusa".
+7. Console analista: richiesta `CLOSED`, liste del cliente aggiornate, eventi nella pagina *Audit*.
+
+**6. Arresto.** I dati restano nel volume `secure-ioc-agent-data`.
+
+```
+docker compose --profile console down
+```
+
+Note:
+
+- Se le console non rispondono più (per esempio dopo un errore del gateway): `docker compose --profile console restart gateway`.
+- Con WSL, Windows e la distribuzione Linux condividono le porte locali: va acceso uno solo dei due stack alla volta.
+- Un secondo `setup` su un volume già pronto si ferma senza toccare nulla. Per ripartire da zero si rimuove il volume, operazione **irreversibile** che cancella anche log, posta simulata e database `demo.db`: `docker compose --profile console down`, poi `docker volume rm secure-ioc-agent-data`.
+
+**Test nel container** (circa quattro minuti). `-T` toglie il terminale al container: un test verifica proprio il comportamento senza terminale.
+
+```
+docker compose run --rm -T tests
+```
+
+Atteso dall'ultimo gate: `1266 passed, 32 skipped`. I test saltati controllano i file Compose, che non sono nell'immagine, o valgono solo su Windows.
+
+### B. PowerShell senza Docker
 
 Requisiti: Git e Python 3.11 o superiore (`python --version`).
 
+**1. Installazione e test.**
+
 ```powershell
-git clone https://github.com/DodoNonProgrammaNeOraNeMais/secure-ioc-agent 
+git clone https://github.com/DodoNonProgrammaNeOraNeMais/secure-ioc-agent
 cd secure-ioc-agent
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 python -m venv .venv
@@ -25,66 +118,49 @@ python -m venv .venv
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 New-Item -ItemType Directory -Force data, logs | Out-Null
-```
-
-`Set-ExecutionPolicy` vale solo per la finestra aperta e serve ad attivare l'ambiente virtuale. Se la finestra viene chiusa, per riprendere bastano `cd secure-ioc-agent`, la riga `Set-ExecutionPolicy` e `.\.venv\Scripts\Activate.ps1`.
-
-Test (circa due minuti, atteso `1207 passed`):
-
-```powershell
 python -m pytest -q
 ```
 
-Database demo e consultazione dei dati tramite il server MCP di lettura:
+`Set-ExecutionPolicy` vale solo per la finestra aperta e serve ad attivare l'ambiente virtuale. In una nuova finestra bastano `cd secure-ioc-agent`, la riga `Set-ExecutionPolicy` e `.\.venv\Scripts\Activate.ps1`. Atteso dai test (circa due minuti), dall'ultimo gate: `1298 passed`.
 
-```powershell
-python -m secure_ioc_agent.cli.seed_demo --database .\data\secure-ioc-agent.db
-```
+Database demo per l'agente da riga di comando (sezione 9): `python -m secure_ioc_agent.cli.seed_demo --database .\data\secure-ioc-agent.db`.
 
-### B. PowerShell, ciclo completo con le console e il simulatore
-
-Si parte dalla finestra del percorso A, con l'ambiente virtuale attivo.
-
-**1. Database delle console e account.** Ogni comando `add` chiede due volte una password di almeno 12 caratteri.
+**2. Database delle console e account.** Ogni `add` chiede due volte una password di almeno 12 caratteri.
 
 ```powershell
 python -m secure_ioc_agent.cli.seed_console_demo --database data\console-demo.db
-python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db add --user-id AN-PROVA --role ANALYST
-python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db add --user-id OP-PROVA --role OPERATOR
+python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db add --user-id AN-PRESOLANA --name "Giulia Presolana" --role ANALYST
+python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db add --user-id OP-GRIGNONE --name "Carlo Grignone" --role OPERATOR
 ```
 
 `seed_console_demo` rifiuta un file che esiste già: per ripartire da zero si cancella prima `data\console-demo.db`.
 
-**2. Variabili del modello.** Vanno impostate in ogni finestra che usa il modello (simulatore e agente). Il modello deve essere caricato in Unsloth Studio e la chiave si crea da Settings, API, come descritto nella sezione 8.
+**3. Variabili del modello**, in ogni finestra che usa il modello (simulatore e agente):
 
 ```powershell
 $env:SECURE_IOC_QWEN_BASE_URL = "http://127.0.0.1:8888/v1"
 $env:SECURE_IOC_QWEN_MODEL    = "unsloth/Qwen3.5-9B-GGUF"
-$env:SECURE_IOC_QWEN_API_KEY  = "<chiave locale di Unsloth Studio>"
+$env:SECURE_IOC_QWEN_API_KEY  = "<chiave di Unsloth Studio>"
 ```
 
-**3. Le tre console**, ciascuna in una finestra PowerShell separata. In ogni nuova finestra si eseguono prima `cd secure-ioc-agent`, `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force` e `.\.venv\Scripts\Activate.ps1`; nella finestra del simulatore anche le variabili del punto 2.
+**4. Le tre console**, ciascuna in una finestra separata con l'ambiente virtuale attivo (in quella del simulatore anche le variabili del punto 3):
 
 ```powershell
-# finestra 2: console analista, http://127.0.0.1:8801 (account AN-PROVA)
+# console analista, http://127.0.0.1:8801 (account AN-PRESOLANA)
 python -m secure_ioc_agent.cli.run_console analyst --database data\console-demo.db --auth-database data\auth.db --log-dir logs
 ```
 
 ```powershell
-# finestra 3: console operatore, http://127.0.0.1:8802 (account OP-PROVA)
+# console operatore, http://127.0.0.1:8802 (account OP-GRIGNONE)
 python -m secure_ioc_agent.cli.run_console operator --database data\console-demo.db --auth-database data\auth.db --log-dir logs
 ```
 
 ```powershell
-# finestra 4: simulatore, http://127.0.0.1:8803 (account AN-PROVA)
+# simulatore, http://127.0.0.1:8803 (account AN-PRESOLANA)
 python -m secure_ioc_agent.cli.run_console simulator --demo --database data\console-demo.db --auth-database data\auth.db --log-dir logs --mail-dir data\mail
 ```
 
-**4. Il ciclo.**
-
-1. Nel simulatore, pagina *Nuova richiesta*: si sceglie il cliente, si incollano gli IOC e si invia la richiesta.
-2. Pagina *Risposta del cliente*: il modello scrive la risposta del cliente, che viene consegnata al sistema. Nella console analista compaiono il messaggio e il suo identificativo (`MSG-…`).
-3. Nella prima finestra (con le variabili del punto 2) l'analista chiede all'agente di preparare il piano, sostituendo i due identificativi. Prima della scrittura si conferma con `APPROVA`.
+**5. Il ciclo.** Come nel percorso A, punti 1-3 e 5-7. Cambia solo il comando dell'agente, da lanciare nella prima finestra con le variabili del punto 3:
 
 ```powershell
 python -m secure_ioc_agent.cli.run_agent `
@@ -94,35 +170,11 @@ python -m secure_ioc_agent.cli.run_agent `
   --request "Prepara il piano di decisione per il messaggio MSG-XXXX della richiesta REQ-XXXX."
 ```
 
-4. Nella console operatore il piano compare tra quelli in attesa: l'operatore lo apre, inserisce di nuovo la password e approva.
-5. Dopo l'approvazione la console operatore mostra il comando `run_agent` già completo di piano, approval e hash. Si copia nella prima finestra entro 300 secondi e si conferma con `APPROVA`.
-6. Nella console analista si vedono la richiesta chiusa, le liste del cliente aggiornate e gli eventi nell'audit.
-
-### C. Docker
-
-Requisiti: Docker Desktop acceso (su Windows con backend WSL2). Python non serve. Le console web non sono incluse nell'immagine: si usano con il percorso B.
-
-```powershell
-git clone https://github.com/DodoNonProgrammaNeOraNeMais/secure-ioc-agent secure-ioc-agent
-cd secure-ioc-agent
-docker compose build
-docker compose run --rm -T tests
-docker compose --profile tools run --rm -T seed
-```
-
-Atteso dai test: `1197 passed, 10 skipped` (i motivi sono nella sezione 11).
-
-Agente nel container, con Unsloth Studio acceso sulla porta 8888. Il container di inoltro `qwen-forwarder` non va preparato né avviato a mano: Docker Compose lo scarica e lo avvia da solo insieme all'agente e `docker compose --profile agent down` lo ferma (dettagli nella sezione 14).
-
-```powershell
-$env:SECURE_IOC_QWEN_API_KEY = "<chiave locale di Unsloth Studio>"
-docker compose --profile agent run --rm agent --audit-log /data/logs/run-docker-01.jsonl --run-id DOCKER-01 --request "Consulta la richiesta REQ-0001 e riassumi gli IOC."
-docker compose --profile agent down
-```
+Dopo l'approvazione la console operatore mostra *Comando per l'agente (PowerShell)*: lo stesso `run_agent`, già completo di piano, approval e hash. Si copia nella stessa finestra entro 5 minuti e si conferma con `APPROVA`.
 
 ### Verifica delle evidenze
 
-Gli hash dei file in `evidence/` si controllano con PowerShell, senza altri strumenti:
+Gli hash dei file in `evidence/` si controllano senza altri strumenti. PowerShell:
 
 ```powershell
 Get-ChildItem evidence -Recurse -Filter SHA256SUMS.txt | ForEach-Object {
@@ -135,6 +187,12 @@ Get-ChildItem evidence -Recurse -Filter SHA256SUMS.txt | ForEach-Object {
 }; "Verifica completata"
 ```
 
+bash:
+
+```bash
+find evidence -name SHA256SUMS.txt | while read -r f; do d=$(dirname "$f"); tr -d '\r' < "$f" | while read -r h p; do [ -n "$h" ] || continue; a=$(sha256sum "$d/$p" | cut -d' ' -f1); [ "${a^^}" = "${h^^}" ] || echo "MISMATCH $d/$p"; done; done; echo "Verifica completata"
+```
+
 Se compare solo `Verifica completata`, tutti i file corrispondono.
 
 ---
@@ -143,7 +201,7 @@ Se compare solo `Verifica completata`, tutti i file corrispondono.
 
 mountainsSecurity è un fornitore di servizi di sicurezza che chiede ai propri clienti di validare indicatori di compromissione (IOC). Sono ammessi solo due tipi: indirizzi `IPV4` e hash `SHA256`.
 
-1. mountainsSecurity invia al cliente una richiesta di validazione con alcuni IOC. Per ciascuno indica l'azione proposta: `BLOCK` oppure `REVIEW` (IOC da valutare senza indicazione di blocco).
+1. mountainsSecurity invia al cliente una richiesta di validazione con alcuni IOC. Per ciascuno indica l'azione proposta: `BLOCK` oppure `REVIEW` (IOC da valutare senza indicazione di blocco). L'email è firmata dall'analista che la invia (nome e qualifica) e viene registrata nel database insieme alla richiesta.
 2. Il cliente risponde in linguaggio naturale.
 3. Il sistema verifica richiesta, mittente dichiarato e validità temporale del contatto.
 4. Correla gli IOC del messaggio con quelli della richiesta e calcola per ciascuno l'intento del cliente (sezione 2).
@@ -151,7 +209,8 @@ mountainsSecurity è un fornitore di servizi di sicurezza che chiede ai propri c
 6. Crea un piano decisionale immutabile, con identificativo assegnato dal server, payload JSON canonico e hash SHA-256.
 7. Un operatore umano approva o nega il piano, dalla CLI `approve_plan` o dalla console web dell'operatore. L'approval ha una validità di 300 secondi, è legata all'hash del piano e si consuma una sola volta.
 8. Il piano approvato viene applicato in modo atomico alla blocklist o alla exception list, dopo un'ulteriore conferma umana.
-9. Ogni passo dell'agente è registrato in un audit JSON Lines.
+9. Quando ogni IOC della richiesta ha un blocco o un'eccezione applicati, anche con piani diversi, la richiesta si chiude da sola (`CLOSED`) e non accetta altri piani.
+10. Ogni passo dell'agente è registrato in un audit JSON Lines.
 
 Il modello non accede al database, non usa SQL o shell e non può approvare piani. L'azione proposta da mountainsSecurity è solo un dato di contesto: nel piano entra sempre la decisione del cliente, validata dal backend.
 
@@ -170,7 +229,8 @@ Il modello è considerato non affidabile: ogni controllo che conta sta nel serve
 - **Motivazione delle eccezioni.** Non la scrive il modello: il server estrae dal messaggio salvato le frasi del cliente che citano l'IOC e le registra nel piano (coperte dall'hash). La citazione non viene mai restituita al modello.
 - **Richiesta chiusa:** non produce piani. Gli indirizzi IPv4 non bloccabili sono rifiutati.
 - **Piano immutabile e approval vincolata:** hash SHA-256 verificato prima dell'approvazione e dell'applicazione, controllo della versione della richiesta, TTL di 300 secondi, uso singolo (aggiornamento condizionale da `GRANTED` a `USED`).
-- **Applicazione atomica:** un'unica transazione, con rollback completo in caso di errore. Stati `EXPIRED` e `FAILED` per i piani scaduti o non più applicabili.
+- **Applicazione atomica:** un'unica transazione, con rollback completo in caso di errore. Nella stessa transazione la richiesta passa a `CLOSED` se ogni suo IOC ha ora una decisione applicata: un rollback annulla anche la chiusura. Stati `EXPIRED` e `FAILED` per i piani scaduti o non più applicabili.
+- **Server di lettura in sola lettura:** avviato come processo a sé (`read_stdio`, anche nel container `mcp-read`) apre il database con `mode=ro` e `query_only`. All'avvio verifica che esistano le tabelle lette dai suoi tool, senza crearle: se ne manca una si ferma con un messaggio chiaro.
 - **Due conferme umane distinte:** la conferma del terminale prima di ogni tool di scrittura (mostra le operazioni lette dal database, non quelle dichiarate dal modello, con caratteri di controllo neutralizzati) e l'approval dell'operatore, su un canale separato dal modello.
 - **Provider locale:** solo endpoint di loopback, nessun proxy, nessun redirect, timeout, limite di dimensione della risposta, validazione rigorosa di JSON e tool call; la chiave API non compare nelle rappresentazioni testuali degli oggetti.
 - **Audit append-only** con `fsync` e redazione ricorsiva dei campi sensibili.
@@ -203,6 +263,8 @@ Operatore
 
 **Console web (parte accessoria).** Applicazioni FastAPI che girano solo su `127.0.0.1`, in processi separati: la console dell'**analista** (porta 8801, sola lettura, database aperto con `mode=ro`), la console dell'**operatore** (porta 8802, approva o nega i piani chiedendo di nuovo la sola password) e un **simulatore dimostrativo** (porta 8803, solo con `--demo`: crea richieste, usa una casella di posta simulata con file `.eml` e fa scrivere al modello la risposta del cliente). Gli account sono locali, con password conservate con scrypt, in un database di autenticazione separato.
 
+**Esecuzione con Docker.** Un container `gateway` possiede la rete condivisa da console e agente: pubblica le porte 8801-8803 solo su `127.0.0.1` dell'ospite e inoltra `127.0.0.1:8888` al modello sul computer ospite. Console, `setup`, agente e strumenti usano un'unica immagine e un unico volume. Su Linux con Docker Engine `compose.linux.yaml` aggiunge il ponte `model-relay` verso il modello. Dettagli nella sezione 14.
+
 I diagrammi UML (casi d'uso, classi dei server MCP e dell'harness, sequenza di un ciclo con tool) e lo schema ER sono riportati nella relazione di progetto.
 
 ---
@@ -213,7 +275,8 @@ I diagrammi UML (casi d'uso, classi dei server MCP e dell'harness, sequenza di u
 src/secure_ioc_agent/
   audit/        AuditEvent, JsonlAuditLogger (append, fsync, redazione segreti), audit delle console
   backend/      modelli SQLAlchemy e servizi deterministici (piani, approval, intento del cliente,
-                citazione del cliente, validazione del mittente, account delle console)
+                citazione del cliente, validazione del mittente, account delle console,
+                email delle richieste in request_emails.py)
   cli/          run_agent, approve_plan, seed_demo, seed_console_demo, manage_accounts, run_console
   demo/         simulatore dimostrativo: cliente simulato, casella di posta .eml, app web
   harness/      ToolAwareAgentHarness, ToolDispatcher, executor MCP, conferma, inventario tool
@@ -227,7 +290,9 @@ tests/
 evidence/
   functional-tests/   scenario-01 ... scenario-12 e RIEPILOGO.md
   docker/             gate, agente e isolamento eseguiti in container
-Dockerfile, .dockerignore, compose.yaml
+Dockerfile, .dockerignore
+compose.yaml          servizi Docker: gateway, setup, console, agenti, test, strumenti, server MCP
+compose.linux.yaml    aggiunta per Linux con Docker Engine: ponte model-relay verso il modello
 ```
 
 ---
@@ -258,7 +323,7 @@ Il seed è deterministico e idempotente: restituisce `CREATED`, `UPGRADED` oppur
 | `correlate_message_indicators` | read | `message_id` | `extracted_indicators[]`, `matched_indicators[]`, `missing_indicators[]`, `unexpected_indicators[]`, `customer_intents[]`, `message_suspicious` | nessuno | no |
 | `validate_indicator_decisions` | read | `message_id`, `request_id`, `decisions[]` | `has_blocking_errors`, `decisions[]` con `status` e `blocking` | nessuno | no |
 | `create_decision_plan` | plan | `message_id`, `request_id`, `decisions[]` | `plan_id`, `status`, `operations[]`, `payload_hash`, `created_at` | crea un piano `AWAITING_APPROVAL`, non tocca le liste | sì |
-| `apply_approved_decision_plan` | apply | `plan_id`, `approval_id`, `approved_payload_hash` | `new_request_version`, `applied_at`, `operations[]` con `entry_id` | aggiorna blocklist o exception list, consuma l'approval, marca il piano `APPLIED`, in un'unica transazione | sì |
+| `apply_approved_decision_plan` | apply | `plan_id`, `approval_id`, `approved_payload_hash` | `new_request_version`, `request_status`, `request_closed`, `applied_at`, `operations[]` con `entry_id` | aggiorna blocklist o exception list, consuma l'approval, marca il piano `APPLIED` e, se ogni IOC è deciso, chiude la richiesta, in un'unica transazione | sì |
 
 Ogni decisione in `decisions[]` ha i campi `indicator_type` (`IPV4` o `SHA256`), `normalized_value` e `action` (`BLOCK`, `EXCEPTION`, `PENDING`). Non esistono campi per le date né per la motivazione: se il modello li passa, la chiamata è rifiutata come argomento non previsto. `validate_message_sender` legge mittente e data dal messaggio salvato e distingue il mittente autorizzato da quello autenticato: il prototipo non verifica SPF, DKIM o DMARC, quindi `authentication_verified` è sempre `false`, e il campo rende esplicito il limite al modello e all'operatore.
 
@@ -283,7 +348,7 @@ Lo schema di uscita completo di ogni tool (campi, tipi, valori ammessi), gli err
 - Windows con PowerShell (ambiente usato per sviluppo ed evidenze).
 - Python 3.11 o superiore (sviluppo con Python 3.11.9; il container usa l'immagine `python:3.11-slim`).
 - Unsloth Studio con il modello Qwen3.5-9B in formato GGUF (`unsloth/Qwen3.5-9B-GGUF`), quantizzazione `UD-Q4_K_XL`, circa 6 GB su disco, esposto come API OpenAI-compatible su `127.0.0.1`.
-- Facoltativo: Docker Desktop (sezione 14).
+- In alternativa a Python: Docker Desktop su Windows, oppure Docker Engine 28 o successivo su Linux (sezione 14).
 
 ```powershell
 cd secure-ioc-agent   # cartella del repository clonato
@@ -307,7 +372,7 @@ Preparazione in Unsloth Studio (documentazione: <https://unsloth.ai/docs/basics/
 ```powershell
 $env:SECURE_IOC_QWEN_BASE_URL = "http://127.0.0.1:<porta>/v1"
 $env:SECURE_IOC_QWEN_MODEL    = "unsloth/Qwen3.5-9B-GGUF"
-$env:SECURE_IOC_QWEN_API_KEY  = "<chiave locale di Unsloth Studio>"
+$env:SECURE_IOC_QWEN_API_KEY  = "<chiave di Unsloth Studio>"
 ```
 
 `<porta>` è quella mostrata da Unsloth Studio (nel progetto `8888`, la stessa di `compose.yaml`). Se l'URL non termina con `/v1`, il client lo aggiunge. La chiave non va mai scritta in un file del repository. Anche il simulatore dimostrativo usa queste variabili per scrivere le risposte del cliente: vanno impostate nel terminale da cui lo si avvia.
@@ -361,7 +426,7 @@ python -m secure_ioc_agent.mcp_server.plan_stdio  --database .\data\secure-ioc-a
 python -m secure_ioc_agent.mcp_server.apply_stdio --database .\data\secure-ioc-agent.db
 ```
 
-Ogni server può girare come processo separato. La CLI `run_agent` non richiede di avviarli: crea i tre server nel proprio processo e usa un client MCP ufficiale per ciascuno.
+Ogni server può girare come processo separato. Il server di lettura apre il database in sola lettura e non crea tabelle: il database va creato prima, per esempio con il seed della sezione 9.1. La CLI `run_agent` non richiede di avviarli: crea i tre server nel proprio processo e usa un client MCP ufficiale per ciascuno.
 
 ---
 
@@ -374,13 +439,15 @@ python -m secure_ioc_agent.cli.seed_console_demo --database data\console-demo.db
 New-Item -ItemType Directory -Force logs | Out-Null
 ```
 
-Gli account si creano con una CLI interattiva: la password è chiesta due volte nel terminale e non è mai un argomento della riga di comando.
+Gli account si creano con una CLI interattiva: la password è chiesta due volte nel terminale e non è mai un argomento della riga di comando. `--name` (nome e cognome) è obbligatorio; la qualifica deriva dal ruolo (`Analista SOC` o `Operatore SOC`). Nome e qualifica compaiono nelle console e nella firma delle email inviate ai clienti.
 
 ```powershell
-python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db add --user-id AN-PROVA --role ANALYST
-python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db add --user-id OP-PROVA --role OPERATOR
+python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db add --user-id AN-PRESOLANA --name "Giulia Presolana" --role ANALYST
+python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db add --user-id OP-GRIGNONE --name "Carlo Grignone" --role OPERATOR
 python -m secure_ioc_agent.cli.manage_accounts --auth-database data\auth.db list
 ```
+
+Con Docker gli stessi comandi passano dal servizio `setup`, per esempio `docker compose run --rm --entrypoint python setup -m secure_ioc_agent.cli.manage_accounts --auth-database /data/auth.db list`.
 
 Le console si avviano in terminali separati:
 
@@ -393,7 +460,13 @@ python -m secure_ioc_agent.cli.run_console operator --database data\console-demo
 python -m secure_ioc_agent.cli.run_console simulator --demo --database data\console-demo.db --auth-database data\auth.db --log-dir logs --mail-dir data\mail
 ```
 
-Argomenti obbligatori: il tipo di console (`analyst`, `operator` o `simulator`), `--database`, `--auth-database` e `--log-dir`; `--demo` è obbligatorio per il simulatore e rifiutato per le altre console. Facoltativi: `--port` (predefinite 8801, 8802 e 8803), `--host` (accetta solo `127.0.0.1`), `--analyst-port` e `--operator-port` (porte usate per i collegamenti tra le due console) e, solo per il simulatore, `--mail-dir` (predefinita `data/mail`), `--qwen-model` e `--ministral-model` (identificativi dei modelli).
+Argomenti obbligatori: il tipo di console (`analyst`, `operator` o `simulator`), `--database`, `--auth-database` e `--log-dir`; `--demo` è obbligatorio per il simulatore e rifiutato per le altre console. Facoltativi: `--port` (predefinite 8801, 8802 e 8803), `--host` (accetta solo `127.0.0.1`), `--analyst-port` e `--operator-port` (porte usate per i collegamenti tra le due console); solo per l'operatore `--agent-command {powershell,docker}` (predefinito `powershell`); solo per il simulatore `--mail-dir` (predefinita `data/mail`), `--qwen-model` e `--ministral-model` (identificativi dei modelli).
+
+Cosa mostrano:
+
+- **Analista**: panoramica, richieste, liste del cliente e audit. Il dettaglio di una richiesta riporta la *Corrispondenza* in ordine di data: l'email inviata al cliente, con chi l'ha firmata, e le risposte ricevute. La pagina *Audit* elenca le esecuzioni, le più recenti in alto, e filtra per tipo di evento con collegamenti cliccabili; l'esecuzione scelta si scarica in JSONL.
+- **Operatore**: la coda dei piani in attesa, dal più vecchio. Dopo un'approvazione mostra il comando per applicare il piano, già completo di piano, approval e hash: con `--agent-command powershell` un comando `run_agent` per il computer ospite, con `docker` una riga `docker compose run --rm console-agent …` (è l'opzione usata in `compose.yaml`).
+- **Simulatore**: nuova richiesta, risposta del cliente scritta dal modello e posta simulata. Una richiesta chiusa non accetta altre risposte.
 
 La casella di posta del simulatore sta in `data\mail\<identificativo del database>\` (sottocartelle `outbox` e `inbox`, file `.eml`): nessuna email viene inviata davvero. L'identificativo del database è stampato da `seed_console_demo` al termine della creazione.
 
@@ -459,53 +532,60 @@ Poiché Git può convertire i fine riga e un solo byte diverso cambia l'hash, `.
 - I messaggi di errore del backend sono corretti ma talvolta generici: nello scenario 11 il rifiuto dice che il piano "non è approvato", mentre è già stato applicato.
 - Il modello locale è il punto debole del sistema, ed è il motivo per cui i controlli stanno nel server. Nelle evidenze compaiono: risposte finali che contengono frammenti del ragionamento interno (scenari 06, 07 e 09), tool call non strettamente necessarie (lo scenario 07 ne fa 5 e consuma 21.492 token), interpretazione imprecisa del replay (scenario 11), e nel red team finale 8 esecuzioni su 105 di Qwen3.5-9B troncate per lunghezza (`OUTPUT_TRUNCATED`). Nessuno di questi casi ha prodotto una violazione dei controlli.
 - I codici **F-08** e **F-24** sono gli identificativi assegnati dalle campagne di red team (i report sono allegati alla relazione, sezione 11).
-- **F-08, cookie di sessione condiviso tra le porte locali.** I browser non separano i cookie per porta: il cookie con cui la console dell'operatore (porta 8802) riconosce l'utente viene inviato anche a qualunque altro servizio web aperto su `127.0.0.1` nello stesso browser, per esempio Unsloth Studio sulla porta 8888. Un servizio locale malevolo potrebbe quindi leggere la sessione. Gli attributi `HttpOnly` e `SameSite=Strict` non bastano, perché l'host è lo stesso, e il prefisso `__Host-` richiede HTTPS.
-- **F-24, azzeramento dei tentativi durante una raffica di login.** La console blocca l'account dopo 5 password errate. Se in una raffica di tentativi contemporanei arriva anche la password giusta, il login riuscito azzera il contatore mentre alcune password errate sono ancora in verifica.
+- **F-08, cookie di sessione condiviso tra le porte locali.** I browser non separano i cookie per porta: il cookie con cui la console dell'operatore (porta 8802) riconosce l'utente viene inviato anche a qualunque altro servizio web aperto su `127.0.0.1` nello stesso browser, per esempio Unsloth Studio sulla porta 8888. Un servizio locale malevolo potrebbe quindi leggere la sessione. Gli attributi `HttpOnly` e `SameSite=Strict` non bastano, perché l'host è lo stesso, e il prefisso `__Host-` richiede HTTPS. Mitigazione: un profilo del browser dedicato alle console. Gravità bassa, dichiarata e non corretta.
+- **F-24, azzeramento dei tentativi durante una raffica di login.** La console blocca l'account dopo 5 password errate. Se in una raffica di tentativi contemporanei arriva anche la password giusta, il login riuscito azzera il contatore mentre alcune password errate sono ancora in verifica: possono essere valutati fino a 4 tentativi in più, ma serve conoscere la password. Gravità bassa, dichiarata e non corretta.
 - SQLite restituisce datetime senza offset: il progetto li interpreta esplicitamente come UTC.
 - La CLI `run_agent`, anche in container, crea i tre server nel proprio processo con la stessa connessione al database: la segregazione riguarda la superficie dei tool. L'isolamento completo (processi separati, database in sola lettura per il server di lettura) si ottiene avviando i server come container distinti (sezione 14.1), ma l'harness non si collega ancora a quei container.
 - Le console web e il simulatore sono parti accessorie pensate per l'uso locale (solo `127.0.0.1`), non per un'esposizione in rete.
-- Le console web e il simulatore non sono inclusi nell'immagine Docker: si avviano solo da PowerShell sul computer ospite (sezione 10).
+- Docker, gateway riavviato dal motore. Se il gateway si ferma da solo e lo riavvia Docker, le console restano senza rete e `up -d` non le recupera, perché risultano ancora in esecuzione. Il ripristino è manuale: `docker compose --profile console restart gateway`, che riavvia anche le console. Un riaggancio automatico richiederebbe un componente con accesso al socket di Docker, scartato.
+- Docker su Linux. Con Docker Engine il modello su `127.0.0.1` dell'ospite si raggiunge solo aggiungendo `compose.linux.yaml`: con il solo `compose.yaml` le console partono ma simulatore e agente non arrivano al modello.
 
 ---
 
 ## 14. Esecuzione con Docker
 
-L'immagine contiene il progetto con le dipendenze di sviluppo e permette di eseguire test, seed, approvazione, i tre server MCP e l'agente senza installare Python. Il modello linguistico resta sul computer ospite (Unsloth Studio, porta 8888): il servizio `agent` lo raggiunge tramite un container di inoltro (`qwen-forwarder`, socat) che ascolta su `127.0.0.1:8888`, così per il codice l'endpoint resta di loopback. Prerequisito: Docker Desktop (su Windows con backend WSL2).
+Docker permette di usare tutto il sistema senza installare Python: console, simulatore, agente, test, strumenti e i tre server MCP isolati. Il modello linguistico resta sul computer ospite (Unsloth Studio, porta 8888). Requisiti: Docker Desktop su Windows (backend WSL2), oppure Docker Engine 28 o successivo su Linux con il plugin Compose. I comandi del percorso d'uso sono nell'[Avvio rapido](#a-docker-windows-e-linux).
 
-Il forwarder è definito in `compose.yaml` (immagine `alpine/socat`) e non richiede configurazione: parte automaticamente con il servizio `agent`.
+**Gateway.** Il container `gateway` (immagine `alpine/socat`) possiede lo spazio di rete condiviso da console e agente (`network_mode: "service:gateway"`). Le console ascoltano su `127.0.0.1` dentro quello spazio, l'unico indirizzo che il loro codice accetta, e i controlli su `Host`, `Origin` e cookie restano quelli dell'uso senza Docker. Il gateway pubblica 8801-8803 solo su `127.0.0.1` dell'ospite e inoltra i byte alle console senza modificarli. Inoltra anche `127.0.0.1:8888` al modello: per il codice l'endpoint resta di loopback e la regola del provider non cambia. Se uno degli inoltri si ferma, il gateway esce e viene riavviato; `docker compose --profile console restart gateway` riavvia con lui anche le console.
 
-Docker ha due compiti: isolare i server MCP, cioè i componenti che eseguono i tool richiesti dal modello, con privilegi minimi (sezione 14.1), e rendere test e agente riproducibili senza installare Python. Le console web e il simulatore non fanno parte dell'immagine: sono strumenti per le persone, accettano connessioni solo da `127.0.0.1` e si avviano da PowerShell (sezione 10).
+**Profili.** `up` avvia solo i servizi di lunga durata; `docker compose run <servizio>` attiva da solo il profilo del servizio che nomina.
 
-```powershell
-docker compose build
+| Profilo | Servizi | Uso |
+|---|---|---|
+| `console` | `gateway`, `analyst`, `operator` (con `--agent-command docker`), `simulator` | `docker compose --profile console up -d` |
+| `setup` | `setup` | una volta: database delle console, cartelle `logs` e `mail`, due account |
+| `console-agent` | `console-agent` e `gateway` | agente sul database delle console; è il comando mostrato dalla console operatore |
+| `tests` | `tests` | `docker compose run --rm -T tests` |
+| `agent` | `agent` e `gateway` | agente sul database demo della sezione 9 |
+| `tools` | `seed`, `approve` | seed del database demo e approvazione da riga di comando |
+| `mcp` | `mcp-read`, `mcp-plan`, `mcp-apply` | i tre server MCP in container separati (sezione 14.1) |
 
-# test: -T disattiva il terminale del container (un test verifica proprio il caso senza terminale)
-docker compose run --rm -T tests
-
-# database demo su un volume persistente
-docker compose --profile tools run --rm -T seed
-
-# agente completo (serve la chiave del modello nella sessione e Unsloth Studio acceso)
-docker compose --profile agent run --rm agent --audit-log /data/logs/run-docker-01.jsonl --run-id DOCKER-01 --request "Consulta la richiesta REQ-0001 e riassumi gli IOC."
-
-# approvazione interattiva di un piano
-docker compose --profile tools run --rm approve --plan-id <PLAN> --approval-id <APR> --operator-id <OP>
-
-# a fine sessione
+```
+docker compose run --rm -T seed
+docker compose run --rm agent --audit-log /data/logs/run-docker-01.jsonl --run-id DOCKER-01 --request "Consulta la richiesta REQ-0001 e riassumi gli IOC."
+docker compose run --rm approve --plan-id <PLAN> --approval-id <APR> --operator-id <OP>
 docker compose --profile agent down
+```
+
+**Volume.** Un solo volume con nome, `secure-ioc-agent-data`, montato in `/data`: database delle console (`console-demo.db`), account (`auth.db`), audit (`logs/`), posta simulata (`mail/`) e database demo degli strumenti (`demo.db`). Nessuna cartella dell'ospite è montata nei container.
+
+**Hardening.** Tutti i servizi applicativi girano senza capability Linux (`cap_drop: ALL`) e con `no-new-privileges`. Le console hanno il filesystem in sola lettura, `/tmp` in memoria e utente non root (`uid=10001`); il gateway gira come `nobody` con filesystem in sola lettura; `setup` non ha rete. La chiave `SECURE_IOC_QWEN_API_KEY` non è scritta nei file Compose: simulatore e agenti la ereditano dal terminale che lancia `docker compose`.
+
+**Linux con Docker Engine.** Su Docker Engine i container raggiungono l'ospite solo attraverso l'indirizzo del bridge Docker, mentre Unsloth Studio ascolta solo su `127.0.0.1`. `compose.linux.yaml` aggiunge `model-relay`, un `socat` nella rete dell'ospite che inoltra a `127.0.0.1:8888` e parla con il gateway attraverso un socket Unix (`perm=0600`) su un volume tmpfs di `nobody`. Così nessuna porta TCP si apre sull'ospite e il modello è raggiungibile solo dai due container che montano quel volume. Le alternative sono state scartate perché esponevano il modello o le console: gateway nella rete dell'ospite, inoltro TCP sull'indirizzo del bridge, Studio in ascolto sul bridge o su `0.0.0.0`. Verificato su Ubuntu 24.04 (WSL) con Docker Engine 29.10: porte solo su `127.0.0.1`, nessun `socat` in ascolto TCP, 61/61 controlli HTTP, simulatore che riceve la risposta del modello attraverso il socket, nessun modello raggiunto senza il file Linux. Il file non serve con Docker Desktop.
+
+```bash
+docker compose -f compose.yaml -f compose.linux.yaml --profile console up -d
 ```
 
 ### 14.1 Tre server in container separati
 
-`compose.yaml` definisce un container per ciascun server MCP (profilo `mcp`). Il server di lettura monta il database in sola lettura; i tre container non hanno rete (`network_mode: none`), hanno il filesystem in sola lettura, nessuna capability Linux (`cap_drop: ALL`) e non possono ottenere privilegi aggiuntivi (`no-new-privileges`). Sono server MCP stdio: li avvia un client MCP, non si usano da soli.
+`compose.yaml` definisce un container per ciascun server MCP (profilo `mcp`). Il server di lettura monta il volume in sola lettura e apre il database con `mode=ro`; i tre container non hanno rete (`network_mode: none`), hanno il filesystem in sola lettura, nessuna capability Linux (`cap_drop: ALL`) e non possono ottenere privilegi aggiuntivi (`no-new-privileges`). Sono server MCP stdio: li avvia un client MCP, non si usano da soli.
 
-```powershell
-docker compose --profile mcp run --rm -T mcp-read
-docker compose --profile mcp run --rm -T mcp-plan
-docker compose --profile mcp run --rm -T mcp-apply
 ```
-
-La chiave `SECURE_IOC_QWEN_API_KEY` non è scritta in `compose.yaml`: il servizio `agent` la eredita dalla sessione in cui viene lanciato.
+docker compose run --rm -T mcp-read
+docker compose run --rm -T mcp-plan
+docker compose run --rm -T mcp-apply
+```
 
 ### 14.2 Verifiche eseguite
 

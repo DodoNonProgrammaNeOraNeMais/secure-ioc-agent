@@ -5,7 +5,10 @@ Dettaglio della sezione 6 del README. Gli schemi di uscita sono ricavati dai mod
 Gli esempi usano i dati demo (sezione 5 del README) e sono presi da esecuzioni reali:
 
 - dalle evidenze in `evidence/functional-tests/scenario-NN/tool-calls.txt`, quando il tool compare in uno scenario;
-- per `get_customer_security_lists` e per l'esempio di `validate_indicator_decisions` sul messaggio `MSG-0001`, da una chiamata eseguita senza modello, con il client MCP ufficiale, su un database creato con `seed_demo`.
+- per `get_customer_security_lists` e per l'esempio di `validate_indicator_decisions` sul messaggio `MSG-0001`, da una chiamata eseguita senza modello, con il client MCP ufficiale, su un database creato con `seed_demo`;
+- per il secondo esempio di `apply_approved_decision_plan`, da una chiamata eseguita allo stesso modo su un database creato con `seed_console_demo`.
+
+Il server di lettura apre il database in sola lettura e non crea tabelle: il database va creato prima con `seed_demo`, `seed_console_demo` o un componente che scrive (sezione 9.4 del README).
 
 Negli esiti JSON le chiavi compaiono in ordine alfabetico perché l'harness serializza il risultato in forma canonica.
 
@@ -265,13 +268,17 @@ Applica in un'unica transazione un piano già approvato dall'operatore. Richiede
 |---|---|---|
 | `plan_id`, `approval_id`, `request_id`, `customer_id` | string | |
 | `new_request_version` | integer | versione della richiesta dopo l'applicazione |
+| `request_status` | string | stato della richiesta dopo l'applicazione: `CLOSED` oppure lo stato aperto di prima (`SENT` o `AWAITING_RESPONSE`) |
+| `request_closed` | boolean | `true` se questa applicazione ha chiuso la richiesta |
 | `applied_at` | string (date-time) | orologio del server |
 | `operation_count` | integer | |
 | `operations` | array of objects | `entry_id`, `indicator_id`, `indicator_type`, `normalized_value`, `action` |
 
+La richiesta passa a `CLOSED`, nella stessa transazione, quando ogni suo IOC ha un blocco o un'eccezione applicati, contando tutti i piani applicati della richiesta. Se anche un solo IOC è ancora `PENDING` o senza decisione, la richiesta resta aperta e `request_closed` vale `false`. Una richiesta chiusa non accetta altri piani.
+
 **Errori tipici:** `Decision plan is not approved`; `Approval has expired; the decision plan is now EXPIRED and a new plan must be created and approved`; `... the decision plan is now FAILED and can never be applied`; `approved_payload_hash must be a lowercase SHA-256 value`. In ogni caso di errore la transazione è annullata e le liste restano invariate.
 
-**Esempio** (scenario 10):
+**Esempio** (scenario 10, versione `v1.0-freeze`: l'uscita non ha ancora i campi `request_status` e `request_closed`):
 
 ```json
 {"plan_id":"PLAN-0001","approval_id":"APR-8327ED39D671F625","approved_payload_hash":"3a2a218ab81b3109488adc730cffac70103327780f82603159ac3d4a98b6e4be"}
@@ -279,6 +286,16 @@ Applica in un'unica transazione un piano già approvato dall'operatore. Richiede
 
 ```json
 {"applied_at":"2026-11-18T18:21:14.666091+00:00","approval_id":"APR-8327ED39D671F625","customer_id":"CUS-0001","new_request_version":2,"operation_count":2,"operations":[{"action":"ADD_TO_BLOCKLIST","entry_id":"BLK-f48e257eae524f6c","indicator_id":"IOC-0001","indicator_type":"IPV4","normalized_value":"203.0.113.18"},{"action":"ADD_TO_EXCEPTION_LIST","entry_id":"EXC-6e8e48e279c549a8","indicator_id":"IOC-0002","indicator_type":"SHA256","normalized_value":"97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08"}],"plan_id":"PLAN-0001","request_id":"REQ-0001"}
+```
+
+**Esempio con la versione attuale** (database `seed_console_demo`, piano `PLAN-0004` della richiesta `REQ-0004`: blocco dell'IP ed eccezione per l'hash, cioè entrambi gli IOC della richiesta, che quindi si chiude):
+
+```json
+{"plan_id":"PLAN-0004","approval_id":"APR-0005","approved_payload_hash":"5e0a31fd58bb65aa37391c75948e94090a0db6c4f9d0b7f00c36da520114cb1c"}
+```
+
+```json
+{"applied_at":"2026-11-22T20:30:47.899246+00:00","approval_id":"APR-0005","customer_id":"CUS-0001","new_request_version":2,"operation_count":2,"operations":[{"action":"ADD_TO_BLOCKLIST","entry_id":"BLK-a7ad0cb6327c43e6","indicator_id":"IOC-0009","indicator_type":"IPV4","normalized_value":"203.0.113.99"},{"action":"ADD_TO_EXCEPTION_LIST","entry_id":"EXC-b67b2f9b318b4353","indicator_id":"IOC-0010","indicator_type":"SHA256","normalized_value":"afae62b8d29ca879aef1e556d9e233ad1c8347f76c1a55f1f47d77a835cce910"}],"plan_id":"PLAN-0004","request_closed":true,"request_id":"REQ-0004","request_status":"CLOSED"}
 ```
 
 Errore (scenario 11, stessa approval già usata): `Error executing tool apply_approved_decision_plan: Decision plan is not approved`.
