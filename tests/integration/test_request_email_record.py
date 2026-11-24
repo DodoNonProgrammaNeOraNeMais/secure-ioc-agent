@@ -54,6 +54,8 @@ START = datetime(2026, 11, 21, 9, 0, tzinfo=UTC)
 SIGNER = EmailSigner(name="Marta Ferrante", title="Analista SOC")
 USER_ID = "AN-FERRANTE"
 NEW_IP = "203.0.113.45"
+NEW_SHA = "b" * 64
+DEFANG_NOTE = "Gli indirizzi IPv4 sono scritti in forma non cliccabile"
 
 
 def _database(tmp_path: Path):  # type: ignore[no-untyped-def]
@@ -64,11 +66,17 @@ def _database(tmp_path: Path):  # type: ignore[no-untyped-def]
     return engine, factory
 
 
-def _send(tmp_path: Path, factory, audit_path: Path | None = None, note: object = None):  # type: ignore[no-untyped-def]
+def _send(  # type: ignore[no-untyped-def]
+    tmp_path: Path,
+    factory,
+    audit_path: Path | None = None,
+    note: object = None,
+    indicator_text: str = NEW_IP,
+):
     path = audit_path or tmp_path / "logs" / SIMULATOR_CONSOLE_AUDIT_FILE
     path.parent.mkdir(exist_ok=True)
     mailbox = SimulatedMailbox(tmp_path / "mail")
-    parsed = parse_indicator_lines(NEW_IP)
+    parsed = parse_indicator_lines(indicator_text)
     sent = create_and_send_request(
         session_factory=factory,
         mailbox=mailbox,
@@ -77,7 +85,7 @@ def _send(tmp_path: Path, factory, audit_path: Path | None = None, note: object 
         user_id=USER_ID,
         signer=SIGNER,
         customer_id=RESEGONE_ID,
-        indicator_text=NEW_IP,
+        indicator_text=indicator_text,
         raw_actions={line.key: line.default_action.value for line in parsed.accepted},
         note=note,
         acknowledged_rejections="0",
@@ -123,6 +131,23 @@ def test_sent_request_email_is_stored_with_the_eml_text(tmp_path: Path) -> None:
     )
     assert "Servizio validazione IOC" not in stored.body_text
     assert "Nota dell'analista:\nVisti nei log del firewall." in stored.body_text
+    engine.dispose()
+
+
+def test_defang_note_only_when_an_address_is_listed(tmp_path: Path) -> None:
+    engine, factory = _database(tmp_path)
+
+    with_ip, _ = _send(tmp_path, factory)
+    only_sha, _ = _send(tmp_path, factory, indicator_text=NEW_SHA)
+
+    with factory() as session:
+        stored_with_ip = load_request_email(session, with_ip.request_id)
+        stored_only_sha = load_request_email(session, only_sha.request_id)
+
+    assert stored_with_ip is not None and stored_only_sha is not None
+    assert DEFANG_NOTE in stored_with_ip.body_text
+    assert DEFANG_NOTE not in stored_only_sha.body_text
+    assert f"SHA-256 {NEW_SHA}" in stored_only_sha.body_text
     engine.dispose()
 
 

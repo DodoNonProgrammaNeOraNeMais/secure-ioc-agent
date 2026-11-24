@@ -507,11 +507,16 @@ def request_email_body(
         lines.append(f"{position}. {shown}")
         lines.append(f"   azione proposta: {action}")
 
-    lines.append("")
-    lines.append(
-        "Gli indirizzi IPv4 sono scritti in forma non cliccabile "
-        "(con [.] al posto del punto)."
-    )
+    # The note on the defanged form is useful only when an address is listed.
+    if any(
+        item.indicator.indicator_type is IndicatorType.IPV4
+        for item in created.indicators
+    ):
+        lines.append("")
+        lines.append(
+            "Gli indirizzi IPv4 sono scritti in forma non cliccabile "
+            "(con [.] al posto del punto)."
+        )
 
     if created.note is not None:
         lines.extend(["", "Nota dell'analista:", created.note])

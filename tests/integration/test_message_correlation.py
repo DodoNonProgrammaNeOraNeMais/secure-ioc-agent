@@ -186,6 +186,57 @@ def test_finds_all_expected_indicators() -> None:
     close_test_context(session, engine)
 
 
+def test_counts_defanged_indicators_as_cited() -> None:
+    session, engine = create_test_context()
+
+    message = ReceivedMessage(
+        id="MSG-0001",
+        request_id="REQ-0001",
+        sender="security@resegoneretail.example",
+        subject="Risposta alla richiesta REQ-0001",
+        body_text=(
+            "- 203[.]0[.]113[.]18: confermiamo il blocco.\n"
+            f"- {'A' * 64}: vi chiediamo un'eccezione.\n"
+            "- 198(.)51(.)100(.)24: non lo conosciamo."
+        ),
+        source_hash="d" * 64,
+        received_at=datetime(
+            2026,
+            11,
+            8,
+            10,
+            30,
+            tzinfo=UTC,
+        ),
+        processing_status=MessageProcessingStatus.RECEIVED,
+    )
+    session.add(message)
+    session.commit()
+
+    result = correlate_message_indicators(
+        session,
+        "MSG-0001",
+    )
+
+    expected_ipv4 = Indicator(
+        indicator_type=IndicatorType.IPV4,
+        value="203.0.113.18",
+    )
+    unexpected_ipv4 = Indicator(
+        indicator_type=IndicatorType.IPV4,
+        value="198.51.100.24",
+    )
+
+    assert expected_ipv4 in result.matched_indicators
+    assert len(result.matched_indicators) == 2
+    assert result.missing_indicators == ()
+    assert result.unexpected_indicators == (
+        unexpected_ipv4,
+    )
+
+    close_test_context(session, engine)
+
+
 def test_rejects_message_without_request_reference() -> None:
     session, engine = create_test_context()
 

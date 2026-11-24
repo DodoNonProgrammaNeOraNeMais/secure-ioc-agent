@@ -11,6 +11,7 @@ from secure_ioc_agent.backend.customer_intent import (
 )
 from secure_ioc_agent.backend.models import ReceivedMessage
 from secure_ioc_agent.backend.repositories import get_validation_request
+from secure_ioc_agent.ingestion.defang import refang
 from secure_ioc_agent.ingestion.indicator import Indicator
 from secure_ioc_agent.ingestion.indicator_extractor import extract_indicators
 
@@ -65,8 +66,11 @@ def correlate_message_indicators(
             f"Validation request does not exist: {message.request_id}"
         )
 
+    # Defanged forms such as 203[.]0[.]113[.]18 count as citations, as in
+    # the eligibility check and in the intent classification: otherwise an
+    # indicator the customer did answer would be reported as missing.
     extracted_indicators = tuple(
-        extract_indicators(message.body_text)
+        extract_indicators(refang(message.body_text))
     )
     expected_indicators = tuple(
         item.to_indicator()
@@ -92,8 +96,7 @@ def correlate_message_indicators(
         if indicator not in extracted_set
     )
 
-    # Every indicator of the request and of the message gets a label,
-    # also when it is cited only in defanged form.
+    # Every indicator of the request and of the message gets a label.
     classified = tuple(
         dict.fromkeys(expected_indicators + extracted_indicators)
     )

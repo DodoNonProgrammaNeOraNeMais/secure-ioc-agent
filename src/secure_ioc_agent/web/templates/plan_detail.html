@@ -46,8 +46,8 @@
 <td class="nowrap">{{ operation.type_label }}</td>
 <td>{% if operation.proposed_action is not none %}<span class="{{ operation.proposed_action | badge }}">{{ operation.proposed_action }}</span>{% else %}non presente{% endif %}</td>
 <td>{% if operation.cited %}<span class="{{ 'citato' | badge }}">citato</span>{% else %}<span class="{{ 'in attesa' | badge }}">non citato</span>{% endif %}</td>
-<td class="statement">{% if operation.statement is not none %}<span class="statement-source">Motivazione del cliente (da {{ operation.statement.message_id }})</span><q class="statement-text">{{ operation.statement.text }}</q>{% elif operation.is_exception %}<span class="statement-missing">Motivazione del cliente non disponibile: piano in formato precedente</span>{% else %}<span class="statement-source">Nessuna motivazione (blocco)</span>{% endif %}{% if operation.notice is not none %}<span class="intent-label">{{ operation.notice.text }}</span>{% for warning in operation.notice.warnings %}<span class="intent-warning" role="note">Attenzione: {{ warning }}</span>{% endfor %}{% endif %}</td>
-<td class="mono">{{ operation.valid_until if operation.valid_until is not none else "nessuna" }}</td>
+<td class="statement">{% if operation.statement is not none %}<span class="statement-source">Motivazione del cliente (da {{ operation.statement.message_id }})</span><q class="statement-text">{{ operation.statement.text }}</q>{% elif operation.is_exception %}<span class="statement-missing">Motivazione del cliente non disponibile: piano in formato precedente</span>{% else %}<span class="statement-source">Motivazione non registrata: è richiesta solo per le eccezioni (il testo completo è nella risposta del cliente)</span>{% endif %}{% if operation.notice is not none %}<span class="intent-label">{{ operation.notice.text }}</span>{% for warning in operation.notice.warnings %}<span class="intent-warning" role="note">Attenzione: {{ warning }}</span>{% endfor %}{% endif %}</td>
+{% if operation.valid_until is not none %}<td class="mono">{{ operation.valid_until }}</td>{% else %}<td>nessuna</td>{% endif %}
 </tr>
 {% endfor %}
 </tbody>

@@ -362,3 +362,15 @@ def test_simulator_prompt_asks_for_explicit_words() -> None:
 
     assert "scrivi sempre la parola 'eccezione'" in prompt
     assert "'bloccate'" in prompt
+
+
+def test_simulator_prompt_follows_proposed_actions_without_guidance() -> None:
+    prompt = customer_simulator.system_prompt(
+        seed_console_demo.DemoSignatory("Andrea Avioli", "IT"),
+        "Resegone Retail S.r.l.",
+    )
+
+    assert "segui l'azione proposta da mountainsSecurity" in prompt
+    assert "per BLOCK chiedi di bloccarlo" in prompt
+    assert "per REVIEW scrivi che lo state verificando" in prompt
+    assert "non quale scegliere" in prompt
