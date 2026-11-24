@@ -1,6 +1,6 @@
 # Evidenze Docker
 
-Versione: commit `c52ca18`, raccolta del 23 novembre 2026. Percorsi locali, nomi dell'utente e del computer e indirizzi privati sono sostituiti da segnaposto.
+Versione: commit `c52ca18`, raccolta del 23 novembre 2026. Dati locali (percorsi, nomi utente e computer, indirizzi privati) sostituiti da segnaposto.
 
 ## Windows (Docker Desktop)
 

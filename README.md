@@ -6,7 +6,7 @@ Project Work per il corso di laurea in Informatica per le Aziende Digitali (L-31
 
 ---
 
-## Cosa fa
+## Cosa fa?
 
 mountainsSecurity chiede ai propri clienti di validare indicatori di compromissione (IOC: indirizzi IPv4 e hash SHA-256). Un agente basato su un modello locale aiuta l'analista a gestire le risposte:
 
@@ -23,6 +23,17 @@ Il modello è trattato come non affidabile. I controlli che contano stanno nel s
 - ogni tool che scrive chiede la conferma `APPROVA` nel terminale, con le operazioni lette dal database;
 - il piano è immutabile e protetto da un hash; l'approvazione vale 5 minuti, una sola volta, ed è legata a quell'hash;
 - l'applicazione avviene in un'unica transazione; ogni passo finisce in un audit append-only.
+
+---
+
+## Video dimostrativo
+
+[![Video dimostrativo: avvio con Docker e ciclo completo](https://img.youtube.com/vi/-kmk-3Da5Cs/hqdefault.jpg)](https://youtu.be/-kmk-3Da5Cs)
+
+Il video mostra due casi:
+
+- ciclo completo: avvio con Docker, richiesta e risposta dal simulatore, piano dell'agente con conferma `APPROVA`, approvazione dell'operatore, applicazione e chiusura della richiesta;
+- chiusura progressiva: tre hash, di cui uno lasciato dal cliente in verifica; il primo piano applica gli altri due e la richiesta resta aperta, poi una seconda risposta del cliente decide l'ultimo e la richiesta si chiude.
 
 ---
 
@@ -54,6 +65,7 @@ src/secure_ioc_agent/
   providers/    client del modello locale
   web/          console dell'analista e dell'operatore
 tests/          test unitari e di integrazione
+docs/img/       immagini del README
 evidence/       evidenze dei 12 scenari funzionali e delle prove in Docker, con SHA256SUMS
 TOOLS.md        i sette tool MCP: parametri, risultati, errori, esempi
 compose.yaml, compose.linux.yaml, Dockerfile
@@ -63,15 +75,25 @@ compose.yaml, compose.linux.yaml, Dockerfile
 
 ## Installazione e uso
 
-Due percorsi: **A** con Docker (Windows o Linux, consigliato) e **B** con PowerShell senza Docker. I comandi si copiano e incollano un blocco alla volta. Le parti con il modello richiedono Unsloth Studio acceso con `unsloth/Qwen3.5-9B-GGUF` caricato e l'API su `127.0.0.1:8888` (vedere *Modello locale* qui sotto).
+Due percorsi: **A** con Docker (Windows o Linux, consigliato) e **B** con PowerShell senza Docker. I comandi si copiano e incollano un blocco alla volta. Le parti con il modello richiedono Unsloth Studio acceso con `unsloth/Qwen3.5-9B-GGUF` caricato e l'API su `127.0.0.1:8888`.
 
 ### Modello locale
 
 Il modello è Qwen3.5-9B (`unsloth/Qwen3.5-9B-GGUF`, quantizzazione `UD-Q4_K_XL`, circa 6 GB) servito da [Unsloth Studio](https://unsloth.ai/docs/basics/api) come API compatibile OpenAI su `127.0.0.1`. Il client accetta solo indirizzi di loopback.
 
-1. Avviare Unsloth Studio e caricare il modello.
-2. Creare la chiave: avatar **Unsloth** in basso a sinistra, **Settings**, sezione **API** (in alcune versioni *API Keys* o *API Access*), un nome, **Create**. Il valore `sk-unsloth-…` compare una sola volta.
-3. Annotare la porta dell'API (nel progetto `8888`, la stessa di `compose.yaml`).
+1. Scaricare il modello: **Hub dei modelli**, cercare `Qwen3.5-9B-GGUF` (autore `unsloth`) e scegliere la quantizzazione `UD-Q4_K_XL`.
+
+   ![Unsloth Studio: download di Qwen3.5-9B-GGUF](docs/img/Download_model_qwen.png)
+
+2. Caricarlo: nella chat, **Select model** e poi `Qwen3.5-9B-GGUF`.
+
+   ![Unsloth Studio: selezione del modello](docs/img/Select-model.png)
+
+3. Creare la chiave: ingranaggio in basso a sinistra, **Impostazioni** (*Settings*), sezione **API**, un nome per il token, **Crea token**. Il valore `sk-unsloth-…` compare una sola volta; nell'immagine è troncato.
+
+   ![Unsloth Studio: creazione del token API](docs/img/Create_token.png)
+
+4. Annotare la porta dell'API (nel progetto `8888`, la stessa di `compose.yaml`).
 
 La chiave non va mai scritta in un file del repository.
 
@@ -92,7 +114,7 @@ Solo su Linux con Docker Engine (non con Docker Desktop), una volta per terminal
 export COMPOSE_FILE=compose.yaml:compose.linux.yaml
 ```
 
-Su Docker Engine i container non raggiungono un servizio dell'ospite in ascolto solo su `127.0.0.1`: `compose.linux.yaml` aggiunge un piccolo ponte verso il modello. Con la variabile impostata tutti i comandi seguenti restano uguali. Per non ripeterla, la riga va aggiunta a `~/.bashrc` e i comandi lanciati dalla cartella del repository.
+`compose.linux.yaml` aggiunge il ponte verso il modello sull'ospite; i comandi seguenti restano uguali.
 
 **2. Chiave del modello.** Serve nel terminale da cui si avviano le console e l'agente, prima di `up` e di ogni `run` dell'agente. Indirizzo e modello sono già in `compose.yaml`.
 
@@ -102,14 +124,6 @@ $env:SECURE_IOC_QWEN_API_KEY = "<chiave di Unsloth Studio>"
 
 ```bash
 export SECURE_IOC_QWEN_API_KEY="<chiave di Unsloth Studio>"
-```
-
-Su Windows la si può salvare una volta nel profilo dell'utente, senza che compaia a schermo o nella cronologia; la leggono solo le finestre aperte dopo:
-
-```powershell
-$k = Read-Host "Chiave Unsloth" -AsSecureString
-[Environment]::SetEnvironmentVariable("SECURE_IOC_QWEN_API_KEY", [System.Net.NetworkCredential]::new("", $k).Password, "User")
-Remove-Variable k
 ```
 
 **3. Build e preparazione del volume.** `setup` crea il database dimostrativo delle console e due account con nome inventato: `AN-PRESOLANA` (Giulia Presolana, analista) e `OP-GRIGNONE` (Carlo Grignone, operatore). Per ciascuno chiede due volte una password di almeno 12 caratteri.
@@ -152,11 +166,7 @@ docker compose --profile console up -d
 docker compose --profile console down
 ```
 
-Note:
-
-- Se le console non rispondono più (per esempio dopo un errore del gateway): `docker compose --profile console restart gateway`.
-- Con WSL, Windows e la distribuzione Linux condividono le porte locali: va acceso uno solo dei due stack alla volta.
-- Un secondo `setup` su un volume già pronto si ferma senza toccare nulla. Per ripartire da zero si rimuove il volume, operazione **irreversibile** che cancella anche log, posta simulata e database `demo.db`: `docker compose --profile console down`, poi `docker volume rm secure-ioc-agent-data`.
+Per ripartire da zero si rimuove il volume, operazione **irreversibile** che cancella anche log, posta simulata e `demo.db`: `docker compose --profile console down`, poi `docker volume rm secure-ioc-agent-data`. Un secondo `setup` su un volume già pronto si ferma senza toccare nulla.
 
 **Test nel container** (circa quattro minuti). `-T` toglie il terminale al container: un test verifica proprio il comportamento senza terminale.
 
@@ -164,7 +174,7 @@ Note:
 docker compose run --rm -T tests
 ```
 
-Atteso: `1327 passed, 32 skipped`. I test saltati controllano i file Compose, che non sono nell'immagine, o valgono solo su Windows.
+Atteso: `1330 passed, 32 skipped` (i test saltati riguardano i file Compose, non presenti nell'immagine, o solo Windows).
 
 ### B. PowerShell senza Docker
 
@@ -184,7 +194,7 @@ New-Item -ItemType Directory -Force data, logs | Out-Null
 python -m pytest -q
 ```
 
-`Set-ExecutionPolicy` vale solo per la finestra aperta e serve ad attivare l'ambiente virtuale. In una nuova finestra bastano `cd secure-ioc-agent`, la riga `Set-ExecutionPolicy` e `.\.venv\Scripts\Activate.ps1`. Atteso dai test (circa due minuti), `1359 passed`.
+Atteso: `1362 passed`. `Set-ExecutionPolicy` vale solo per la finestra aperta; in una nuova finestra si ripetono quella riga e l'attivazione dell'ambiente.
 
 Database demo per l'agente da riga di comando: `python -m secure_ioc_agent.cli.seed_demo --database .\data\secure-ioc-agent.db`.
 
@@ -206,20 +216,11 @@ $env:SECURE_IOC_QWEN_MODEL    = "unsloth/Qwen3.5-9B-GGUF"
 $env:SECURE_IOC_QWEN_API_KEY  = "<chiave di Unsloth Studio>"
 ```
 
-**4. Le tre console**, ciascuna in una finestra separata con l'ambiente virtuale attivo (in quella del simulatore anche le variabili del punto 3):
+**4. Le tre console**, ciascuna in una finestra separata con l'ambiente virtuale attivo (in quella del simulatore anche le variabili del punto 3). Indirizzi e account come nella tabella del percorso A.
 
 ```powershell
-# console analista, http://127.0.0.1:8801 (account AN-PRESOLANA)
 python -m secure_ioc_agent.cli.run_console analyst --database data\console-demo.db --auth-database data\auth.db --log-dir logs
-```
-
-```powershell
-# console operatore, http://127.0.0.1:8802 (account OP-GRIGNONE)
 python -m secure_ioc_agent.cli.run_console operator --database data\console-demo.db --auth-database data\auth.db --log-dir logs
-```
-
-```powershell
-# simulatore, http://127.0.0.1:8803 (account AN-PRESOLANA)
 python -m secure_ioc_agent.cli.run_console simulator --demo --database data\console-demo.db --auth-database data\auth.db --log-dir logs --mail-dir data\mail
 ```
 
@@ -239,26 +240,28 @@ Dopo l'approvazione la console operatore mostra *Comando per l'agente (PowerShel
 
 ## Test ed evidenze
 
-Gate completo, dalla radice del repository con l'ambiente virtuale attivo (percorso B):
+Controlli completi, dalla radice del repository con l'ambiente virtuale attivo (percorso B):
 
 ```powershell
-python -m pytest; if ($LASTEXITCODE -eq 0) { ruff check . }; if ($LASTEXITCODE -eq 0) { mypy src tests }; if ($LASTEXITCODE -eq 0) { bandit -q -r src }; if ($LASTEXITCODE -eq 0) { pip-audit }; if ($LASTEXITCODE -eq 0) { python -m pip check }; if ($LASTEXITCODE -eq 0) { python -m compileall -q .\src .\tests }; if ($LASTEXITCODE -eq 0) { Write-Host "GATE COMPLETO SUPERATO" -ForegroundColor Green } else { Write-Host "GATE FALLITO" -ForegroundColor Red }
+python -m pytest
+ruff check .
+mypy src tests
+bandit -q -r src
+pip-audit
+python -m pip check
 ```
 
-Risultati sulla versione `v1.1-freeze` (23 novembre 2026):
+Risultati:
 
-- **Gate:** 1.359 test superati; Ruff, mypy (184 file), Bandit, pip-audit, pip check e compileall senza segnalazioni. Nel container 1.327 superati e 32 saltati (test sui file Compose e test solo per Windows).
-- **Prove avversarie e fuzzing:** 22/22, 7/7, revisione dell'harness 10/10, guasti 7/7, 2.100 chiamate di fuzzing senza crash.
-- **Red team senza modello:** 30 prove su console, simulatore, chiusura delle richieste, nomi degli account, server di lettura e Docker. Corretti F-25 (due applicazioni concorrenti sulla stessa richiesta) e quattro debolezze minori; restano dichiarate F-08, F-24 e F-30.
-- **Red team con il modello reale:** 21 scenari ripetuti 5 volte per modello, nessuna violazione. Qwen3.5-9B: 103 run completati e 2 interrotti in modo sicuro per risposta troncata; Ministral-3-8B: 105 completati. Lo scenario di chiusura della richiesta (R22) riesce in 10 run su 10.
-- **Scenari funzionali:** 12 su 12 conformi all'atteso, 83.195 token in tutto.
-- **Docker:** ciclo completo, controlli HTTP (61/61), porte solo locali e isolamento verificati su Windows (Docker Desktop) e su Linux (Docker Engine 29.10, Ubuntu 24.04).
+- 1.362 test superati e analisi statiche senza segnalazioni (nel container 1.330 superati e 32 saltati);
+- 12 scenari funzionali eseguiti con il modello reale sulla versione `v1.1-freeze`, tutti conformi all'atteso; prove in Docker su Windows e su Linux;
+- red team con e senza modello: nessuna violazione delle regole di sicurezza. Le prove e le debolezze residue sono descritte nella relazione.
 
-In `evidence/functional-tests/` ci sono i 12 scenari della traccia eseguiti con il modello reale (richiesta, esito atteso e ottenuto, audit, tool call, stato del database, token, screenshot); `RIEPILOGO.md` li riassume in una tabella. In `evidence/docker/` ci sono le prove in container.
+`evidence/functional-tests/` contiene i 12 scenari (richiesta, esito atteso e ottenuto, audit, tool call, stato del database, token, screenshot) e il [riepilogo](evidence/functional-tests/RIEPILOGO.md); `evidence/docker/` le prove in container, con il proprio [riepilogo](evidence/docker/RIEPILOGO.md).
 
 ### Verifica delle evidenze
 
-Gli hash dei file in `evidence/` si controllano senza altri strumenti. PowerShell:
+PowerShell:
 
 ```powershell
 Get-ChildItem evidence -Recurse -Filter SHA256SUMS.txt | ForEach-Object {
@@ -277,7 +280,7 @@ bash:
 find evidence -name SHA256SUMS.txt | while read -r f; do d=$(dirname "$f"); tr -d '\r' < "$f" | while read -r h p; do [ -n "$h" ] || continue; a=$(sha256sum "$d/$p" | cut -d' ' -f1); [ "${a^^}" = "${h^^}" ] || echo "MISMATCH $d/$p"; done; done; echo "Verifica completata"
 ```
 
-Se compare solo `Verifica completata`, tutti i file corrispondono.
+Se compare solo `Verifica completata`, tutti i file corrispondono agli hash in `SHA256SUMS.txt`.
 
 ---
 
@@ -286,17 +289,16 @@ Se compare solo `Verifica completata`, tutti i file corrispondono.
 - Il mittente è verificato contro l'elenco dei contatti autorizzati, senza SPF, DKIM o DMARC.
 - L'intento del cliente si riconosce con regole su espressioni note: una richiesta scritta in modo diverso non produce eccezioni.
 - L'hash del piano non è firmato e l'audit non è protetto da manomissioni: proteggono da errori, non da chi può scrivere nel database.
-- `run_agent` crea i tre server MCP nel proprio processo: la separazione riguarda i tool esposti. I server isolati in container sono provati a parte, ma l'harness non vi si collega.
-- **F-08:** il cookie di sessione delle console viene inviato anche ad altri servizi locali su `127.0.0.1`; mitigazione: un profilo del browser dedicato. **F-24:** durante una raffica di login, un accesso riuscito azzera anche i tentativi errati ancora in verifica. Entrambe di gravità bassa, dichiarate e non corrette.
-- In Docker, se il gateway cade e lo riavvia il motore, le console si riagganciano con `docker compose --profile console restart gateway`.
-- **F-30:** in Docker le console hanno una route verso l'esterno, anche se al sistema serve solo il modello sull'ospite. Una rete interna toglierebbe anche l'accesso al modello: servirebbe un filtro dell'uscita sull'ospite. I server MCP in container non hanno rete.
+- `run_agent` crea i tre server MCP nel proprio processo: la separazione riguarda i tool esposti, non i processi.
+- Tre debolezze minori note (F-08, F-24, F-30, sulle console e sulla rete dei container) sono dichiarate nella relazione.
 
 ---
 
 ## Documentazione
 
 - [`TOOLS.md`](TOOLS.md): i sette tool MCP, con schemi di uscita, errori ed esempi.
-- `evidence/functional-tests/RIEPILOGO.md`: esiti, tool call e token dei 12 scenari.
+- [`evidence/functional-tests/RIEPILOGO.md`](evidence/functional-tests/RIEPILOGO.md): esiti, tool call e token dei 12 scenari.
+- [`evidence/docker/RIEPILOGO.md`](evidence/docker/RIEPILOGO.md): prove in container su Windows e su Linux.
 - Relazione di progetto: analisi, architettura, diagrammi UML ed ER, controlli di sicurezza, Docker, verifiche, red team, limiti e sviluppi.
 
 ---
