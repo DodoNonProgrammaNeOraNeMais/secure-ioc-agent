@@ -32,6 +32,7 @@ from secure_ioc_agent.backend.plan_application_service import (
     is_legacy_plan_payload,
 )
 from secure_ioc_agent.backend.plan_approvals import PlanApproval
+from secure_ioc_agent.checks import as_utc
 from secure_ioc_agent.harness.intent_notices import IntentNotice
 from secure_ioc_agent.ingestion.indicator_extractor import (
     IndicatorExtractionError,
@@ -40,7 +41,6 @@ from secure_ioc_agent.web.analyst_views import (
     INDICATOR_TYPE_LABELS,
     MAX_ROWS,
     MessageView,
-    as_utc,
     operation_intent_notice,
     plan_operations,
     sender_authorized,

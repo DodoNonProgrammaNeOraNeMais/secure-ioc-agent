@@ -24,6 +24,7 @@ from secure_ioc_agent.backend.plan_application_service import (
 from secure_ioc_agent.backend.plan_application_service import (
     apply_approved_decision_plan as apply_backend_decision_plan,
 )
+from secure_ioc_agent.checks import require_sha256_hex
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.input_limits import (
     require_lookup_text,
@@ -98,16 +99,18 @@ def create_apply_server(
         approved_payload_hash: str,
     ) -> PlanApplicationToolOutput:
         """Atomically apply one explicitly approved decision plan."""
-        validated_plan_id = _require_non_blank_text(
+        validated_plan_id = require_lookup_text(
             plan_id,
             field_name="plan_id",
         )
-        validated_approval_id = _require_non_blank_text(
+        validated_approval_id = require_lookup_text(
             approval_id,
             field_name="approval_id",
         )
-        validated_payload_hash = _validate_payload_hash(
-            approved_payload_hash
+        validated_payload_hash = require_sha256_hex(
+            approved_payload_hash,
+            field_name="approved_payload_hash",
+            error=ToolError,
         )
         parsed_applied_at = read_clock(clock)
 
@@ -200,37 +203,6 @@ def _busy_database_as_tool_error(session: Session) -> Iterator[None]:
     except OperationalError as exc:
         session.rollback()
         raise ToolError(BUSY_DATABASE_MESSAGE) from exc
-
-
-def _require_non_blank_text(
-    raw_value: str,
-    field_name: str,
-) -> str:
-    """Return stripped, printable and bounded MCP input."""
-    return require_lookup_text(
-        raw_value,
-        field_name=field_name,
-    )
-
-def _validate_payload_hash(
-    raw_value: str,
-) -> str:
-    """Validate a lowercase SHA-256 payload hash."""
-    value = raw_value.strip()
-
-    if (
-        len(value) != 64
-        or any(
-            character not in "0123456789abcdef"
-            for character in value
-        )
-    ):
-        raise ToolError(
-            "approved_payload_hash must be a lowercase "
-            "SHA-256 value"
-        )
-
-    return value
 
 
 def _operation_to_tool_output(

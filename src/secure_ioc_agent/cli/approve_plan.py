@@ -6,6 +6,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
@@ -37,13 +38,14 @@ from secure_ioc_agent.backend.decision_plans import (
 )
 from secure_ioc_agent.backend.models import ReceivedMessage
 from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.checks import as_utc, require_aware_utc, require_text
 from secure_ioc_agent.harness.console_text import printable_for_console
 from secure_ioc_agent.harness.plan_confirmation_context import (
     format_operation_lines,
 )
 from secure_ioc_agent.mcp_server.input_limits import (
-    MAX_LOOKUP_LENGTH,
-    NEW_IDENTIFIER_PATTERN,
+    require_lookup_text,
+    require_new_identifier,
 )
 from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 from secure_ioc_agent.web.user_messages import user_message
@@ -53,6 +55,32 @@ DEFAULT_AUDIT_LOG = "logs/approve-plan.jsonl"
 
 class ApprovalCliError(ValueError):
     """Raised when the human approval CLI cannot continue safely."""
+
+
+_require_text = partial(require_text, error=ApprovalCliError)
+_require_aware_datetime = partial(
+    require_aware_utc,
+    field_name="Approval timestamp",
+    error=ApprovalCliError,
+)
+
+
+def _require_lookup_text(raw_value: object, field_name: str) -> str:
+    """Return printable, bounded text used to look up an existing record."""
+    return require_lookup_text(
+        _require_text(raw_value, field_name=field_name),
+        field_name=field_name,
+        error=ApprovalCliError,
+    )
+
+
+def _require_new_identifier(raw_value: object, field_name: str) -> str:
+    """Return an identifier for a new record in the project format."""
+    return require_new_identifier(
+        _require_text(raw_value, field_name=field_name),
+        field_name=field_name,
+        error=ApprovalCliError,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,7 +166,7 @@ def load_plan_for_approval(
         payload_json=plan.payload_json,
         payload_hash=plan.payload_hash,
         status=plan.status,
-        created_at=_as_utc(plan.created_at),
+        created_at=as_utc(plan.created_at),
         message_body=message.body_text if message is not None else None,
     )
 
@@ -342,83 +370,6 @@ def _display_plan(
         "La decisione non applica ancora modifiche alle liste."
     )
     output_function("")
-
-
-def _require_text(
-    raw_value: object,
-    field_name: str,
-) -> str:
-    """Return non-blank technical input."""
-    if not isinstance(raw_value, str):
-        raise TypeError(
-            f"{field_name} must be a string"
-        )
-
-    value = raw_value.strip()
-
-    if not value:
-        raise ApprovalCliError(
-            f"{field_name} cannot be blank"
-        )
-
-    return value
-
-
-def _require_lookup_text(
-    raw_value: object,
-    field_name: str,
-) -> str:
-    """Return printable text of at most MAX_LOOKUP_LENGTH characters."""
-    value = _require_text(raw_value, field_name=field_name)
-
-    if len(value) > MAX_LOOKUP_LENGTH or not value.isprintable():
-        raise ApprovalCliError(
-            f"{field_name} must be printable text of at most "
-            f"{MAX_LOOKUP_LENGTH} characters"
-        )
-
-    return value
-
-
-def _require_new_identifier(
-    raw_value: object,
-    field_name: str,
-) -> str:
-    """Return an identifier for a new record in the project format."""
-    value = _require_text(raw_value, field_name=field_name)
-
-    if NEW_IDENTIFIER_PATTERN.fullmatch(value) is None:
-        raise ApprovalCliError(
-            f"{field_name} must use uppercase letters, digits and "
-            "hyphens, at most 20 characters"
-        )
-
-    return value
-
-
-def _require_aware_datetime(
-    raw_value: object,
-) -> datetime:
-    """Return an aware UTC approval timestamp."""
-    if not isinstance(raw_value, datetime):
-        raise TypeError(
-            "Approval timestamp must be a datetime"
-        )
-
-    if raw_value.tzinfo is None:
-        raise ApprovalCliError(
-            "Approval timestamp must include timezone information"
-        )
-
-    return raw_value.astimezone(UTC)
-
-
-def _as_utc(value: datetime) -> datetime:
-    """Return an aware UTC timestamp."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-
-    return value.astimezone(UTC)
 
 
 def parse_arguments() -> argparse.Namespace:

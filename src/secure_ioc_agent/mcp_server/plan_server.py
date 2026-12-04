@@ -20,7 +20,6 @@ from secure_ioc_agent.backend.decision_plan_service import (
     create_decision_plan as create_backend_decision_plan,
 )
 from secure_ioc_agent.backend.decision_validation import (
-    CustomerDecisionAction,
     CustomerIndicatorDecision,
     DecisionValidationError,
     validate_indicator_decisions,
@@ -32,11 +31,8 @@ from secure_ioc_agent.backend.message_eligibility import (
 from secure_ioc_agent.backend.sender_validation import (
     MessageSenderValidationError,
 )
-from secure_ioc_agent.ingestion.indicator import Indicator
-from secure_ioc_agent.ingestion.indicator_validator import (
-    IndicatorValidationError,
-)
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
+from secure_ioc_agent.mcp_server.decision_validation_tool import to_domain_decision
 from secure_ioc_agent.mcp_server.input_limits import (
     require_decision_count,
     require_lookup_text,
@@ -139,18 +135,18 @@ def create_plan_server(
 
         The plan ID is assigned by the server and returned in the result.
         """
-        validated_message_id = _require_non_blank_text(
+        validated_message_id = require_lookup_text(
             message_id,
             field_name="message_id",
         )
-        validated_request_id = _require_non_blank_text(
+        validated_request_id = require_lookup_text(
             request_id,
             field_name="request_id",
         )
         require_decision_count(decisions)
 
         domain_decisions = tuple(
-            _to_domain_decision(decision)
+            to_domain_decision(decision)
             for decision in decisions
         )
         parsed_created_at = read_clock(clock)
@@ -253,45 +249,6 @@ def _create_plan_once(
 
     return plan_details
 
-
-def _to_domain_decision(
-    decision: PlanDecisionToolInput,
-) -> CustomerIndicatorDecision:
-    """Convert strict MCP input to a validated domain decision."""
-    try:
-        indicator = Indicator.from_raw(
-            indicator_type=decision.indicator_type,
-            value=decision.normalized_value,
-        )
-    except IndicatorValidationError as exc:
-        raise ToolError(
-            f"Invalid indicator: {exc}"
-        ) from exc
-
-    try:
-        action = CustomerDecisionAction(
-            decision.action
-        )
-    except ValueError as exc:
-        raise ToolError(
-            "action must be BLOCK, EXCEPTION, or PENDING"
-        ) from exc
-
-    return CustomerIndicatorDecision(
-        indicator=indicator,
-        action=action,
-    )
-
-
-def _require_non_blank_text(
-    raw_value: str,
-    field_name: str,
-) -> str:
-    """Return stripped, printable and bounded MCP input."""
-    return require_lookup_text(
-        raw_value,
-        field_name=field_name,
-    )
 
 def _operation_to_tool_output(
     operation: DecisionPlanOperation,

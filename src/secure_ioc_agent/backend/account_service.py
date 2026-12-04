@@ -37,6 +37,7 @@ from secure_ioc_agent.backend.password_hashing import (
     hash_new_password,
     verify_password,
 )
+from secure_ioc_agent.checks import as_utc
 from secure_ioc_agent.mcp_server.input_limits import NEW_IDENTIFIER_PATTERN
 
 MAX_FAILED_ATTEMPTS = 5
@@ -742,14 +743,6 @@ def hash_session_token(raw_token: str) -> str:
 def session_reference(token_hash: str) -> str:
     """Return a short, non-reversible session label for audit events."""
     return token_hash[:12]
-
-
-def as_utc(value: datetime) -> datetime:
-    """Interpret SQLite naive datetimes as stored UTC values."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-
-    return value.astimezone(UTC)
 
 
 def _load_session(

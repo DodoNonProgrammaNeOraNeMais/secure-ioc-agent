@@ -5,13 +5,13 @@ import json
 import os
 import re
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
 from pathlib import Path
 
 from secure_ioc_agent.audit.models import (
     AuditEvent,
     JsonValue,
 )
+from secure_ioc_agent.checks import require_aware_utc
 
 MAX_AUDIT_EVENT_BYTES = 65_536
 # Largest single detail value (tool arguments or result) kept verbatim;
@@ -170,7 +170,12 @@ def _event_to_payload(
             "Audit event step cannot be negative"
         )
 
-    timestamp = _as_utc(event.timestamp)
+    timestamp = require_aware_utc(
+        event.timestamp,
+        field_name="Audit event timestamp",
+        error=AuditLoggingError,
+        type_error=AuditLoggingError,
+    )
 
     _validate_optional_non_negative_integer(
         event.duration_ms,
@@ -342,19 +347,3 @@ def _validate_optional_non_negative_integer(
             f"{field_name} must be a non-negative integer"
         )
 
-
-def _as_utc(
-    raw_value: datetime,
-) -> datetime:
-    """Normalize one aware timestamp to UTC."""
-    if not isinstance(raw_value, datetime):
-        raise AuditLoggingError(
-            "Audit event timestamp must be a datetime"
-        )
-
-    if raw_value.tzinfo is None:
-        raise AuditLoggingError(
-            "Audit event timestamp must include timezone information"
-        )
-
-    return raw_value.astimezone(UTC)

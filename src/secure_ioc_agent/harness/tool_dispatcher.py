@@ -14,6 +14,7 @@ from secure_ioc_agent.audit.models import (
     AuditEventType,
     JsonValue,
 )
+from secure_ioc_agent.checks import validate_run_id
 from secure_ioc_agent.providers.tool_models import (
     ModelToolCall,
     ModelToolDefinition,
@@ -118,7 +119,7 @@ class ToolDispatcher:
         tool_call: ModelToolCall,
     ) -> ToolDispatchResult:
         """Dispatch one model-requested tool under policy controls."""
-        validated_run_id = _validate_run_id(run_id)
+        validated_run_id = validate_run_id(run_id)
         validated_step = _validate_step(step)
 
         definition = self._tool_definitions.get(
@@ -477,23 +478,6 @@ def _normalize_execution_result(
         ),
         error_type=execution_result.error_type,
     )
-
-
-def _validate_run_id(
-    raw_value: str,
-) -> str:
-    """Validate one canonical run identifier."""
-    if not raw_value or raw_value != raw_value.strip():
-        raise ValueError(
-            "Run ID must be non-blank without whitespace"
-        )
-
-    if len(raw_value) > 100:
-        raise ValueError(
-            "Run ID exceeds the maximum length"
-        )
-
-    return raw_value
 
 
 def _validate_step(

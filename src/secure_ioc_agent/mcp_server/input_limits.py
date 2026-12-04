@@ -21,17 +21,18 @@ MAX_DECISIONS = 128
 def require_lookup_text(
     raw_value: str,
     field_name: str,
+    error: type[Exception] = ToolError,
 ) -> str:
     """Return a stripped, printable, bounded identifier used for lookups."""
     value = raw_value.strip()
 
     if not value:
-        raise ToolError(
+        raise error(
             f"{field_name} must be a non-blank string"
         )
 
     if len(value) > MAX_LOOKUP_LENGTH or not value.isprintable():
-        raise ToolError(
+        raise error(
             f"{field_name} must be printable text of at most "
             f"{MAX_LOOKUP_LENGTH} characters"
         )
@@ -42,12 +43,13 @@ def require_lookup_text(
 def require_new_identifier(
     raw_value: str,
     field_name: str,
+    error: type[Exception] = ToolError,
 ) -> str:
     """Return an identifier for a new record in the project format."""
     value = raw_value.strip()
 
     if NEW_IDENTIFIER_PATTERN.fullmatch(value) is None:
-        raise ToolError(
+        raise error(
             f"{field_name} must use uppercase letters, digits and "
             "hyphens, at most 20 characters"
         )

@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from hashlib import sha256
 
 from sqlalchemy import select
@@ -17,6 +18,7 @@ from secure_ioc_agent.backend.models import (
     ReceivedMessage,
     ValidationRequest,
 )
+from secure_ioc_agent.checks import require_text
 
 MAX_MESSAGE_BYTES = 262_144
 MAX_SUBJECT_CHARACTERS = 500
@@ -24,6 +26,13 @@ MAX_SUBJECT_CHARACTERS = 500
 
 class MessageIngestionError(ValueError):
     """Raised when a received message cannot be safely registered."""
+
+
+_require_text = partial(
+    require_text,
+    error=MessageIngestionError,
+    type_error=MessageIngestionError,
+)
 
 
 class DuplicateMessageError(MessageIngestionError):
@@ -140,26 +149,6 @@ def register_received_message(
         received_at=normalized_received_at,
         processing_status=message.processing_status,
     )
-
-
-def _require_text(
-    raw_value: object,
-    field_name: str,
-) -> str:
-    """Return non-blank text or raise a controlled error."""
-    if not isinstance(raw_value, str):
-        raise MessageIngestionError(
-            f"{field_name} must be a string"
-        )
-
-    value = raw_value.strip()
-
-    if not value:
-        raise MessageIngestionError(
-            f"{field_name} cannot be blank"
-        )
-
-    return value
 
 
 def _optional_request_id(

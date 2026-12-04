@@ -17,6 +17,7 @@ from secure_ioc_agent.backend.database import (
 from secure_ioc_agent.backend.schema import (
     create_database_schema,
 )
+from secure_ioc_agent.checks import validate_database_path
 from secure_ioc_agent.cli.agent_outcome import write_outcome_lines
 from secure_ioc_agent.cli.console_encoding import (
     configure_utf8_console,
@@ -254,7 +255,7 @@ def main() -> None:
             timeout_seconds=arguments.timeout_seconds,
             max_output_tokens=arguments.max_output_tokens,
         )
-        database_path = _validate_database_path(
+        database_path = validate_database_path(
             arguments.database
         )
 
@@ -427,32 +428,6 @@ def _require_environment_variable(
         )
 
     return value
-
-
-def _validate_database_path(
-    raw_value: str,
-) -> Path:
-    """Validate the local SQLite destination."""
-    path = Path(
-        raw_value
-    ).expanduser().resolve()
-
-    if path.suffix.lower() not in {
-        ".db",
-        ".sqlite",
-        ".sqlite3",
-    }:
-        raise ValueError(
-            "Database path must use .db, "
-            ".sqlite or .sqlite3"
-        )
-
-    path.parent.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    return path
 
 
 def _validate_audit_path(

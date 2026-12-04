@@ -5,7 +5,6 @@ import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
-from pathlib import Path
 from typing import cast
 
 from sqlalchemy.orm import Session, sessionmaker
@@ -27,6 +26,7 @@ from secure_ioc_agent.backend.models import (
     ValidationRequestStatus,
 )
 from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.checks import as_utc, validate_database_path
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 from secure_ioc_agent.web.user_messages import user_message
@@ -291,27 +291,10 @@ def _verify_existing_demo_data(
             or contact.display_email != CONTACT_EMAIL
             or contact.normalized_email != CONTACT_EMAIL
             or contact.is_authorized is not True
-            or _as_utc(contact.valid_from) != CONTACT_VALID_FROM
+            or as_utc(contact.valid_from) != CONTACT_VALID_FROM
             or contact.valid_until is not None
         ):
             raise DemoSeedError("Existing demo contact differs from the deterministic seed")
-
-
-def _as_utc(raw_value: datetime) -> datetime:
-    """Interpret SQLite naive datetimes as stored UTC values."""
-    if raw_value.tzinfo is None:
-        return raw_value.replace(tzinfo=UTC)
-
-    return raw_value.astimezone(UTC)
-
-
-def _validate_database_path(raw_value: str) -> Path:
-    """Validate one local SQLite database destination."""
-    path = Path(raw_value).expanduser().resolve()
-    if path.suffix.lower() not in {".db", ".sqlite", ".sqlite3"}:
-        raise ValueError("Database path must use .db, .sqlite or .sqlite3")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -332,7 +315,7 @@ def main() -> None:
     arguments = parse_arguments()
     engine = None
     try:
-        database_path = _validate_database_path(arguments.database)
+        database_path = validate_database_path(arguments.database)
         database_url = build_database_url(str(database_path))
         engine = create_sqlite_engine(database_url)
         create_database_schema(engine)

@@ -1,7 +1,7 @@
 """Read operations for simulated customer security lists."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -11,6 +11,7 @@ from secure_ioc_agent.backend.security_lists import (
     BlocklistEntry,
     ExceptionEntry,
 )
+from secure_ioc_agent.checks import as_utc
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 
 
@@ -73,7 +74,7 @@ def get_customer_security_lists(
 ) -> CustomerSecurityLists:
     """Return active blocklist and exception entries for one customer."""
     validated_customer_id = _validate_customer_id(customer_id)
-    normalized_time = _as_utc(at_time)
+    normalized_time = as_utc(at_time)
 
     customer = session.get(
         Customer,
@@ -118,11 +119,11 @@ def get_customer_security_lists(
         entry
         for entry in exception_entries
         if (
-            normalized_time >= _as_utc(entry.valid_from)
+            normalized_time >= as_utc(entry.valid_from)
             and (
                 entry.valid_until is None
                 or normalized_time
-                < _as_utc(entry.valid_until)
+                < as_utc(entry.valid_until)
             )
         )
     )
@@ -152,7 +153,7 @@ def _to_blocklist_details(
         indicator_type=entry.indicator.indicator_type,
         normalized_value=entry.indicator.normalized_value,
         source_request_id=entry.source_request_id,
-        created_at=_as_utc(entry.created_at),
+        created_at=as_utc(entry.created_at),
     )
 
 
@@ -167,9 +168,9 @@ def _to_exception_details(
         indicator_type=entry.indicator.indicator_type,
         normalized_value=entry.indicator.normalized_value,
         reason=entry.reason,
-        valid_from=_as_utc(entry.valid_from),
+        valid_from=as_utc(entry.valid_from),
         valid_until=(
-            _as_utc(entry.valid_until)
+            as_utc(entry.valid_until)
             if entry.valid_until is not None
             else None
         ),
@@ -189,10 +190,3 @@ def _validate_customer_id(raw_value: object) -> str:
 
     return value
 
-
-def _as_utc(value: datetime) -> datetime:
-    """Return an aware UTC datetime."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-
-    return value.astimezone(UTC)

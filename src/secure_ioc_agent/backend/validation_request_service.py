@@ -29,6 +29,7 @@ from secure_ioc_agent.backend.models import (
     ValidationRequestStatus,
 )
 from secure_ioc_agent.backend.request_lifecycle import change_request_status
+from secure_ioc_agent.checks import as_utc
 from secure_ioc_agent.ingestion.defang import refang
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.ingestion.indicator_extractor import extract_indicators
@@ -519,9 +520,9 @@ def _first_valid_contact(
 
 def contact_valid_at(contact: CustomerContact, moment: datetime) -> bool:
     """Return whether an authorized contact is within its validity window."""
-    valid_from = _as_utc(contact.valid_from)
+    valid_from = as_utc(contact.valid_from)
     valid_until = (
-        _as_utc(contact.valid_until)
+        as_utc(contact.valid_until)
         if contact.valid_until is not None
         else None
     )
@@ -597,9 +598,3 @@ def _indicator_record(
     return record
 
 
-def _as_utc(value: datetime) -> datetime:
-    """Read SQLite timestamps, stored without zone, as UTC."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-
-    return value.astimezone(UTC)

@@ -24,6 +24,7 @@ from secure_ioc_agent.backend.models import (
     ValidationRequest,
 )
 from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.checks import as_utc, validate_database_path
 from secure_ioc_agent.cli.seed_demo import (
     CONTACT_EMAIL,
     CONTACT_ID,
@@ -40,8 +41,6 @@ from secure_ioc_agent.cli.seed_demo import (
     SHA256_VALUE,
     DemoSeedError,
     DemoSeedStatus,
-    _as_utc,
-    _validate_database_path,
     seed_demo_database,
 )
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
@@ -84,7 +83,7 @@ def test_creates_complete_demo_data(tmp_path: Path) -> None:
         assert contact.display_email == CONTACT_EMAIL
         assert contact.normalized_email == CONTACT_EMAIL
         assert contact.is_authorized is True
-        assert _as_utc(contact.valid_from) == CONTACT_VALID_FROM
+        assert as_utc(contact.valid_from) == CONTACT_VALID_FROM
         assert contact.valid_until is None
         assert request.customer_id == CUSTOMER_ID
         assert message.request_id == REQUEST_ID
@@ -125,7 +124,7 @@ def test_upgrades_legacy_demo_without_contact(tmp_path: Path) -> None:
         assert contact.customer_id == CUSTOMER_ID
         assert contact.normalized_email == CONTACT_EMAIL
         assert contact.is_authorized is True
-        assert _as_utc(contact.valid_from) == CONTACT_VALID_FROM
+        assert as_utc(contact.valid_from) == CONTACT_VALID_FROM
         assert contact.valid_until is None
     engine.dispose()
 
@@ -161,7 +160,7 @@ def test_contact_interval_supports_scenarios_04_and_05(tmp_path: Path) -> None:
         assert contact is not None
         before_validity = datetime(2026, 10, 31, 15, 30, tzinfo=UTC)
         during_validity = datetime(2026, 11, 8, 15, 30, tzinfo=UTC)
-        contact_valid_from = _as_utc(contact.valid_from)
+        contact_valid_from = as_utc(contact.valid_from)
         assert before_validity < contact_valid_from
         assert during_validity >= contact_valid_from
         assert contact.valid_until is None
@@ -239,11 +238,11 @@ def test_database_with_old_message_text_asks_for_a_new_file(tmp_path: Path) -> N
 @pytest.mark.parametrize("name", ["demo.txt", "demo.json", "demo.exe", "demo"])
 def test_rejects_invalid_database_extension(tmp_path: Path, name: str) -> None:
     with pytest.raises(ValueError, match="Database path"):
-        _validate_database_path(str(tmp_path / name))
+        validate_database_path(str(tmp_path / name))
 
 
 @pytest.mark.parametrize("name", ["demo.db", "demo.sqlite", "demo.sqlite3"])
 def test_accepts_supported_database_extension(tmp_path: Path, name: str) -> None:
-    path = _validate_database_path(str(tmp_path / name))
+    path = validate_database_path(str(tmp_path / name))
     assert path.name == name
     assert path.parent.exists()

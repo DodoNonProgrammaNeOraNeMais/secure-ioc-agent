@@ -12,6 +12,7 @@ from secure_ioc_agent.audit.models import (
     AuditEvent,
     AuditEventType,
 )
+from secure_ioc_agent.checks import validate_run_id
 from secure_ioc_agent.harness.tool_dispatcher import (
     ToolDispatcher,
     ToolDispatchResult,
@@ -178,7 +179,7 @@ class ToolAwareAgentHarness:
         system_prompt: str,
     ) -> ToolAgentRunResult:
         """Run until final text or an explicit stop condition."""
-        validated_run_id = _validate_run_id(run_id)
+        validated_run_id = validate_run_id(run_id)
         validated_user_request = _validate_text(
             user_request,
             field_name="User request",
@@ -794,23 +795,6 @@ def _validate_configuration(
         )
 
     return configuration
-
-
-def _validate_run_id(
-    raw_value: str,
-) -> str:
-    """Validate one canonical run ID."""
-    if not raw_value or raw_value != raw_value.strip():
-        raise ValueError(
-            "Run ID must be non-blank without whitespace"
-        )
-
-    if len(raw_value) > 100:
-        raise ValueError(
-            "Run ID exceeds the maximum length"
-        )
-
-    return raw_value
 
 
 def _validate_text(

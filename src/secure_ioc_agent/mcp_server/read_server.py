@@ -212,7 +212,7 @@ def create_read_server(
         request_id: str,
     ) -> ValidationRequestToolOutput:
         """Return one validation request and its original indicators."""
-        validated_request_id = _require_non_blank_text(
+        validated_request_id = require_lookup_text(
             request_id,
             field_name="request_id",
         )
@@ -238,7 +238,7 @@ def create_read_server(
         message_id: str,
     ) -> SenderValidationToolOutput:
         """Validate the stored sender of one received message."""
-        validated_message_id = _require_non_blank_text(
+        validated_message_id = require_lookup_text(
             message_id,
             field_name="message_id",
         )
@@ -262,7 +262,7 @@ def create_read_server(
         customer_id: str,
     ) -> CustomerSecurityListsToolOutput:
         """Return blocklist and exception entries active now for one customer."""
-        validated_customer_id = _require_non_blank_text(
+        validated_customer_id = require_lookup_text(
             customer_id,
             field_name="customer_id",
         )
@@ -292,7 +292,7 @@ def create_read_server(
         Each IOC also gets the label of what the customer asks for it;
         the customer's text is never returned.
         """
-        validated_message_id = _require_non_blank_text(
+        validated_message_id = require_lookup_text(
             message_id,
             field_name="message_id",
         )
@@ -317,16 +317,6 @@ def create_read_server(
 
     return server
 
-
-def _require_non_blank_text(
-    raw_value: str,
-    field_name: str,
-) -> str:
-    """Return stripped, printable and bounded MCP input."""
-    return require_lookup_text(
-        raw_value,
-        field_name=field_name,
-    )
 
 def _indicator_value(indicator: Indicator) -> str:
     """Return a validated string value from a domain indicator."""

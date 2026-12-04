@@ -41,6 +41,7 @@ from secure_ioc_agent.backend.sender_validation import (
     MessageSenderValidationError,
     validate_stored_message_sender,
 )
+from secure_ioc_agent.checks import as_utc
 from secure_ioc_agent.harness.intent_notices import (
     IntentNotice,
     intent_notice,
@@ -631,14 +632,6 @@ def plan_operations(payload_json: str) -> list[dict[str, object]]:
         for operation in operations
         if isinstance(operation, dict)
     ]
-
-
-def as_utc(value: datetime) -> datetime:
-    """Interpret SQLite naive datetimes as stored UTC values."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-
-    return value.astimezone(UTC)
 
 
 def _to_request_row(request: ValidationRequest) -> RequestRow:

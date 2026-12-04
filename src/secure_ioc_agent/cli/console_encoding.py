@@ -1,20 +1,6 @@
 """Deterministic UTF-8 configuration for command-line interfaces."""
 
 import sys
-from typing import Protocol
-
-
-class ReconfigurableTextStream(Protocol):
-    """Text stream supporting runtime encoding configuration."""
-
-    def reconfigure(
-        self,
-        *,
-        encoding: str | None = None,
-        errors: str | None = None,
-    ) -> None:
-        """Reconfigure the text stream."""
-        ...
 
 
 def configure_utf8_console() -> None:

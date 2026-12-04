@@ -2,8 +2,9 @@
 
 import json
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from enum import StrEnum
+from functools import partial
 from hashlib import sha256
 
 from sqlalchemy.orm import Session
@@ -30,6 +31,7 @@ from secure_ioc_agent.backend.models import (
     ReceivedMessage,
     ValidationRequest,
 )
+from secure_ioc_agent.checks import require_aware_utc, require_text
 from secure_ioc_agent.ingestion.indicator import Indicator
 
 DEFAULT_EXCEPTION_DURATION_DAYS = 30
@@ -48,6 +50,14 @@ class PlanOperationAction(StrEnum):
 
 class DecisionPlanError(ValueError):
     """Raised when a safe decision plan cannot be created."""
+
+
+_require_text = partial(require_text, error=DecisionPlanError)
+_require_aware_datetime = partial(
+    require_aware_utc,
+    field_name="Plan creation timestamp",
+    error=DecisionPlanError,
+)
 
 
 class DecisionPlanIdConflictError(DecisionPlanError):
@@ -445,38 +455,3 @@ def _canonical_json(payload: dict[str, object]) -> str:
     )
 
 
-def _require_text(
-    raw_value: object,
-    field_name: str,
-) -> str:
-    """Return non-blank text."""
-    if not isinstance(raw_value, str):
-        raise TypeError(
-            f"{field_name} must be a string"
-        )
-
-    value = raw_value.strip()
-
-    if not value:
-        raise DecisionPlanError(
-            f"{field_name} cannot be blank"
-        )
-
-    return value
-
-
-def _require_aware_datetime(
-    raw_value: object,
-) -> datetime:
-    """Return an aware UTC datetime."""
-    if not isinstance(raw_value, datetime):
-        raise TypeError(
-            "Plan creation timestamp must be a datetime"
-        )
-
-    if raw_value.tzinfo is None:
-        raise DecisionPlanError(
-            "Plan creation timestamp must include timezone information"
-        )
-
-    return raw_value.astimezone(UTC)

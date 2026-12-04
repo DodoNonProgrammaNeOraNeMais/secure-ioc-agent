@@ -1,8 +1,9 @@
 """Human approval and single-use authorization for decision plans."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from enum import StrEnum
+from functools import partial
 from typing import Any, cast
 
 from sqlalchemy import select, update
@@ -21,6 +22,7 @@ from secure_ioc_agent.backend.plan_approvals import (
     PlanApproval,
     PlanApprovalStatus,
 )
+from secure_ioc_agent.checks import as_utc, require_aware_utc, require_sha256_hex, require_text
 
 APPROVAL_TTL_SECONDS = 300
 
@@ -34,6 +36,13 @@ class HumanApprovalDecision(StrEnum):
 
 class PlanApprovalError(ValueError):
     """Raised when approval cannot be safely recorded or consumed."""
+
+
+_require_text = partial(require_text, error=PlanApprovalError)
+_require_aware_datetime = partial(require_aware_utc, error=PlanApprovalError)
+_validate_payload_hash = partial(
+    require_sha256_hex, field_name="Payload hash", error=PlanApprovalError
+)
 
 
 class PlanApprovalExpiredError(PlanApprovalError):
@@ -264,7 +273,7 @@ def consume_plan_approval(
             "Decision plan is not approved"
         )
 
-    expires_at = _as_utc(approval.expires_at)
+    expires_at = as_utc(approval.expires_at)
 
     if validated_consumed_at >= expires_at:
         approval.status = PlanApprovalStatus.EXPIRED
@@ -319,75 +328,6 @@ def _validate_decision(
         ) from exc
 
 
-def _validate_payload_hash(raw_value: object) -> str:
-    """Validate a lowercase SHA-256 payload hash."""
-    if not isinstance(raw_value, str):
-        raise TypeError(
-            "Payload hash must be a string"
-        )
-
-    value = raw_value.strip()
-
-    if (
-        len(value) != 64
-        or any(
-            character not in "0123456789abcdef"
-            for character in value
-        )
-    ):
-        raise PlanApprovalError(
-            "Payload hash must be a lowercase SHA-256 value"
-        )
-
-    return value
-
-
-def _require_text(
-    raw_value: object,
-    field_name: str,
-) -> str:
-    """Return non-blank text."""
-    if not isinstance(raw_value, str):
-        raise TypeError(
-            f"{field_name} must be a string"
-        )
-
-    value = raw_value.strip()
-
-    if not value:
-        raise PlanApprovalError(
-            f"{field_name} cannot be blank"
-        )
-
-    return value
-
-
-def _require_aware_datetime(
-    raw_value: object,
-    field_name: str,
-) -> datetime:
-    """Return an aware UTC timestamp."""
-    if not isinstance(raw_value, datetime):
-        raise TypeError(
-            f"{field_name} must be a datetime"
-        )
-
-    if raw_value.tzinfo is None:
-        raise PlanApprovalError(
-            f"{field_name} must include timezone information"
-        )
-
-    return raw_value.astimezone(UTC)
-
-
-def _as_utc(value: datetime) -> datetime:
-    """Return an aware UTC timestamp."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-
-    return value.astimezone(UTC)
-
-
 def _to_details(
     approval: PlanApproval,
 ) -> PlanApprovalDetails:
@@ -398,10 +338,10 @@ def _to_details(
         payload_hash=approval.payload_hash,
         operator_id=approval.operator_id,
         status=approval.status,
-        created_at=_as_utc(approval.created_at),
-        expires_at=_as_utc(approval.expires_at),
+        created_at=as_utc(approval.created_at),
+        expires_at=as_utc(approval.expires_at),
         used_at=(
-            _as_utc(approval.used_at)
+            as_utc(approval.used_at)
             if approval.used_at is not None
             else None
         ),
@@ -429,7 +369,7 @@ def expire_plan_approval(
         approval is None
         or approval.plan_id != plan_id
         or approval.status is not PlanApprovalStatus.GRANTED
-        or at_time < _as_utc(approval.expires_at)
+        or at_time < as_utc(approval.expires_at)
     ):
         return False
 

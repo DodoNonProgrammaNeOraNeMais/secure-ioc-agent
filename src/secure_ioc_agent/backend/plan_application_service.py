@@ -3,6 +3,7 @@
 import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, cast
 from uuid import uuid4
 
@@ -46,6 +47,7 @@ from secure_ioc_agent.backend.security_lists import (
     BlocklistEntry,
     ExceptionEntry,
 )
+from secure_ioc_agent.checks import as_utc, require_aware_utc, require_sha256_hex, require_text
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.ingestion.indicator_validator import (
     IndicatorValidationError,
@@ -54,6 +56,17 @@ from secure_ioc_agent.ingestion.indicator_validator import (
 
 class PlanApplicationError(ValueError):
     """Raised when an approved plan cannot be safely applied."""
+
+
+_require_text = partial(require_text, error=PlanApplicationError)
+_require_aware_datetime = partial(
+    require_aware_utc,
+    field_name="Application timestamp",
+    error=PlanApplicationError,
+)
+_validate_payload_hash = partial(
+    require_sha256_hex, field_name="Payload hash", error=PlanApplicationError
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -613,10 +626,10 @@ def _resolve_operation(
 
     active_exception_is_valid = (
         active_exception is not None
-        and _as_utc(active_exception.valid_from) <= applied_at
+        and as_utc(active_exception.valid_from) <= applied_at
         and (
             active_exception.valid_until is None
-            or applied_at < _as_utc(active_exception.valid_until)
+            or applied_at < as_utc(active_exception.valid_until)
         )
     )
 
@@ -739,74 +752,6 @@ def _parse_iso_datetime(raw_value: object) -> datetime:
         )
 
     return parsed_value.astimezone(UTC)
-
-
-def _validate_payload_hash(raw_value: object) -> str:
-    """Validate a lowercase SHA-256 payload hash."""
-    if not isinstance(raw_value, str):
-        raise TypeError(
-            "Payload hash must be a string"
-        )
-
-    value = raw_value.strip()
-
-    if (
-        len(value) != 64
-        or any(
-            character not in "0123456789abcdef"
-            for character in value
-        )
-    ):
-        raise PlanApplicationError(
-            "Payload hash must be a lowercase SHA-256 value"
-        )
-
-    return value
-
-
-def _require_text(
-    raw_value: object,
-    field_name: str,
-) -> str:
-    """Return non-blank text."""
-    if not isinstance(raw_value, str):
-        raise TypeError(
-            f"{field_name} must be a string"
-        )
-
-    value = raw_value.strip()
-
-    if not value:
-        raise PlanApplicationError(
-            f"{field_name} cannot be blank"
-        )
-
-    return value
-
-
-def _require_aware_datetime(
-    raw_value: object,
-) -> datetime:
-    """Return an aware UTC application timestamp."""
-    if not isinstance(raw_value, datetime):
-        raise TypeError(
-            "Application timestamp must be a datetime"
-        )
-
-    if raw_value.tzinfo is None:
-        raise PlanApplicationError(
-            "Application timestamp must include timezone information"
-        )
-
-    return raw_value.astimezone(UTC)
-
-
-def _as_utc(value: datetime) -> datetime:
-    """Return an aware UTC timestamp."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-
-    return value.astimezone(UTC)
 
 
 def _close_expired_exception(

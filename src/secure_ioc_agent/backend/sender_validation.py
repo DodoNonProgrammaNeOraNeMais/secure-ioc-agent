@@ -1,7 +1,7 @@
 """Application-level validation of customer email senders."""
 
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -15,6 +15,7 @@ from secure_ioc_agent.backend.models import (
     ReceivedMessage,
     ValidationRequest,
 )
+from secure_ioc_agent.checks import as_utc
 
 
 class MessageSenderValidationError(ValueError):
@@ -68,7 +69,7 @@ def validate_stored_message_sender(
             "Received message is not linked to a validation request"
         )
 
-    received_at = _as_utc(message.received_at)
+    received_at = as_utc(message.received_at)
 
     return StoredMessageSenderValidation(
         message_id=message.id,
@@ -103,7 +104,7 @@ def validate_message_sender(
     except EmailAddressValidationError:
         return _empty_result(request_found=True)
 
-    message_time = _as_utc(received_at)
+    message_time = as_utc(received_at)
 
     contacts = session.scalars(
         select(CustomerContact)
@@ -147,9 +148,9 @@ def validate_message_sender(
     )
     authorized_contact = selected_contact.is_authorized
 
-    valid_from = _as_utc(selected_contact.valid_from)
+    valid_from = as_utc(selected_contact.valid_from)
     valid_until = (
-        _as_utc(selected_contact.valid_until)
+        as_utc(selected_contact.valid_until)
         if selected_contact.valid_until is not None
         else None
     )
@@ -189,10 +190,3 @@ def _empty_result(
         contact_id=None,
     )
 
-
-def _as_utc(value: datetime) -> datetime:
-    """Return an aware UTC datetime."""
-    if value.tzinfo is None:
-        return value.replace(tzinfo=UTC)
-
-    return value.astimezone(UTC)

@@ -1,5 +1,7 @@
 """MCP tool registration for deterministic IOC decision validation."""
 
+from typing import Protocol
+
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict
@@ -84,11 +86,11 @@ def register_decision_validation_tool(
         An EXCEPTION is refused unless the stored message explicitly asks
         for it.
         """
-        validated_message_id = _require_non_blank_text(
+        validated_message_id = require_lookup_text(
             message_id,
             field_name="message_id",
         )
-        validated_request_id = _require_non_blank_text(
+        validated_request_id = require_lookup_text(
             request_id,
             field_name="request_id",
         )
@@ -98,7 +100,7 @@ def register_decision_validation_tool(
 
         try:
             domain_decisions = tuple(
-                _to_domain_decision(decision)
+                to_domain_decision(decision)
                 for decision in decisions
             )
 
@@ -123,8 +125,21 @@ def register_decision_validation_tool(
         return _to_tool_output(result)
 
 
-def _to_domain_decision(
-    decision: CustomerDecisionToolInput,
+class DecisionFields(Protocol):
+    """Fields of one decision as received by the validation and plan tools."""
+
+    @property
+    def indicator_type(self) -> str: ...
+
+    @property
+    def normalized_value(self) -> str: ...
+
+    @property
+    def action(self) -> str: ...
+
+
+def to_domain_decision(
+    decision: DecisionFields,
 ) -> CustomerIndicatorDecision:
     """Convert strict MCP input to a validated domain decision."""
     try:
@@ -151,16 +166,6 @@ def _to_domain_decision(
         action=action,
     )
 
-
-def _require_non_blank_text(
-    raw_value: str,
-    field_name: str,
-) -> str:
-    """Return stripped, printable and bounded MCP input."""
-    return require_lookup_text(
-        raw_value,
-        field_name=field_name,
-    )
 
 def _indicator_value(indicator: Indicator) -> str:
     """Return the validated string value of an IOC."""

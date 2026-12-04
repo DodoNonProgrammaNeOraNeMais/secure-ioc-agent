@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from secure_ioc_agent.checks import validate_database_path
 from secure_ioc_agent.cli.run_agent import (
     DEFAULT_SYSTEM_PROMPT,
     ENV_API_KEY,
@@ -9,7 +10,6 @@ from secure_ioc_agent.cli.run_agent import (
     ENV_MODEL,
     _load_model_configuration,
     _validate_audit_path,
-    _validate_database_path,
 )
 
 
@@ -87,7 +87,7 @@ def test_rejects_invalid_database_extension(
     name: str,
 ) -> None:
     with pytest.raises(ValueError):
-        _validate_database_path(
+        validate_database_path(
             str(tmp_path / name)
         )
 
@@ -113,7 +113,7 @@ def test_rejects_invalid_audit_extension(
 def test_accepts_supported_local_paths(
     tmp_path: Path,
 ) -> None:
-    database_path = _validate_database_path(
+    database_path = validate_database_path(
         str(tmp_path / "database.db")
     )
     audit_path = _validate_audit_path(
