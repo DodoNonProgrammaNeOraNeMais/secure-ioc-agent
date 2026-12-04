@@ -27,7 +27,6 @@ from secure_ioc_agent.backend.approval_service import (
 from secure_ioc_agent.backend.database import (
     begin_immediate_transaction,
     create_session_factory,
-    create_sqlite_engine,
 )
 from secure_ioc_agent.backend.decision_plan_service import (
     verify_decision_plan_integrity,
@@ -37,7 +36,7 @@ from secure_ioc_agent.backend.decision_plans import (
     DecisionPlanStatus,
 )
 from secure_ioc_agent.backend.models import ReceivedMessage
-from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.backend.schema import create_schema_engine
 from secure_ioc_agent.checks import as_utc, require_aware_utc, require_text
 from secure_ioc_agent.harness.console_text import printable_for_console
 from secure_ioc_agent.harness.plan_confirmation_context import (
@@ -47,7 +46,6 @@ from secure_ioc_agent.mcp_server.input_limits import (
     require_lookup_text,
     require_new_identifier,
 )
-from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 from secure_ioc_agent.web.user_messages import user_message
 
 DEFAULT_AUDIT_LOG = "logs/approve-plan.jsonl"
@@ -416,11 +414,7 @@ def main() -> None:
     arguments = parse_arguments()
 
     try:
-        database_url = build_database_url(
-            arguments.database
-        )
-        engine = create_sqlite_engine(database_url)
-        create_database_schema(engine)
+        engine = create_schema_engine(arguments.database)
         session_factory = create_session_factory(engine)
 
         try:

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.backend.approval_service import record_plan_approval
 from secure_ioc_agent.backend.database import (
+    build_database_url,
     create_session_factory,
     create_sqlite_engine,
 )
@@ -36,7 +37,6 @@ from secure_ioc_agent.harness.routing_mcp_executor import (
     RoutingMcpToolExecutor,
     create_routing_executor,
 )
-from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 from secure_ioc_agent.mcp_server.segregated_servers import create_segregated_servers
 
 CONTACT = "security@resegoneretail.example"

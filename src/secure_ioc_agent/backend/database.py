@@ -7,6 +7,8 @@ from sqlalchemy import Connection, Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import ConnectionPoolEntry, NullPool
 
+from secure_ioc_agent.checks import SQLITE_SUFFIXES
+
 # Seconds a connection waits for another writer's lock before SQLite
 # reports "database is locked". Long enough for any single application,
 # plan or approval transaction, short enough to report a stuck writer.
@@ -17,6 +19,26 @@ _BEGIN_IMMEDIATE_OPTION = "secure_ioc_begin_immediate"
 # Key in the DBAPI connection info: whether the current transaction was
 # opened with BEGIN IMMEDIATE by the listener.
 _IMMEDIATE_ACTIVE_KEY = "secure_ioc_immediate_active"
+
+
+def build_database_url(database_path: object) -> str:
+    """Return a SQLite URL for an existing or new local database file."""
+    if not isinstance(database_path, str):
+        raise TypeError("Database path must be a string")
+
+    normalized_path = database_path.strip()
+
+    if not normalized_path:
+        raise ValueError("Database path cannot be blank")
+
+    path = Path(normalized_path).expanduser().resolve()
+
+    if path.suffix.lower() not in SQLITE_SUFFIXES:
+        raise ValueError(
+            "Database file must use .db, .sqlite, or .sqlite3"
+        )
+
+    return f"sqlite+pysqlite:///{path.as_posix()}"
 
 
 def create_sqlite_engine(

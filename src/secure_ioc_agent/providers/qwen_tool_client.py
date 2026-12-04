@@ -1,24 +1,14 @@
 """Tool-calling extension for the local OpenAI-compatible provider."""
 
 import json
-import time
-from urllib.error import HTTPError, URLError
-from urllib.request import Request
 
 from secure_ioc_agent.audit.models import JsonValue
-from secure_ioc_agent.providers.models import (
-    ModelProviderConnectionError,
-    ModelProviderResponseError,
-    ModelProviderTimeoutError,
-    ModelUsage,
-)
 from secure_ioc_agent.providers.qwen_client import (
-    MAX_RESPONSE_BYTES,
     PROVIDER_NAME,
     QwenClientConfiguration,
-    _chat_completions_url,
     _validate_configuration,
-    open_loopback_endpoint,
+    parse_usage,
+    post_chat_completion,
 )
 from secure_ioc_agent.providers.tool_models import (
     ModelToolCall,
@@ -83,68 +73,10 @@ class QwenToolCallingProvider:
             "stream": False,
         }
 
-        encoded_body = json.dumps(
+        raw_response, duration_ms = post_chat_completion(
+            self._configuration,
             request_body,
-            ensure_ascii=False,
-            allow_nan=False,
-            separators=(",", ":"),
-        ).encode("utf-8")
-
-        request = Request(
-            url=_chat_completions_url(
-                self._configuration.base_url
-            ),
-            data=encoded_body,
-            method="POST",
-            headers={
-                "Authorization": (
-                    f"Bearer {self._configuration.api_key}"
-                ),
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-            },
         )
-
-        started_at = time.perf_counter()
-
-        try:
-            with open_loopback_endpoint(
-                request,
-                timeout=self._configuration.timeout_seconds,
-            ) as response:
-                raw_response = response.read(
-                    MAX_RESPONSE_BYTES + 1
-                )
-        except HTTPError as exc:
-            raise ModelProviderResponseError(
-                f"Model endpoint returned HTTP {exc.code}"
-            ) from exc
-        except TimeoutError as exc:
-            raise ModelProviderTimeoutError(
-                "Model request exceeded its timeout"
-            ) from exc
-        except URLError as exc:
-            if isinstance(exc.reason, TimeoutError):
-                raise ModelProviderTimeoutError(
-                    "Model request exceeded its timeout"
-                ) from exc
-
-            raise ModelProviderConnectionError(
-                "Local model endpoint is unavailable"
-            ) from exc
-        except OSError as exc:
-            raise ModelProviderConnectionError(
-                "Local model endpoint is unavailable"
-            ) from exc
-
-        duration_ms = round(
-            (time.perf_counter() - started_at) * 1000
-        )
-
-        if len(raw_response) > MAX_RESPONSE_BYTES:
-            raise ModelProviderResponseError(
-                "Model response exceeds the maximum allowed size"
-            )
 
         return _parse_tool_response(
             raw_response=raw_response,
@@ -491,7 +423,7 @@ def _parse_tool_response(
     # Usage is mandatory and read before the tool calls: a missing or
     # invalid usage is fatal for every response, and a rejected but
     # recoverable response still accounts for the tokens it consumed.
-    parsed_usage = _parse_usage(usage)
+    parsed_usage = parse_usage(usage, error=ToolCallingProviderError)
 
     raw_tool_calls = message.get("tool_calls", [])
 
@@ -749,56 +681,4 @@ def _normalize_json_value(
 
     raise ToolCallingProviderError(
         "Tool arguments contain a non-JSON value"
-    )
-
-
-def _parse_usage(
-    raw_usage: object,
-) -> ModelUsage:
-    """Parse mandatory token usage."""
-    if not isinstance(raw_usage, dict):
-        raise ToolCallingProviderError(
-            "Model response has no valid token usage"
-        )
-
-    input_tokens = raw_usage.get("prompt_tokens")
-    output_tokens = raw_usage.get("completion_tokens")
-    total_tokens = raw_usage.get("total_tokens")
-
-    if (
-        not isinstance(input_tokens, int)
-        or isinstance(input_tokens, bool)
-        or input_tokens < 0
-    ):
-        raise ToolCallingProviderError(
-            "Input token usage is invalid"
-        )
-
-    if (
-        not isinstance(output_tokens, int)
-        or isinstance(output_tokens, bool)
-        or output_tokens < 0
-    ):
-        raise ToolCallingProviderError(
-            "Output token usage is invalid"
-        )
-
-    if (
-        not isinstance(total_tokens, int)
-        or isinstance(total_tokens, bool)
-        or total_tokens < 0
-    ):
-        raise ToolCallingProviderError(
-            "Total token usage is invalid"
-        )
-
-    if total_tokens != input_tokens + output_tokens:
-        raise ToolCallingProviderError(
-            "Token usage is inconsistent"
-        )
-
-    return ModelUsage(
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
-        total_tokens=total_tokens,
     )

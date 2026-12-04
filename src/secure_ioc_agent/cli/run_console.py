@@ -24,6 +24,7 @@ from secure_ioc_agent.audit.console_audit import (
     ConsoleAuditLog,
 )
 from secure_ioc_agent.backend.database import (
+    build_database_url,
     create_readonly_sqlite_engine,
     create_session_factory,
     create_sqlite_engine,
@@ -37,7 +38,6 @@ from secure_ioc_agent.backend.operator_accounts import (
     create_auth_schema,
 )
 from secure_ioc_agent.backend.schema import create_database_schema
-from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 from secure_ioc_agent.web.agent_command import AgentCommandStyle
 from secure_ioc_agent.web.analyst_app import create_analyst_app
 from secure_ioc_agent.web.operator_app import create_operator_app

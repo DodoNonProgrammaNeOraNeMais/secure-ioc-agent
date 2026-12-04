@@ -2,6 +2,10 @@
 
 from sqlalchemy import Engine, inspect
 
+from secure_ioc_agent.backend.database import (
+    build_database_url,
+    create_sqlite_engine,
+)
 from secure_ioc_agent.backend.decision_plans import DecisionPlan
 from secure_ioc_agent.backend.models import (
     Base,
@@ -69,6 +73,14 @@ READ_SERVER_TABLES = frozenset(
 
 class DatabaseSchemaError(RuntimeError):
     """Raised when a database lacks tables that a component needs."""
+
+
+def create_schema_engine(database_path: object) -> Engine:
+    """Open a writable SQLite database and create any missing table."""
+    engine = create_sqlite_engine(build_database_url(database_path))
+    create_database_schema(engine)
+
+    return engine
 
 
 def require_tables(engine: Engine, tables: frozenset[str]) -> None:

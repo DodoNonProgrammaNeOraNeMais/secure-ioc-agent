@@ -8,14 +8,13 @@ components that write (agent, plan and apply servers, approve_plan,
 setup), so the server also works when the volume is mounted read-only.
 """
 
-import argparse
 import sys
-from pathlib import Path
 
 from mcp.server import MCPServer
 from sqlalchemy import Engine
 
 from secure_ioc_agent.backend.database import (
+    build_database_url,
     create_readonly_sqlite_engine,
     create_session_factory,
 )
@@ -25,30 +24,7 @@ from secure_ioc_agent.backend.schema import (
     require_tables,
 )
 from secure_ioc_agent.mcp_server.read_server import create_read_server
-
-
-def build_database_url(database_path: object) -> str:
-    """Return a SQLite URL for an existing or new local database file."""
-    if not isinstance(database_path, str):
-        raise TypeError("Database path must be a string")
-
-    normalized_path = database_path.strip()
-
-    if not normalized_path:
-        raise ValueError("Database path cannot be blank")
-
-    path = Path(normalized_path).expanduser().resolve()
-
-    if path.suffix.lower() not in {
-        ".db",
-        ".sqlite",
-        ".sqlite3",
-    }:
-        raise ValueError(
-            "Database file must use .db, .sqlite, or .sqlite3"
-        )
-
-    return f"sqlite+pysqlite:///{path.as_posix()}"
+from secure_ioc_agent.mcp_server.stdio_support import parse_database_arguments
 
 
 def open_read_engine(database_path: object) -> Engine:
@@ -79,23 +55,11 @@ def create_stdio_server(
     return create_read_server(session_factory)
 
 
-def parse_arguments() -> argparse.Namespace:
-    """Parse command-line arguments without starting the server."""
-    parser = argparse.ArgumentParser(
-        description="Run the read-only Secure IOC MCP server over stdio."
-    )
-    parser.add_argument(
-        "--database",
-        required=True,
-        help="Path to the local SQLite database file.",
-    )
-
-    return parser.parse_args()
-
-
 def main() -> None:
     """Run the MCP server using the default stdio transport."""
-    arguments = parse_arguments()
+    arguments = parse_database_arguments(
+        "Run the read-only Secure IOC MCP server over stdio."
+    )
 
     try:
         server = create_stdio_server(arguments.database)

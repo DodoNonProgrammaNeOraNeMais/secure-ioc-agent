@@ -24,6 +24,7 @@ from secure_ioc_agent.backend.account_service import (
     unlock_account,
 )
 from secure_ioc_agent.backend.database import (
+    build_database_url,
     create_session_factory,
     create_sqlite_engine,
 )
@@ -36,7 +37,6 @@ from secure_ioc_agent.backend.password_hashing import (
     PasswordPolicyError,
 )
 from secure_ioc_agent.harness.console_text import printable_for_console
-from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 from secure_ioc_agent.web.user_messages import user_message
 
 PasswordPrompt = Callable[[str], str]

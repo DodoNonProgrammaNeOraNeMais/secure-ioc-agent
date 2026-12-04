@@ -37,6 +37,7 @@ from secure_ioc_agent.audit.console_audit import (
 from secure_ioc_agent.backend.approval_service import consume_plan_approval
 from secure_ioc_agent.backend.database import (
     begin_immediate_transaction,
+    build_database_url,
     create_session_factory,
     create_sqlite_engine,
 )
@@ -46,7 +47,6 @@ from secure_ioc_agent.backend.plan_application_service import (
 )
 from secure_ioc_agent.backend.plan_approvals import PlanApproval, PlanApprovalStatus
 from secure_ioc_agent.cli.approve_plan import run_interactive_approval
-from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 from secure_ioc_agent.web import operator_app
 
 REPETITIONS = 30

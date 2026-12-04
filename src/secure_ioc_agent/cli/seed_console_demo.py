@@ -28,10 +28,7 @@ from secure_ioc_agent.backend.approval_service import (
     expire_plan_approval,
     record_plan_approval,
 )
-from secure_ioc_agent.backend.database import (
-    create_session_factory,
-    create_sqlite_engine,
-)
+from secure_ioc_agent.backend.database import create_session_factory
 from secure_ioc_agent.backend.decision_plan_service import (
     DecisionPlanDetails,
     create_decision_plan,
@@ -66,7 +63,7 @@ from secure_ioc_agent.backend.request_emails import (
     record_request_email,
     signer_for_account,
 )
-from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.backend.schema import create_schema_engine
 from secure_ioc_agent.backend.validation_request_service import (
     CreatedValidationRequest,
     RequestedIndicator,
@@ -79,7 +76,6 @@ from secure_ioc_agent.demo.mailbox import (
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.input_limits import require_new_identifier
-from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 from secure_ioc_agent.web.user_messages import user_message
 
 DEMO_OPERATOR_ID = "OP-MTROSA"
@@ -966,8 +962,7 @@ def main() -> None:
 
     try:
         database_path = _validate_new_database_path(arguments.database)
-        engine = create_sqlite_engine(build_database_url(str(database_path)))
-        create_database_schema(engine)
+        engine = create_schema_engine(str(database_path))
         result = seed_console_demo_database(create_session_factory(engine))
 
         print("=== SECURE IOC AGENT CONSOLE DEMO SEED ===")

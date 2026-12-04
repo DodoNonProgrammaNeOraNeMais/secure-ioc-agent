@@ -14,10 +14,10 @@ import time
 from concurrency_helpers import ApprovedPlan, mcp_executor
 
 from secure_ioc_agent.backend.database import (
+    build_database_url,
     create_session_factory,
     create_sqlite_engine,
 )
-from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 
 
 def main() -> None:

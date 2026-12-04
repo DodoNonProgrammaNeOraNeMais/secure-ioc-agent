@@ -1,7 +1,6 @@
 """OpenAI-compatible client for a locally hosted Qwen model."""
 
 import json
-import socket
 import time
 from dataclasses import dataclass, field
 from email.message import Message
@@ -101,6 +100,73 @@ def open_loopback_endpoint(
     return response
 
 
+def post_chat_completion(
+    configuration: "QwenClientConfiguration",
+    request_body: dict[str, object],
+) -> tuple[bytes, int]:
+    """POST one chat completion to the loopback endpoint.
+
+    Returns the raw response body and the duration in milliseconds.
+    Transport failures become the provider errors shared by both clients.
+    """
+    encoded_body = json.dumps(
+        request_body,
+        ensure_ascii=False,
+        allow_nan=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+
+    request = Request(
+        url=_chat_completions_url(configuration.base_url),
+        data=encoded_body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {configuration.api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+
+    started_at = time.perf_counter()
+
+    try:
+        with open_loopback_endpoint(
+            request,
+            timeout=configuration.timeout_seconds,
+        ) as response:
+            raw_response = response.read(MAX_RESPONSE_BYTES + 1)
+    except HTTPError as exc:
+        raise ModelProviderResponseError(
+            f"Model endpoint returned HTTP {exc.code}"
+        ) from exc
+    except TimeoutError as exc:
+        raise ModelProviderTimeoutError(
+            "Model request exceeded its timeout"
+        ) from exc
+    except URLError as exc:
+        if isinstance(exc.reason, TimeoutError):
+            raise ModelProviderTimeoutError(
+                "Model request exceeded its timeout"
+            ) from exc
+
+        raise ModelProviderConnectionError(
+            "Local model endpoint is unavailable"
+        ) from exc
+    except OSError as exc:
+        raise ModelProviderConnectionError(
+            "Local model endpoint is unavailable"
+        ) from exc
+
+    duration_ms = round((time.perf_counter() - started_at) * 1000)
+
+    if len(raw_response) > MAX_RESPONSE_BYTES:
+        raise ModelProviderResponseError(
+            "Model response exceeds the maximum allowed size"
+        )
+
+    return raw_response, duration_ms
+
+
 class QwenOpenAICompatibleProvider:
     """Minimal provider for OpenAI-compatible chat completions."""
 
@@ -134,70 +200,10 @@ class QwenOpenAICompatibleProvider:
             "stream": False,
         }
 
-        encoded_body = json.dumps(
+        raw_response, duration_ms = post_chat_completion(
+            self._configuration,
             request_body,
-            ensure_ascii=False,
-            separators=(",", ":"),
-        ).encode("utf-8")
-
-        request = Request(
-            url=_chat_completions_url(
-                self._configuration.base_url
-            ),
-            data=encoded_body,
-            method="POST",
-            headers={
-                "Authorization": (
-                    f"Bearer {self._configuration.api_key}"
-                ),
-                "Content-Type": "application/json",
-                "Accept": "application/json",
-            },
         )
-
-        started_at = time.perf_counter()
-
-        try:
-            with open_loopback_endpoint(
-                request,
-                timeout=self._configuration.timeout_seconds,
-            ) as response:
-                raw_response = response.read(
-                    MAX_RESPONSE_BYTES + 1
-                )
-        except HTTPError as exc:
-            raise ModelProviderResponseError(
-                f"Model endpoint returned HTTP {exc.code}"
-            ) from exc
-        except TimeoutError as exc:
-            raise ModelProviderTimeoutError(
-                "Model request exceeded its timeout"
-            ) from exc
-        except URLError as exc:
-            if isinstance(
-                exc.reason,
-                (TimeoutError, socket.timeout),
-            ):
-                raise ModelProviderTimeoutError(
-                    "Model request exceeded its timeout"
-                ) from exc
-
-            raise ModelProviderConnectionError(
-                "Local model endpoint is unavailable"
-            ) from exc
-        except OSError as exc:
-            raise ModelProviderConnectionError(
-                "Local model endpoint is unavailable"
-            ) from exc
-
-        duration_ms = round(
-            (time.perf_counter() - started_at) * 1000
-        )
-
-        if len(raw_response) > MAX_RESPONSE_BYTES:
-            raise ModelProviderResponseError(
-                "Model response exceeds the maximum allowed size"
-            )
 
         return _parse_chat_completion_response(
             raw_response=raw_response,
@@ -385,7 +391,7 @@ def _parse_chat_completion_response(
             "Model finish reason must be text or null"
         )
 
-    parsed_usage = _parse_usage(usage)
+    parsed_usage = parse_usage(usage)
 
     return ModelResponse(
         provider=PROVIDER_NAME,
@@ -397,10 +403,13 @@ def _parse_chat_completion_response(
     )
 
 
-def _parse_usage(raw_usage: object) -> ModelUsage:
+def parse_usage(
+    raw_usage: object,
+    error: type[Exception] = ModelProviderResponseError,
+) -> ModelUsage:
     """Parse mandatory OpenAI-compatible token usage."""
     if not isinstance(raw_usage, dict):
-        raise ModelProviderResponseError(
+        raise error(
             "Model response has no valid token usage"
         )
 
@@ -413,7 +422,7 @@ def _parse_usage(raw_usage: object) -> ModelUsage:
         or isinstance(raw_input_tokens, bool)
         or raw_input_tokens < 0
     ):
-        raise ModelProviderResponseError(
+        raise error(
             "Model input token usage is invalid"
         )
 
@@ -422,7 +431,7 @@ def _parse_usage(raw_usage: object) -> ModelUsage:
         or isinstance(raw_output_tokens, bool)
         or raw_output_tokens < 0
     ):
-        raise ModelProviderResponseError(
+        raise error(
             "Model output token usage is invalid"
         )
 
@@ -431,7 +440,7 @@ def _parse_usage(raw_usage: object) -> ModelUsage:
         or isinstance(raw_total_tokens, bool)
         or raw_total_tokens < 0
     ):
-        raise ModelProviderResponseError(
+        raise error(
             "Model total token usage is invalid"
         )
 
@@ -439,7 +448,7 @@ def _parse_usage(raw_usage: object) -> ModelUsage:
         raw_total_tokens
         != raw_input_tokens + raw_output_tokens
     ):
-        raise ModelProviderResponseError(
+        raise error(
             "Model total token usage is inconsistent"
         )
 

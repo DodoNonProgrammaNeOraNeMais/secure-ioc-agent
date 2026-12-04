@@ -9,10 +9,7 @@ from typing import cast
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from secure_ioc_agent.backend.database import (
-    create_session_factory,
-    create_sqlite_engine,
-)
+from secure_ioc_agent.backend.database import create_session_factory
 from secure_ioc_agent.backend.models import (
     Customer,
     CustomerContact,
@@ -25,10 +22,9 @@ from secure_ioc_agent.backend.models import (
     ValidationRequest,
     ValidationRequestStatus,
 )
-from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.backend.schema import create_schema_engine
 from secure_ioc_agent.checks import as_utc, validate_database_path
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
-from secure_ioc_agent.mcp_server.read_stdio import build_database_url
 from secure_ioc_agent.web.user_messages import user_message
 
 CUSTOMER_ID = "CUS-0001"
@@ -316,9 +312,7 @@ def main() -> None:
     engine = None
     try:
         database_path = validate_database_path(arguments.database)
-        database_url = build_database_url(str(database_path))
-        engine = create_sqlite_engine(database_url)
-        create_database_schema(engine)
+        engine = create_schema_engine(str(database_path))
         session_factory = create_session_factory(engine)
         result = seed_demo_database(session_factory)
 

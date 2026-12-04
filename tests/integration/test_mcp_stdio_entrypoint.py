@@ -5,6 +5,7 @@ from mcp import Client
 from sqlalchemy import Engine
 
 from secure_ioc_agent.backend.database import (
+    build_database_url,
     create_session_factory,
     create_sqlite_engine,
 )
@@ -15,10 +16,7 @@ from secure_ioc_agent.backend.models import (
     ValidationRequestStatus,
 )
 from secure_ioc_agent.backend.schema import create_database_schema
-from secure_ioc_agent.mcp_server.read_stdio import (
-    build_database_url,
-    create_stdio_server,
-)
+from secure_ioc_agent.mcp_server.read_stdio import create_stdio_server
 
 
 def test_builds_sqlite_url_from_database_path(
