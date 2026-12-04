@@ -1,5 +1,5 @@
 06 Isolamento dei container
-Raccolto: 2026-11-23T16:31:53+00:00 (UTC)
+Raccolto: 2026-12-04T11:43:29+00:00 (UTC)
 Comandi:
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml --profile console exec -T <servizio> sh -c 'id; grep -E \'^(CapEff|NoNewPrivs)\' /proc/self/status; touch /x 2>&1 | head -1; echo "radice: $(grep \' / \' /proc/mounts | head -1 | cut -d\' \' -f4 | cut -d, -f1)"'
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml run --rm -T --no-deps --entrypoint sh mcp-read -c '<come sopra, più rete e volume>'
@@ -30,6 +30,7 @@ NoNewPrivs:	1
 touch: /x: Read-only file system
 radice: ro
 == mcp-read
+time="2026-12-04T12:43:29+01:00" level=warning msg="volume \"secure-ioc-evidenze-data\" carries the compose label \"ioc-data\" but does not match the compose file (using \"secure-ioc-evidenze-v12-data\"); it is left untouched — remove it manually if it is no longer needed"
  Container secure-ioc-evidenze-mcp-read-run-<id> Creating 
  Container secure-ioc-evidenze-mcp-read-run-<id> Created 
 uid=10001(app) gid=10001(app) groups=10001(app)

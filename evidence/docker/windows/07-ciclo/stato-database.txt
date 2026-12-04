@@ -1,16 +1,16 @@
 Stato nel database delle console dopo il ciclo, richiesta REQ-0007
-Raccolto: 2026-11-23T16:44:55+00:00 (UTC), lettura in sola lettura (mcp-read, mode=ro)
+Raccolto: 2026-12-04T11:59:21+00:00 (UTC), lettura in sola lettura (mcp-read, mode=ro)
 
-richiesta: [['REQ-0007', 'CUS-0001', 'CLOSED', 2]]
+richiesta: [['REQ-0007', 'CUS-0003', 'CLOSED', 2]]
 indicatori della richiesta: [[1]]
 email registrate: [[1]]
 messaggi: [['MSG-0008', 'PROCESSED']]
-piani: [["PLAN-0007", "MSG-0008", "APPLIED", 1, "974eb519c9db736077c5a8368d2e71cfd4e6ea9166caac2e9259fa21f41a697f"]]
-approval: [["APR-4372FFCBA5E562ED", "PLAN-0007", "USED", "OP-GRIGNONE"]]
+piani: [["PLAN-0007", "MSG-0008", "APPLIED", 1, "d07fd281c8da27ef357f24d9488bea7618f61361744fc1d3cc23f65deee6a8c6"]]
+approval: [["APR-5B1D4531B4204911", "PLAN-0007", "USED", "OP-GRIGNONE"]]
 
 File letti dal volume: 5 di audit, 2 email (codice di uscita di tar: 0)
 File raccolti:
-  audit/agent-PLAN-0007-164250.jsonl: 11 righe
+  audit/agent-PLAN-0007-115611.jsonl: 11 righe
   audit/agent-piano-01.jsonl: 19 righe
   audit/console-operator.jsonl: 1 righe
   audit/console-simulator.jsonl: 4 righe

@@ -1,19 +1,22 @@
 03 Avvio dello stack delle console
-Raccolto: 2026-11-23T16:31:24+00:00 (UTC)
+Raccolto: 2026-12-04T11:43:02+00:00 (UTC)
 Comandi:
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml --profile console up -d
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml --profile console ps
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml --profile console logs --no-color
 
 $ up -d
+time="2026-12-04T12:43:02+01:00" level=warning msg="volume \"secure-ioc-evidenze-data\" carries the compose label \"ioc-data\" but does not match the compose file (using \"secure-ioc-evidenze-v12-data\"); it is left untouched — remove it manually if it is no longer needed"
+ Network secure-ioc-evidenze_default Creating 
+ Network secure-ioc-evidenze_default Created 
  Container secure-ioc-evidenze-gateway-1 Creating 
  Container secure-ioc-evidenze-gateway-1 Created 
  Container secure-ioc-evidenze-simulator-1 Creating 
  Container secure-ioc-evidenze-operator-1 Creating 
  Container secure-ioc-evidenze-analyst-1 Creating 
  Container secure-ioc-evidenze-operator-1 Created 
- Container secure-ioc-evidenze-simulator-1 Created 
  Container secure-ioc-evidenze-analyst-1 Created 
+ Container secure-ioc-evidenze-simulator-1 Created 
  Container secure-ioc-evidenze-gateway-1 Starting 
  Container secure-ioc-evidenze-gateway-1 Started 
  Container secure-ioc-evidenze-simulator-1 Starting 
@@ -33,28 +36,28 @@ operator    secure-ioc-agent   Up 2 seconds
 simulator   secure-ioc-agent   Up 2 seconds   
 
 $ logs
-gateway-1    | gateway: <ip-rete-docker>:8801-8803 -> 127.0.0.1, 127.0.0.1:8888 -> TCP:host.docker.internal:8888
 simulator-1  | INFO:     Started server process [1]
-gateway-1    | 2026/11/23 16:31:25 socat[15] W connect(5, AF=2 127.0.0.1:8801, 16): Connection refused
-gateway-1    | 2026/11/23 16:31:25 socat[15] E TCP:127.0.0.1:8801: Connection refused
 simulator-1  | INFO:     Waiting for application startup.
-gateway-1    | 2026/11/23 16:31:25 socat[16] W connect(5, AF=2 127.0.0.1:8802, 16): Connection refused
 simulator-1  | INFO:     Application startup complete.
 simulator-1  | INFO:     Uvicorn running on http://127.0.0.1:8803 (Press CTRL+C to quit)
+simulator-1  | INFO:     127.0.0.1:54556 - "GET /login HTTP/1.1" 200 OK
+gateway-1    | gateway: <ip-rete-docker>:8801-8803 -> 127.0.0.1, 127.0.0.1:8888 -> TCP:host.docker.internal:8888
+gateway-1    | 2026/12/04 11:43:03 socat[14] W connect(5, AF=2 127.0.0.1:8801, 16): Connection refused
+gateway-1    | 2026/12/04 11:43:03 socat[14] E TCP:127.0.0.1:8801: Connection refused
+gateway-1    | 2026/12/04 11:43:03 socat[15] W connect(5, AF=2 127.0.0.1:8802, 16): Connection refused
+gateway-1    | 2026/12/04 11:43:03 socat[15] E TCP:127.0.0.1:8802: Connection refused
+gateway-1    | 2026/12/04 11:43:03 socat[16] W connect(5, AF=2 127.0.0.1:8803, 16): Connection refused
+gateway-1    | 2026/12/04 11:43:03 socat[16] E TCP:127.0.0.1:8803: Connection refused
 analyst-1    | INFO:     Started server process [1]
-simulator-1  | INFO:     127.0.0.1:37148 - "GET /login HTTP/1.1" 200 OK
 analyst-1    | INFO:     Waiting for application startup.
 analyst-1    | INFO:     Application startup complete.
 analyst-1    | INFO:     Uvicorn running on http://127.0.0.1:8801 (Press CTRL+C to quit)
-analyst-1    | INFO:     127.0.0.1:60136 - "GET /login HTTP/1.1" 200 OK
-gateway-1    | 2026/11/23 16:31:25 socat[16] E TCP:127.0.0.1:8802: Connection refused
-gateway-1    | 2026/11/23 16:31:25 socat[17] W connect(5, AF=2 127.0.0.1:8803, 16): Connection refused
-gateway-1    | 2026/11/23 16:31:25 socat[17] E TCP:127.0.0.1:8803: Connection refused
+analyst-1    | INFO:     127.0.0.1:35584 - "GET /login HTTP/1.1" 200 OK
 operator-1   | INFO:     Started server process [1]
 operator-1   | INFO:     Waiting for application startup.
 operator-1   | INFO:     Application startup complete.
 operator-1   | INFO:     Uvicorn running on http://127.0.0.1:8802 (Press CTRL+C to quit)
-operator-1   | INFO:     127.0.0.1:45318 - "GET /login HTTP/1.1" 200 OK
+operator-1   | INFO:     127.0.0.1:42040 - "GET /login HTTP/1.1" 200 OK
 
 Controlli:
   [OK] up -d termina con codice 0

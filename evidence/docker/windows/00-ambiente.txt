@@ -1,46 +1,46 @@
 00 Ambiente e immagine (Windows, Docker Desktop)
-Raccolto: 2026-11-23T16:18:42+00:00 (UTC)
+Raccolto: 2026-12-04T11:28:30+00:00 (UTC)
 Comandi:
   git rev-parse HEAD; git status --porcelain
   docker version; docker compose version
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml --profile console --profile tests build
 
-commit: c52ca1829dc28870cd24e80b78d73d0ea016aee6 (Regenerate the twelve functional scenarios on the Docker version)
-branch: feat/docker-completo
+commit: 4da9c42fca96edefa4b0279df67e42ec8ec7ca5c (Regenerate the functional scenarios on the refactored code)
+branch: refactor/cleanup
 modifiche non registrate nel repository: 0
 sistema: Windows build 10.0.26300 (Professional)
-client 29.9.3
-server 29.9.3 linux/amd64
-Docker Compose version v5.7.0
+client 29.10.1
+server 29.10.1 linux/amd64
+Docker Compose version v5.8.1
 
 --- build (ultime 25 righe)
-#16 [tests] exporting to image
+#16 [simulator] exporting to image
 #16 exporting layers done
-#16 exporting manifest sha256:<id> 0.0s done
-#16 exporting config sha256:<id> 0.0s done
+#16 exporting manifest sha256:<id> 0.1s done
+#16 exporting config sha256:<id> 0.1s done
 #16 exporting attestation manifest sha256:<id> 0.1s done
 #16 exporting manifest list sha256:<id> 0.1s done
 #16 naming to docker.io/library/secure-ioc-agent:latest done
 #16 unpacking to docker.io/library/secure-ioc-agent:latest 0.0s done
-#16 DONE 0.3s
+#16 DONE 0.5s
 
-#17 [analyst] resolving provenance for metadata file
+#17 [operator] resolving provenance for metadata file
 #17 DONE 0.1s
 
 #18 [simulator] resolving provenance for metadata file
-#18 DONE 0.1s
+#18 DONE 0.0s
 
-#19 [operator] resolving provenance for metadata file
-#19 DONE 0.0s
+#19 [analyst] resolving provenance for metadata file
+#19 DONE 0.1s
 
 #20 [tests] resolving provenance for metadata file
-#20 DONE 0.0s
+#20 DONE 0.1s
  Image secure-ioc-agent Built 
  Image secure-ioc-agent Built 
  Image secure-ioc-agent Built 
  Image secure-ioc-agent Built 
 codice di uscita: 0
-immagine secure-ioc-agent creata: 2026-11-23T13:58:28.231410954Z
+immagine secure-ioc-agent creata: 2026-12-04T10:15:36.353727669Z
 
 Controlli:
   [OK] build riuscita

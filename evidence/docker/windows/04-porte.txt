@@ -1,5 +1,5 @@
 04 Porte in ascolto sul computer ospite
-Raccolto: 2026-11-23T16:31:27+00:00 (UTC)
+Raccolto: 2026-12-04T11:43:06+00:00 (UTC)
 Comandi:
   Get-NetTCPConnection -State Listen -LocalPort 8801,8802,8803 (indirizzo, porta, processo)
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml port gateway <porta>

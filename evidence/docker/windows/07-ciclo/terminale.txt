@@ -1,6 +1,6 @@
 **********************
 Inizio trascrizione Windows PowerShell
-Ora di inizio: 20261123173421
+Ora di inizio: 20261204124919
 Nome utente: <rimosso>
 Esegui come utente: <computer>\<utente>
 Nome configurazione: <rimosso>
@@ -19,10 +19,10 @@ SerializationVersion: <rimosso>
 Trascrizione avviata. File di output: ..\secure-ioc-prove\docker-03\lavoro\ciclo-terminale.txt
 PS> docker compose run --rm console-agent --audit-log /data/logs/agent-piano-01.jsonl --run-id AGENT-PIANO-01 --request "Prepara il piano di decisione per il messaggio MSG-0008 della richiesta REQ-0007."
 
-PS> docker compose run --rm console-agent --audit-log /data/logs/agent-PLAN-0007-164250.jsonl --run-id AGENT-PLAN-0007-164250 --request "Applica il piano PLAN-0007 con l'approval APR-4372FFCBA5E562ED e hash 974eb519c9db736077c5a8368d2e71cfd4e6ea9166caac2e9259fa21f41a697f"
+PS> docker compose run --rm console-agent --audit-log /data/logs/agent-PLAN-0007-115611.jsonl --run-id AGENT-PLAN-0007-115611 --request "Applica il piano PLAN-0007 con l'approval APR-5B1D4531B4204911 e hash d07fd281c8da27ef357f24d9488bea7618f61361744fc1d3cc23f65deee6a8c6"
 
 PS> Stop-Transcript
 **********************
 Fine trascrizione Windows PowerShell
-Ora di fine: 20261123174437
+Ora di fine: 20261204125831
 **********************

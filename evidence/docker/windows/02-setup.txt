@@ -1,5 +1,5 @@
 02 Setup: database delle console e due account con nome
-Raccolto: 2026-11-23T16:30:05+00:00 (UTC)
+Raccolto: 2026-12-04T11:43:01+00:00 (UTC)
 Comandi:
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml run --rm -T setup   (senza terminale: deve rifiutare)
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml run --rm setup   (a mano, due volte: la seconda deve rifiutare)
@@ -7,16 +7,14 @@ Comandi:
 
 --- A. Prima del setup: avvio senza terminale sul volume vuoto (automatico)
 $ docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml run --rm -T setup
- Volume secure-ioc-evidenze-data Creating 
- Volume secure-ioc-evidenze-data Creating 
- Volume secure-ioc-evidenze-data Created 
- Volume secure-ioc-evidenze-data Created 
+ Volume secure-ioc-evidenze-v12-data Creating 
+ Volume secure-ioc-evidenze-v12-data Created 
  Container secure-ioc-evidenze-setup-run-<id> Creating 
  Container secure-ioc-evidenze-setup-run-<id> Created 
 Errore: setup chiede le password nel terminale: avviarlo senza -T, da un terminale interattivo. Nessuna modifica fatta.
-
 codice di uscita: 1
 $ docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml run --rm -T --no-deps --entrypoint sh mcp-read -c 'ls -A /data'
+time="2026-12-04T12:42:30+01:00" level=warning msg="volume \"secure-ioc-evidenze-data\" carries the compose label \"ioc-data\" but does not match the compose file (using \"secure-ioc-evidenze-v12-data\"); it is left untouched — remove it manually if it is no longer needed"
  Container secure-ioc-evidenze-mcp-read-run-<id> Creating 
  Container secure-ioc-evidenze-mcp-read-run-<id> Created 
 voci: 0
@@ -26,7 +24,7 @@ voci: 0
 --- B. Setup interattivo (eseguito a mano nel terminale; le password non compaiono)
 **********************
 Inizio trascrizione Windows PowerShell
-Ora di inizio: 20261123172729
+Ora di inizio: 20261204124230
 Nome utente: <rimosso>
 Esegui come utente: <computer>\<utente>
 Nome configurazione: <rimosso>
@@ -44,49 +42,29 @@ SerializationVersion: <rimosso>
 **********************
 Trascrizione avviata. File di output: ..\secure-ioc-prove\docker-03\lavoro\setup-terminale.txt
 PS> docker compose run --rm setup
-[+] run 1/1
- ✔ Container secure-ioc-evidenze-setup-run-<id> Created                                                                                                                                              0.0s
-=== SECURE IOC AGENT CONSOLE DEMO SEED ===
-Database: /data/console-demo.db
-Riferimento temporale: 2026-11-23T16:27:31.228764+00:00
-Clienti: CUS-0001, CUS-0002, CUS-0003
-Richieste: REQ-0001, REQ-0002, REQ-0003, REQ-0004, REQ-0005, REQ-0006
-Messaggi: MSG-0001, MSG-0002, MSG-0003, MSG-0004, MSG-0005, MSG-0006, MSG-0007
-Piani: PLAN-0001, PLAN-0002, PLAN-0003, PLAN-0004, PLAN-0005, PLAN-0006
-Identificativo del database: bae3cbffc1c2175861b3bac30bb0633e (la posta del simulatore va nella sottocartella con questo nome dentro --mail-dir)
-Nessun account creato: usare python -m secure_ioc_agent.cli.manage_accounts
-Account AN-PRESOLANA (analista, Giulia Presolana)
-Password (almeno 12 caratteri):
-Ripetere la password:
-Account creato: AN-PRESOLANA (ANALYST), Giulia Presolana
-Account OP-GRIGNONE (operatore, Carlo Grignone)
-Password (almeno 12 caratteri):
-Ripetere la password:
-Account creato: OP-GRIGNONE (OPERATOR), Carlo Grignone
+
 PS> docker compose run --rm setup
-Altri account: docker compose run --rm --entrypoint python setup -m secure_ioc_agent.cli.manage_accounts --auth-database /data/auth.db add --user-id ... --name "..." --role ...
 
-
-What's next:
-    Debug this Compose error with Gordon → docker ai "help me fix this compose error"
 PS> Stop-Transcript
 **********************
 Fine trascrizione Windows PowerShell
-Ora di fine: 20261123172851
+Ora di fine: 20261204124251
 **********************
 
 --- C. Dopo il setup (automatico)
 $ ls -la /data
+time="2026-12-04T12:43:01+01:00" level=warning msg="volume \"secure-ioc-evidenze-data\" carries the compose label \"ioc-data\" but does not match the compose file (using \"secure-ioc-evidenze-v12-data\"); it is left untouched — remove it manually if it is no longer needed"
  Container secure-ioc-evidenze-mcp-read-run-<id> Creating 
  Container secure-ioc-evidenze-mcp-read-run-<id> Created 
 total 264
-drwxr-xr-x 4 app  app    4096 Nov 23 16:27 .
-drwxr-xr-x 1 root root   4096 Nov 23 16:30 ..
--rw-r--r-- 1 app  app   24576 Nov 23 16:27 auth.db
--rw-r--r-- 1 app  app  225280 Nov 23 16:27 console-demo.db
-drwxr-xr-x 2 app  app    4096 Nov 23 16:27 logs
-drwxr-xr-x 2 app  app    4096 Nov 23 16:27 mail
+drwxr-xr-x 4 app  app    4096 Dec  4 11:42 .
+drwxr-xr-x 1 root root   4096 Dec  4 11:43 ..
+-rw-r--r-- 1 app  app   24576 Dec  4 11:42 auth.db
+-rw-r--r-- 1 app  app  225280 Dec  4 11:42 console-demo.db
+drwxr-xr-x 2 app  app    4096 Dec  4 11:42 logs
+drwxr-xr-x 2 app  app    4096 Dec  4 11:42 mail
 $ manage_accounts list
+time="2026-12-04T12:43:01+01:00" level=warning msg="volume \"secure-ioc-evidenze-data\" carries the compose label \"ioc-data\" but does not match the compose file (using \"secure-ioc-evidenze-v12-data\"); it is left untouched — remove it manually if it is no longer needed"
  Container secure-ioc-evidenze-setup-run-<id> Creating 
  Container secure-ioc-evidenze-setup-run-<id> Created 
 USER ID              RUOLO     ATTIVO  FALLITI  BLOCCATO FINO A            ULTIMO ACCESSO             NOME
@@ -95,7 +73,7 @@ OP-GRIGNONE          OPERATOR  si      0        -                          -    
 
 Controlli:
   [OK] A. senza terminale setup si rifiuta e il volume resta vuoto
-  [OK] B. account AN-PRESOLANA e OP-GRIGNONE creati dal setup
+  [NO] B. account AN-PRESOLANA e OP-GRIGNONE creati dal setup
   [NO] B. il secondo setup non modifica nulla
   [OK] C. console-demo.db, auth.db, logs e mail presenti
   [OK] C. due account attivi con nome

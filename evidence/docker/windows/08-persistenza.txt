@@ -1,5 +1,5 @@
 08 Persistenza dopo down e up, riavvio del gateway
-Raccolto: 2026-11-23T16:46:13+00:00 (UTC)
+Raccolto: 2026-12-04T12:00:40+00:00 (UTC)
 Comandi:
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml --profile console down
   docker compose -p secure-ioc-evidenze -f compose.yaml -f compose.evidenze.yaml --profile console up -d
@@ -8,26 +8,27 @@ Comandi:
 --- prima
   righe per tabella: blocklist_entries 4, decision_plans 7, exception_entries 2, operator_accounts 2, plan_approvals 5, received_messages 8, request_emails 7, validation_requests 7
   richieste: REQ-0001 CLOSED v2, REQ-0002 CLOSED v2, REQ-0003 AWAITING_RESPONSE v1, REQ-0004 AWAITING_RESPONSE v1, REQ-0005 AWAITING_RESPONSE v1, REQ-0006 SENT v1, REQ-0007 CLOSED v2
-  file in /data/logs e /data/mail: 8 (impronta SHA-256 dell'elenco con gli hash: e503b932039f900b)
+  file in /data/logs e /data/mail: 8 (impronta SHA-256 dell'elenco con gli hash: c8eeca77cbf89dcc)
+time="2026-12-04T13:00:40+01:00" level=warning msg="volume \"secure-ioc-evidenze-data\" carries the compose label \"ioc-data\" but does not match the compose file (using \"secure-ioc-evidenze-v12-data\"); it is left untouched — remove it manually if it is no longer needed"
  Container secure-ioc-evidenze-setup-run-<id> Creating 
  Container secure-ioc-evidenze-setup-run-<id> Created 
 USER ID              RUOLO     ATTIVO  FALLITI  BLOCCATO FINO A            ULTIMO ACCESSO             NOME
-AN-PRESOLANA         ANALYST   si      0        -                          2026-11-23T16:35:05+00:00  Giulia Presolana
-OP-GRIGNONE          OPERATOR  si      0        -                          2026-11-23T16:33:36+00:00  Carlo Grignone
+AN-PRESOLANA         ANALYST   si      0        -                          2026-12-04T11:49:39+00:00  Giulia Presolana
+OP-GRIGNONE          OPERATOR  si      0        -                          2026-12-04T11:45:57+00:00  Carlo Grignone
 
 $ down
- Container secure-ioc-evidenze-simulator-1 Stopping 
  Container secure-ioc-evidenze-analyst-1 Stopping 
+ Container secure-ioc-evidenze-simulator-1 Stopping 
  Container secure-ioc-evidenze-operator-1 Stopping 
  Container secure-ioc-evidenze-analyst-1 Stopped 
  Container secure-ioc-evidenze-analyst-1 Removing 
- Container secure-ioc-evidenze-operator-1 Stopped 
- Container secure-ioc-evidenze-operator-1 Removing 
  Container secure-ioc-evidenze-simulator-1 Stopped 
  Container secure-ioc-evidenze-simulator-1 Removing 
- Container secure-ioc-evidenze-operator-1 Removed 
- Container secure-ioc-evidenze-simulator-1 Removed 
+ Container secure-ioc-evidenze-operator-1 Stopped 
+ Container secure-ioc-evidenze-operator-1 Removing 
  Container secure-ioc-evidenze-analyst-1 Removed 
+ Container secure-ioc-evidenze-simulator-1 Removed 
+ Container secure-ioc-evidenze-operator-1 Removed 
  Container secure-ioc-evidenze-gateway-1 Stopping 
  Container secure-ioc-evidenze-gateway-1 Stopped 
  Container secure-ioc-evidenze-gateway-1 Removing 
@@ -37,9 +38,8 @@ $ down
 container del progetto dopo down: nessuno
 
 $ up -d
+time="2026-12-04T13:00:46+01:00" level=warning msg="volume \"secure-ioc-evidenze-data\" carries the compose label \"ioc-data\" but does not match the compose file (using \"secure-ioc-evidenze-v12-data\"); it is left untouched — remove it manually if it is no longer needed"
  Network secure-ioc-evidenze_default Creating 
- Network secure-ioc-evidenze_default Creating 
- Network secure-ioc-evidenze_default Created 
  Network secure-ioc-evidenze_default Created 
  Container secure-ioc-evidenze-gateway-1 Creating 
  Container secure-ioc-evidenze-gateway-1 Created 
@@ -51,23 +51,24 @@ $ up -d
  Container secure-ioc-evidenze-simulator-1 Created 
  Container secure-ioc-evidenze-gateway-1 Starting 
  Container secure-ioc-evidenze-gateway-1 Started 
- Container secure-ioc-evidenze-operator-1 Starting 
  Container secure-ioc-evidenze-simulator-1 Starting 
+ Container secure-ioc-evidenze-operator-1 Starting 
  Container secure-ioc-evidenze-analyst-1 Starting 
- Container secure-ioc-evidenze-operator-1 Started 
  Container secure-ioc-evidenze-simulator-1 Started 
+ Container secure-ioc-evidenze-operator-1 Started 
  Container secure-ioc-evidenze-analyst-1 Started 
 GET /login: analyst 200, operator 200, simulator 200
 
 --- dopo
   righe per tabella: blocklist_entries 4, decision_plans 7, exception_entries 2, operator_accounts 2, plan_approvals 5, received_messages 8, request_emails 7, validation_requests 7
   richieste: REQ-0001 CLOSED v2, REQ-0002 CLOSED v2, REQ-0003 AWAITING_RESPONSE v1, REQ-0004 AWAITING_RESPONSE v1, REQ-0005 AWAITING_RESPONSE v1, REQ-0006 SENT v1, REQ-0007 CLOSED v2
-  file in /data/logs e /data/mail: 8 (impronta SHA-256 dell'elenco con gli hash: e503b932039f900b)
+  file in /data/logs e /data/mail: 8 (impronta SHA-256 dell'elenco con gli hash: c8eeca77cbf89dcc)
+time="2026-12-04T13:00:49+01:00" level=warning msg="volume \"secure-ioc-evidenze-data\" carries the compose label \"ioc-data\" but does not match the compose file (using \"secure-ioc-evidenze-v12-data\"); it is left untouched — remove it manually if it is no longer needed"
  Container secure-ioc-evidenze-setup-run-<id> Creating 
  Container secure-ioc-evidenze-setup-run-<id> Created 
 USER ID              RUOLO     ATTIVO  FALLITI  BLOCCATO FINO A            ULTIMO ACCESSO             NOME
-AN-PRESOLANA         ANALYST   si      0        -                          2026-11-23T16:35:05+00:00  Giulia Presolana
-OP-GRIGNONE          OPERATOR  si      0        -                          2026-11-23T16:33:36+00:00  Carlo Grignone
+AN-PRESOLANA         ANALYST   si      0        -                          2026-12-04T11:49:39+00:00  Giulia Presolana
+OP-GRIGNONE          OPERATOR  si      0        -                          2026-12-04T11:45:57+00:00  Carlo Grignone
 
 --- controlli HTTP dopo il riavvio (ultima riga)
 == docker: 61/61 OK
@@ -76,11 +77,11 @@ $ restart gateway
  Container secure-ioc-evidenze-gateway-1 Restarting 
  Container secure-ioc-evidenze-gateway-1 Started 
  Container secure-ioc-evidenze-simulator-1 Restarting 
- Container secure-ioc-evidenze-analyst-1 Restarting 
  Container secure-ioc-evidenze-operator-1 Restarting 
- Container secure-ioc-evidenze-simulator-1 Started 
+ Container secure-ioc-evidenze-analyst-1 Restarting 
  Container secure-ioc-evidenze-operator-1 Started 
  Container secure-ioc-evidenze-analyst-1 Started 
+ Container secure-ioc-evidenze-simulator-1 Started 
 8801 -> 200
 8802 -> 200
 8803 -> 200
