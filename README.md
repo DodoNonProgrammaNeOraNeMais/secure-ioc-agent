@@ -28,7 +28,7 @@ Il modello è trattato come non affidabile. I controlli che contano stanno nel s
 
 ## Video dimostrativo
 
-[![Video dimostrativo: avvio con Docker e ciclo completo](https://img.youtube.com/vi/-kmk-3Da5Cs/hqdefault.jpg)](https://youtu.be/-kmk-3Da5Cs)
+[![Video dimostrativo: avvio con Docker e ciclo completo](https://img.youtube.com/vi/V3hepp7P5NM/hqdefault.jpg)](https://youtu.be/V3hepp7P5NM)
 
 Il video mostra due casi:
 
