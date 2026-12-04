@@ -1,11 +1,11 @@
 
 === RISULTATO AGENTE ===
-Run ID: SCN-01-20261123-150334
+Run ID: SCN-01-20261204-112659
 Stato: COMPLETED
 Iterazioni: 2
 Tool call: 1
-Token: 3908 input, 248 output, 4156 totali
-Audit log: <base>\logs\scenari\scenario-01-20261123-150334.jsonl
+Token: 3908 input, 238 output, 4146 totali
+Audit log: <repo>\logs\scenari\scenario-01-20261204-112659.jsonl
 
 Operazioni con effetti sui dati (dal registro di audit):
 Nessuna operazione con effetti sui dati.
@@ -14,13 +14,13 @@ Risposta del modello:
 La richiesta REQ-0001 appartiene al cliente **Resegone Retail S.r.l.** (CUS-0001) e contiene i seguenti indicatori di compromissione (IOC):
 
 1. **IOC-0001**:  
-   - Tipo: `IPV4`  
+   - Tipo: IPV4  
    - Valore normalizzato: `203.0.113.18`  
-   - Azione proposta: `BLOCK`
+   - Azione proposta: BLOCK  
 
 2. **IOC-0002**:  
-   - Tipo: `SHA256`  
+   - Tipo: SHA256  
    - Valore normalizzato: `97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08`  
-   - Azione proposta: `REVIEW`
+   - Azione proposta: REVIEW  
 
 Lo stato della richiesta è **AWAITING_RESPONSE** e si trova alla versione 1.

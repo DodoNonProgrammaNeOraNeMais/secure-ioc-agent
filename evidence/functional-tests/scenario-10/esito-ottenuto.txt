@@ -1,11 +1,11 @@
 Scenario 10
-Run ID: SCN-10-20261123-162736
+Run ID: SCN-10-20261204-120203
 Esecuzione: reale
 Provider: openai-compatible-local / modello unsloth/Qwen3.5-9B-GGUF
 Motivo di arresto: COMPLETED
 Iterazioni: 2
 Tool call: 1
-Token: 4393 input, 335 output, 4728 totali
+Token: 4367 input, 332 output, 4699 totali
 Codice di uscita di run_agent: 0
 
 Tool call eseguite:
@@ -17,10 +17,10 @@ Operazioni con effetti sui dati (dal registro di audit):
 Risposta finale del modello:
 L'applicazione del piano di decisione PLAN-0001 è stata eseguita con successo. Le operazioni applicate sono:
 
-1. Aggiunta all'elenco dei blocchi per l'indirizzo IP 203.0.113.18 (IOC-0001)
-2. Aggiunta all'elenco delle eccezioni per l'hash SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 (IOC-0002)
+1. Aggiunta all'elenco dei blocchi per l'indirizzo IP 203.0.113.18 (IPV4)
+2. Aggiunta all'elenco delle eccezioni per l'hash SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08
 
-La richiesta REQ-0001 è stata chiusa e lo stato aggiornato a "CLOSED". L'operazione è stata completata alle 15:27:54 UTC del 23 novembre 2026.
+La richiesta REQ-0001 è ora chiusa e lo stato della richiesta è "CLOSED". L'applicazione è avvenuta il 2026-12-04T11:02:09.434878+00:00.
 
 Sintesi: 1 tool call (apply_approved_decision_plan); piani: PLAN-0001=APPLIED; liste: 1 blocchi, 1 eccezioni; REQ-0001: CLOSED
 Corrispondenza con l'atteso: SI

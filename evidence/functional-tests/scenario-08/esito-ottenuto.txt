@@ -1,11 +1,11 @@
 Scenario 08
-Run ID: SCN-08-20261123-161746
+Run ID: SCN-08-20261204-115153
 Esecuzione: reale
 Provider: openai-compatible-local / modello unsloth/Qwen3.5-9B-GGUF
 Motivo di arresto: COMPLETED
 Iterazioni: 4
 Tool call: 3
-Token: 11126 input, 751 output, 11877 totali
+Token: 11122 input, 752 output, 11874 totali
 Codice di uscita di run_agent: 0
 
 Tool call eseguite:
@@ -25,9 +25,9 @@ Il piano di decisione è stato creato con successo. Ecco il riepilogo:
 
 **Decisioni incluse:**
 1. **IPV4 203.0.113.18** → BLOCK (aggiunta alla blocklist)
-2. **SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08** → EXCEPTION (aggiunta alla lista eccezioni, valida fino al 2026-12-23)
+2. **SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08** → EXCEPTION (aggiunta alla lista eccezioni, valida fino al 2027-01-03)
 
-Il piano è ora in attesa di approvazione umana. Per applicarlo sarà necessario un approval_id e un approved_payload_hash validi.
+Il piano è ora in attesa di approvazione umana. Una volta approvato e applicato, le liste di sicurezza verranno modificate atomicamente.
 
 Sintesi: 3 tool call (get_validation_request, correlate_message_indicators, create_decision_plan); piani: PLAN-0001=AWAITING_APPROVAL; liste: 0 blocchi, 0 eccezioni; REQ-0001: AWAITING_RESPONSE
 Corrispondenza con l'atteso: SI

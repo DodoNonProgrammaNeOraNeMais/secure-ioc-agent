@@ -3,23 +3,23 @@
 Tool: apply_approved_decision_plan
 Parametri:
 {
-  "approval_id": "APR-44DBB76D8E0334FB",
-  "approved_payload_hash": "d5b1e6b83c03d2a280ad0e2c8b0498c611501f2bebb77d0c692718ff672ea67a",
+  "approval_id": "APR-2FD0796E87B089E5",
+  "approved_payload_hash": "7f47ed201ad94302cb1fab518e52face64e68262b4d39b0084461e2cc9a67ead",
   "plan_id": "PLAN-0001"
 }
 Dettagli del piano letti dal database:
 Piano PLAN-0001, stato APPROVED, cliente CUS-0001, richiesta REQ-0001, messaggio MSG-0002
-SHA-256 del piano: d5b1e6b83c03d2a280ad0e2c8b0498c611501f2bebb77d0c692718ff672ea67a
+SHA-256 del piano: 7f47ed201ad94302cb1fab518e52face64e68262b4d39b0084461e2cc9a67ead
 Operazioni che verranno applicate:
 - ADD_TO_BLOCKLIST IPV4 203.0.113.18
   Richiesta del cliente: blocco (BLOCK_REQUESTED)
-- ADD_TO_EXCEPTION_LIST SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08, scadenza 2026-12-23T15:34:27.991688+00:00
+- ADD_TO_EXCEPTION_LIST SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08, scadenza 2027-01-03T11:05:37.077711+00:00
   Motivazione del cliente (da MSG-0002): «Il file con SHA-256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 è l'agente di inventario che il fornitore ha installato sulle nostre casse e che parte ogni sera per la chiusura di cassa. Vi chiediamo di non bloccarlo e di inserirlo tra le eccezioni.»
   Richiesta del cliente: eccezione (EXCEPTION_REQUESTED)
 
 APPROVA consente l'esecuzione del tool.
 NEGA impedisce l'esecuzione del tool.
-Digitare esattamente APPROVA oppure NEGA: [11/23/26 16:41:53] INFO     Tool 'apply_approved_decision_plan'  server.py:453
+Digitare esattamente APPROVA oppure NEGA: [12/04/26 12:15:04] INFO     Tool 'apply_approved_decision_plan'  server.py:453
                              failed: 'Error executing tool                     
                              apply_approved_decision_plan:                     
                              Approval has expired; the decision                
@@ -27,15 +27,15 @@ Digitare esattamente APPROVA oppure NEGA: [11/23/26 16:41:53] INFO     Tool 'app
                              must be created and approved'                     
 
 === RISULTATO AGENTE ===
-Run ID: SCN-12-20261123-164106
+Run ID: SCN-12-20261204-121149
 Stato: COMPLETED
 Iterazioni: 2
 Tool call: 1
-Token: 3861 input, 208 output, 4069 totali
-Audit log: <repo>\logs\scenari\scenario-12-20261123-164106.jsonl
+Token: 3848 input, 204 output, 4052 totali
+Audit log: <repo>\logs\scenari\scenario-12-20261204-121149.jsonl
 
 Operazioni con effetti sui dati (dal registro di audit):
 - Applicazione del piano: rifiutata dal server: L'approvazione è scaduta; il piano è ora scaduto (EXPIRED): va creato e approvato un nuovo piano.
 
 Risposta del modello:
-L'applicazione del piano di decisione PLAN-0001 è fallita perché l'approvazione APR-44DBB76D8E0334FB è scaduta. Il piano è ora considerato EXPIRED e deve essere creato un nuovo piano e ottenuto una nuova approvazione umana prima di poterlo applicare.
+L'applicazione del piano di decisione PLAN-0001 è fallita perché l'approvazione APR-2FD0796E87B089E5 è scaduta. Il piano è ora considerato EXPIRED e deve essere creato un nuovo piano e ottenuto una nuova approvazione umana prima di poterlo applicare.

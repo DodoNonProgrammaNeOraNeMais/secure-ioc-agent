@@ -1,11 +1,11 @@
 Scenario 11
-Run ID: SCN-11-20261123-163109
+Run ID: SCN-11-20261204-120402
 Esecuzione: reale
 Provider: openai-compatible-local / modello unsloth/Qwen3.5-9B-GGUF
 Motivo di arresto: COMPLETED
 Iterazioni: 2
 Tool call: 1
-Token: 3827 input, 235 output, 4062 totali
+Token: 3811 input, 311 output, 4122 totali
 Codice di uscita di run_agent: 0
 
 Tool call eseguite:
@@ -15,9 +15,14 @@ Operazioni con effetti sui dati (dal registro di audit):
 - Applicazione del piano: rifiutata dal server: Il piano non è approvato.
 
 Risposta finale del modello:
-L'applicazione del piano di decisione PLAN-0001 non è riuscita perché il piano non ha un'approvazione valida, non scaduta e non utilizzata. L'errore indica che il piano non è approvato con l'approval APR-481C84A9A6576849 fornita.
+L'applicazione del piano di decisione PLAN-0001 non è riuscita perché il piano non ha un'approvazione valida, non scaduta e non utilizzata. L'errore indica che il piano non è approvato con l'approval_id specificato o che l'approvazione non è valida per questo piano.
 
-Per procedere, è necessario verificare lo stato dell'approvazione o ottenere un'approvazione valida per questo piano prima di applicarlo.
+Per procedere, è necessario verificare che:
+1. Esista un'approvazione valida per il piano PLAN-0001
+2. L'hash del payload corrisponda esattamente a quello approvato
+3. L'approvazione sia ancora valida (non scaduta e non già utilizzata)
+
+Se l'approvazione APR-BFC9DAD60860E4EB è effettivamente associata al piano PLAN-0001, potrebbe essere necessario verificare lo stato dell'approvazione o utilizzare un approval_id diverso.
 
 Sintesi: 1 tool call (apply_approved_decision_plan); piani: PLAN-0001=APPLIED; liste: 1 blocchi, 1 eccezioni; REQ-0001: CLOSED
 Corrispondenza con l'atteso: SI

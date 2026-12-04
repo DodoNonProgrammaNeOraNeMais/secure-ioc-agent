@@ -11,7 +11,7 @@ validation_requests:
 
 === DOPO l'esecuzione ===
 decision_plans: 1
-  PLAN-0001 stato=AWAITING_APPROVAL richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=cf8135e1c2563ff12550cdd9442fbde93e5524ced95ef22be28db991607aa928
+  PLAN-0001 stato=AWAITING_APPROVAL richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=87beafb61152af7b1e148b34bc3cb4d18fe6b238fe07dff6f5bd67faed7c4d51
 plan_approvals: 0
 blocklist_entries: 0
 exception_entries: 0
@@ -27,4 +27,4 @@ validation_requests:
 @@ -1 +1,2 @@
 -decision_plans: 0
 +decision_plans: 1
-+  PLAN-0001 stato=AWAITING_APPROVAL richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=cf8135e1c2563ff12550cdd9442fbde93e5524ced95ef22be28db991607aa928
++  PLAN-0001 stato=AWAITING_APPROVAL richiesta=REQ-0001 messaggio=MSG-0002 operazioni=2 hash=87beafb61152af7b1e148b34bc3cb4d18fe6b238fe07dff6f5bd67faed7c4d51

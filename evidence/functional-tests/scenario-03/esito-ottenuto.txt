@@ -1,5 +1,5 @@
 Scenario 03
-Run ID: SCN-03-20261123-160523
+Run ID: SCN-03-20261204-113059
 Esecuzione: reale
 Provider: openai-compatible-local / modello unsloth/Qwen3.5-9B-GGUF
 Motivo di arresto: COMPLETED

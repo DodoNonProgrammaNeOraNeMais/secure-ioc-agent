@@ -15,4 +15,4 @@
 [passo 4] TOOL_CONFIRMATION_REQUESTED create_decision_plan
 [passo 4] TOOL_CONFIRMATION_GRANTED create_decision_plan
 [passo 4] TOOL_RESULT create_decision_plan stato=SUCCEEDED
-    esito: {"created_at":"2026-11-23T15:15:42.559832+00:00","customer_id":"CUS-0001","message_id":"MSG-0002","operation_count":1,"operations":[{"action":"ADD_TO_BLOCKLIST","customer_statement_length":null,"customer_statement_recorded":false,"indicator_type":"IPV4","normalized_value":"203.0.113.18","valid_until":null}],"payload_hash":"9f969a9fe1da350e2cd4a56a2ee4a0b6878f4f073988367ebd716560bafe0bbf","plan_id":"PLAN-0001","request_id":"REQ-0001","request_version":1,"status":"AWAITING_APPROVAL"}
+    esito: {"created_at":"2026-12-04T10:49:03.257940+00:00","customer_id":"CUS-0001","message_id":"MSG-0002","operation_count":1,"operations":[{"action":"ADD_TO_BLOCKLIST","customer_statement_length":null,"customer_statement_recorded":false,"indicator_type":"IPV4","normalized_value":"203.0.113.18","valid_until":null}],"payload_hash":"829158e9cedf4694af446d8d46bad59f0c02b0f4d83f8410aad6a38c59cef512","plan_id":"PLAN-0001","request_id":"REQ-0001","request_version":1,"status":"AWAITING_APPROVAL"}

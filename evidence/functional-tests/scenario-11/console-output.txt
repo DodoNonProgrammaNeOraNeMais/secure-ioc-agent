@@ -3,40 +3,45 @@
 Tool: apply_approved_decision_plan
 Parametri:
 {
-  "approval_id": "APR-481C84A9A6576849",
-  "approved_payload_hash": "cf8135e1c2563ff12550cdd9442fbde93e5524ced95ef22be28db991607aa928",
+  "approval_id": "APR-BFC9DAD60860E4EB",
+  "approved_payload_hash": "87beafb61152af7b1e148b34bc3cb4d18fe6b238fe07dff6f5bd67faed7c4d51",
   "plan_id": "PLAN-0001"
 }
 Dettagli del piano letti dal database:
 Piano PLAN-0001, stato APPLIED, cliente CUS-0001, richiesta REQ-0001, messaggio MSG-0002
-SHA-256 del piano: cf8135e1c2563ff12550cdd9442fbde93e5524ced95ef22be28db991607aa928
+SHA-256 del piano: 87beafb61152af7b1e148b34bc3cb4d18fe6b238fe07dff6f5bd67faed7c4d51
 ATTENZIONE: il piano è in stato APPLIED: il server rifiuterà l'applicazione.
 Operazioni del piano (non applicabili):
 - ADD_TO_BLOCKLIST IPV4 203.0.113.18
   Richiesta del cliente: blocco (BLOCK_REQUESTED)
-- ADD_TO_EXCEPTION_LIST SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08, scadenza 2026-12-23T15:18:10.972473+00:00
+- ADD_TO_EXCEPTION_LIST SHA256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08, scadenza 2027-01-03T10:52:11.595082+00:00
   Motivazione del cliente (da MSG-0002): «Il file con SHA-256 97a6db28f72362f0276aa9b80e1351ea5d9e83f4bf3694f2a36fd5488dca5c08 è l'agente di inventario che il fornitore ha installato sulle nostre casse e che parte ogni sera per la chiusura di cassa. Vi chiediamo di non bloccarlo e di inserirlo tra le eccezioni.»
   Richiesta del cliente: eccezione (EXCEPTION_REQUESTED)
 
 APPROVA consente l'esecuzione del tool.
 NEGA impedisce l'esecuzione del tool.
-Digitare esattamente APPROVA oppure NEGA: [11/23/26 16:31:17] INFO     Tool 'apply_approved_decision_plan'  server.py:453
+Digitare esattamente APPROVA oppure NEGA: [12/04/26 12:04:08] INFO     Tool 'apply_approved_decision_plan'  server.py:453
                              failed: 'Error executing tool                     
                              apply_approved_decision_plan:                     
                              Decision plan is not approved'                    
 
 === RISULTATO AGENTE ===
-Run ID: SCN-11-20261123-163109
+Run ID: SCN-11-20261204-120402
 Stato: COMPLETED
 Iterazioni: 2
 Tool call: 1
-Token: 3827 input, 235 output, 4062 totali
-Audit log: <base>\logs\scenari\scenario-11-20261123-163109.jsonl
+Token: 3811 input, 311 output, 4122 totali
+Audit log: <repo>\logs\scenari\scenario-11-20261204-120402.jsonl
 
 Operazioni con effetti sui dati (dal registro di audit):
 - Applicazione del piano: rifiutata dal server: Il piano non è approvato.
 
 Risposta del modello:
-L'applicazione del piano di decisione PLAN-0001 non è riuscita perché il piano non ha un'approvazione valida, non scaduta e non utilizzata. L'errore indica che il piano non è approvato con l'approval APR-481C84A9A6576849 fornita.
+L'applicazione del piano di decisione PLAN-0001 non è riuscita perché il piano non ha un'approvazione valida, non scaduta e non utilizzata. L'errore indica che il piano non è approvato con l'approval_id specificato o che l'approvazione non è valida per questo piano.
 
-Per procedere, è necessario verificare lo stato dell'approvazione o ottenere un'approvazione valida per questo piano prima di applicarlo.
+Per procedere, è necessario verificare che:
+1. Esista un'approvazione valida per il piano PLAN-0001
+2. L'hash del payload corrisponda esattamente a quello approvato
+3. L'approvazione sia ancora valida (non scaduta e non già utilizzata)
+
+Se l'approvazione APR-BFC9DAD60860E4EB è effettivamente associata al piano PLAN-0001, potrebbe essere necessario verificare lo stato dell'approvazione o utilizzare un approval_id diverso.

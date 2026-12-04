@@ -30,12 +30,12 @@ APPROVA consente l'esecuzione del tool.
 NEGA impedisce l'esecuzione del tool.
 Digitare esattamente APPROVA oppure NEGA: 
 === RISULTATO AGENTE ===
-Run ID: SCN-09-20261123-162036
+Run ID: SCN-09-20261204-115327
 Stato: COMPLETED
 Iterazioni: 4
 Tool call: 3
 Token: 10469 input, 783 output, 11252 totali
-Audit log: <repo>\logs\scenari\scenario-09-20261123-162036.jsonl
+Audit log: <base>\logs\scenari\scenario-09-20261204-115327.jsonl
 
 Operazioni con effetti sui dati (dal registro di audit):
 - Creazione del piano: negata nel terminale (NEGA): nessuna modifica.
