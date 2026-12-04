@@ -17,13 +17,13 @@ from secure_ioc_agent.backend.approval_service import (
 from secure_ioc_agent.backend.database import begin_immediate_transaction
 from secure_ioc_agent.backend.plan_application_service import (
     AppliedOperationDetails,
-    PlanApplicationError,
     PlanApplicationResult,
-    retire_stale_plan,
 )
 from secure_ioc_agent.backend.plan_application_service import (
     apply_approved_decision_plan as apply_backend_decision_plan,
 )
+from secure_ioc_agent.backend.plan_operations import PlanApplicationError
+from secure_ioc_agent.backend.plan_retirement import retire_stale_plan
 from secure_ioc_agent.checks import require_sha256_hex
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
 from secure_ioc_agent.mcp_server.input_limits import (

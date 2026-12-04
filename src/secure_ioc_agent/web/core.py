@@ -17,11 +17,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.console_audit import ConsoleAuditLog
 from secure_ioc_agent.audit.jsonl_logger import AuditLoggingError
-from secure_ioc_agent.backend.account_service import SESSION_IDLE_TIMEOUT
 from secure_ioc_agent.backend.operator_accounts import (
     AccountRole,
     ConsoleKind,
 )
+from secure_ioc_agent.backend.session_service import SESSION_IDLE_TIMEOUT
 from secure_ioc_agent.harness.console_text import (
     normalize_line_endings,
     printable_for_console,

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from secure_ioc_agent.backend.message_eligibility import MessageEligibilityError
-from secure_ioc_agent.backend.plan_application_service import PlanApplicationError
+from secure_ioc_agent.backend.plan_operations import PlanApplicationError
 from secure_ioc_agent.cli.agent_outcome import (
     NO_WRITES_LINE,
     UNREADABLE_AUDIT_LINE,

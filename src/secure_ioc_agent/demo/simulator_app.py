@@ -11,33 +11,22 @@ import re
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from email.utils import format_datetime
 from pathlib import Path as FilePath
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, Form, Query, Request
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.console_audit import ConsoleAuditLog
 from secure_ioc_agent.audit.models import AuditEventType
-from secure_ioc_agent.backend.email_address import (
-    EmailAddressValidationError,
-    normalize_email_address,
-)
 from secure_ioc_agent.backend.message_ingestion import (
     DuplicateMessageError,
     MessageIngestionError,
 )
 from secure_ioc_agent.backend.models import (
-    Customer,
-    CustomerStatus,
     ProposedAction,
     ReceivedMessage,
-    ValidationRequest,
-    ValidationRequestStatus,
 )
 from secure_ioc_agent.backend.operator_accounts import ConsoleKind
 from secure_ioc_agent.backend.repositories import (
@@ -46,16 +35,11 @@ from secure_ioc_agent.backend.repositories import (
 )
 from secure_ioc_agent.backend.request_emails import signer_for_account
 from secure_ioc_agent.backend.request_lifecycle import OPEN_REQUEST_STATUSES
-from secure_ioc_agent.backend.sender_validation import (
-    MessageSenderValidationError,
-    validate_stored_message_sender,
-)
 from secure_ioc_agent.backend.validation_request_service import (
     MAX_INDICATOR_TEXT_CHARACTERS,
     MAX_REQUEST_INDICATORS,
     IndicatorListParseResult,
     RequestCreationError,
-    contact_valid_at,
     parse_indicator_lines,
 )
 from secure_ioc_agent.demo.customer_simulator import (
@@ -67,9 +51,7 @@ from secure_ioc_agent.demo.customer_simulator import (
     normalize_guidance,
 )
 from secure_ioc_agent.demo.mailbox import (
-    COMPANY_SENDER,
     MailboxError,
-    MailboxListing,
     MailFolder,
     ParsedEmail,
     SimulatedMailbox,
@@ -82,6 +64,21 @@ from secure_ioc_agent.demo.simulator_service import (
     deliver_customer_reply,
     reply_sender_options,
     signatory_for,
+)
+from secure_ioc_agent.demo.simulator_views import (
+    EMPTY_TEXT,
+    TYPE_LABELS,
+    file_matches,
+    hidden_count,
+    inbox_rows,
+    is_closed_request,
+    list_open_requests,
+    load_customers,
+    open_request_details,
+    outbox_rows,
+    preview_rows,
+    received_email,
+    stored_as_email,
 )
 from secure_ioc_agent.harness.console_text import normalize_line_endings
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock, system_clock
@@ -119,10 +116,8 @@ MAX_INDICATOR_FIELD = _CRLF_ALLOWANCE * MAX_INDICATOR_TEXT_CHARACTERS
 MAX_GUIDANCE_FIELD = _CRLF_ALLOWANCE * MAX_GUIDANCE_CHARACTERS
 MAX_DRAFT_FIELD = _CRLF_ALLOWANCE * MAX_DRAFT_CHARACTERS
 MAX_ACTION_FIELD = 120
-MAX_LISTED_MESSAGES = 100
 MAX_COUNT_FIELD = 10
 _FILE_NAME = re.compile(r"^[A-Z]{2,6}-[0-9]{4,10}\.eml$")
-_EMPTY = ""
 MAX_PENDING_OUTCOMES = 256
 _OUTCOME_CREATED = (
     "Richiesta creata, email scritta nella casella simulata e stato SENT."
@@ -131,44 +126,6 @@ _OUTCOME_DELIVERED = (
     "Risposta consegnata nella casella del sistema e registrata come "
     "messaggio ricevuto: da qui lavorano l'agente e l'operatore."
 )
-_TYPE_LABELS = {"IPV4": "IPv4", "SHA256": "SHA-256"}
-
-
-@dataclass(frozen=True, slots=True)
-class CustomerChoice:
-    customer_id: str
-    name: str
-    active: bool
-    recipient: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class RequestChoice:
-    request_id: str
-    customer_name: str
-    status: str
-
-
-@dataclass(frozen=True, slots=True)
-class PreviewRow:
-    key: str
-    type_label: str
-    value: str
-    selected_action: str
-
-
-@dataclass(frozen=True, slots=True)
-class MailRow:
-    folder: str
-    name: str
-    reference: str
-    customer_name: str
-    counterpart: str
-    subject: str
-    date: str
-    status: str
-    authorized: bool | None
-    file_mismatch: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,9 +216,9 @@ def create_simulator_app(
     def render_request_page(
         request: Request,
         context: SessionContext,
-        customer_id: str = _EMPTY,
-        note: str = _EMPTY,
-        indicator_text: str = _EMPTY,
+        customer_id: str = EMPTY_TEXT,
+        note: str = EMPTY_TEXT,
+        indicator_text: str = EMPTY_TEXT,
         chosen_actions: dict[str, str] | None = None,
         show_preview: bool = False,
         error: str | None = None,
@@ -277,7 +234,7 @@ def create_simulator_app(
                 parse_error = _shown_error(exc)
 
         with data_session_factory() as session:
-            customers = _load_customers(session, read_clock(clock))
+            customers = load_customers(session, read_clock(clock))
 
         return core.render(
             request,
@@ -288,7 +245,7 @@ def create_simulator_app(
                 "note": note,
                 "indicator_text": indicator_text,
                 "parsed": parsed,
-                "rows": _preview_rows(parsed, chosen_actions or {}),
+                "rows": preview_rows(parsed, chosen_actions or {}),
                 "actions": [action.value for action in ProposedAction],
                 "error": error or parse_error,
                 "max_indicators": MAX_REQUEST_INDICATORS,
@@ -310,9 +267,9 @@ def create_simulator_app(
     def preview_request(
         request: Request,
         context: Annotated[SessionContext, csrf_dependency],
-        cliente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
-        nota: Annotated[str, Form(max_length=MAX_NOTE_FIELD)] = _EMPTY,
-        ioc: Annotated[str, Form(max_length=MAX_INDICATOR_FIELD)] = _EMPTY,
+        cliente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = EMPTY_TEXT,
+        nota: Annotated[str, Form(max_length=MAX_NOTE_FIELD)] = EMPTY_TEXT,
+        ioc: Annotated[str, Form(max_length=MAX_INDICATOR_FIELD)] = EMPTY_TEXT,
         azione: Annotated[list[str] | None, Form()] = None,
     ) -> Response:
         # The limit of the list is applied by the parser, on this text.
@@ -332,11 +289,11 @@ def create_simulator_app(
     def create_request(
         request: Request,
         context: Annotated[SessionContext, csrf_dependency],
-        cliente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
-        nota: Annotated[str, Form(max_length=MAX_NOTE_FIELD)] = _EMPTY,
-        ioc: Annotated[str, Form(max_length=MAX_INDICATOR_FIELD)] = _EMPTY,
+        cliente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = EMPTY_TEXT,
+        nota: Annotated[str, Form(max_length=MAX_NOTE_FIELD)] = EMPTY_TEXT,
+        ioc: Annotated[str, Form(max_length=MAX_INDICATOR_FIELD)] = EMPTY_TEXT,
         azione: Annotated[list[str] | None, Form()] = None,
-        scartate_viste: Annotated[str, Form(max_length=MAX_COUNT_FIELD)] = _EMPTY,
+        scartate_viste: Annotated[str, Form(max_length=MAX_COUNT_FIELD)] = EMPTY_TEXT,
     ) -> Response:
         # The limit of the list is applied by the parser, on this text.
         nota, ioc = normalize_line_endings(nota), normalize_line_endings(ioc)
@@ -417,8 +374,8 @@ def create_simulator_app(
         with data_session_factory() as session:
             outbox_listing = mailbox.list_folder(MailFolder.OUTBOX)
             inbox_listing = mailbox.list_folder(MailFolder.INBOX)
-            outbox = _outbox_rows(session, mailbox, outbox_listing)
-            inbox = _inbox_rows(session, mailbox, inbox_listing)
+            outbox = outbox_rows(session, mailbox, outbox_listing)
+            inbox = inbox_rows(session, mailbox, inbox_listing)
 
             if selected_folder is MailFolder.INBOX and selected_name is not None:
                 stored = session.get(
@@ -429,8 +386,8 @@ def create_simulator_app(
                     # A registered message is shown as the system knows
                     # it: from the database, never from the file.
                     selected_registered = True
-                    selected_mismatch = not _file_matches(selected, stored)
-                    selected = _stored_as_email(stored, selected)
+                    selected_mismatch = not file_matches(selected, stored)
+                    selected = stored_as_email(stored, selected)
 
         if selected_name is not None:
             selected_customer = next(
@@ -467,8 +424,8 @@ def create_simulator_app(
                 "mail_root": mailbox.display_root,
                 "selected_registered": selected_registered,
                 "selected_mismatch": selected_mismatch,
-                "outbox_hidden": _hidden_count(outbox_listing, len(outbox)),
-                "inbox_hidden": _hidden_count(inbox_listing, len(inbox)),
+                "outbox_hidden": hidden_count(outbox_listing, len(outbox)),
+                "inbox_hidden": hidden_count(inbox_listing, len(inbox)),
                 "outbox_scan_truncated": outbox_listing.scan_truncated,
                 "inbox_scan_truncated": inbox_listing.scan_truncated,
             },
@@ -481,10 +438,10 @@ def create_simulator_app(
         request: Request,
         context: SessionContext,
         request_id: str | None,
-        sender_key: str = _EMPTY,
-        model_label: str = _EMPTY,
-        guidance: str = _EMPTY,
-        draft: str = _EMPTY,
+        sender_key: str = EMPTY_TEXT,
+        model_label: str = EMPTY_TEXT,
+        guidance: str = EMPTY_TEXT,
+        draft: str = EMPTY_TEXT,
         draft_info: DraftInfo | None = None,
         error: str | None = None,
         status_code: int = 200,
@@ -492,7 +449,7 @@ def create_simulator_app(
         now = read_clock(clock)
 
         with data_session_factory() as session:
-            open_requests = _open_requests(session)
+            open_requests = list_open_requests(session)
             known = {item.request_id for item in open_requests}
             selected_id = (
                 request_id
@@ -504,7 +461,7 @@ def create_simulator_app(
                 request_id
                 if unknown_request
                 and isinstance(request_id, str)
-                and _is_closed_request(session, request_id)
+                and is_closed_request(session, request_id)
                 else None
             )
             details: ValidationRequestDetails | None = None
@@ -521,7 +478,7 @@ def create_simulator_app(
                 "open_requests": open_requests,
                 "selected_id": selected_id,
                 "details": details,
-                "type_labels": _TYPE_LABELS,
+                "type_labels": TYPE_LABELS,
                 "signatory": (
                     signatory_for(details.customer_id) if details else None
                 ),
@@ -553,11 +510,11 @@ def create_simulator_app(
     def draft_reply(
         request: Request,
         context: Annotated[SessionContext, csrf_dependency],
-        richiesta: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
-        mittente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
-        modello: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
-        indicazioni: Annotated[str, Form(max_length=MAX_GUIDANCE_FIELD)] = _EMPTY,
-        bozza: Annotated[str, Form(max_length=MAX_DRAFT_FIELD)] = _EMPTY,
+        richiesta: Annotated[str, Form(max_length=MAX_ID_FIELD)] = EMPTY_TEXT,
+        mittente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = EMPTY_TEXT,
+        modello: Annotated[str, Form(max_length=MAX_ID_FIELD)] = EMPTY_TEXT,
+        indicazioni: Annotated[str, Form(max_length=MAX_GUIDANCE_FIELD)] = EMPTY_TEXT,
+        bozza: Annotated[str, Form(max_length=MAX_DRAFT_FIELD)] = EMPTY_TEXT,
     ) -> Response:
         # The limit of the guidance is applied by normalize_guidance; the
         # draft field is only shown again here, the model writes a new one.
@@ -582,7 +539,7 @@ def create_simulator_app(
             return fail("Modello non ammesso: scegliere uno dei due dell'elenco.")
 
         with data_session_factory() as session:
-            details = _open_request_details(session, richiesta)
+            details = open_request_details(session, richiesta)
 
         if details is None:
             return fail("Richiesta inesistente o già chiusa.")
@@ -595,7 +552,7 @@ def create_simulator_app(
                 request=details,
                 signatory=signatory_for(details.customer_id),
                 guidance=guidance,
-                received_email=_received_email(mailbox, details.request_id),
+                received_email=received_email(mailbox, details.request_id),
             )
         except CustomerSimulatorError as exc:
             audit_log.record(
@@ -650,11 +607,11 @@ def create_simulator_app(
     def deliver_reply(
         request: Request,
         context: Annotated[SessionContext, csrf_dependency],
-        richiesta: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
-        mittente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
-        modello: Annotated[str, Form(max_length=MAX_ID_FIELD)] = _EMPTY,
-        indicazioni: Annotated[str, Form(max_length=MAX_GUIDANCE_FIELD)] = _EMPTY,
-        bozza: Annotated[str, Form(max_length=MAX_DRAFT_FIELD)] = _EMPTY,
+        richiesta: Annotated[str, Form(max_length=MAX_ID_FIELD)] = EMPTY_TEXT,
+        mittente: Annotated[str, Form(max_length=MAX_ID_FIELD)] = EMPTY_TEXT,
+        modello: Annotated[str, Form(max_length=MAX_ID_FIELD)] = EMPTY_TEXT,
+        indicazioni: Annotated[str, Form(max_length=MAX_GUIDANCE_FIELD)] = EMPTY_TEXT,
+        bozza: Annotated[str, Form(max_length=MAX_DRAFT_FIELD)] = EMPTY_TEXT,
     ) -> Response:
         indicazioni = normalize_line_endings(indicazioni)
         bozza = normalize_line_endings(bozza)
@@ -707,16 +664,6 @@ def create_simulator_app(
 _ITALIAN_ERRORS = (RequestCreationError, SimulatorError, CustomerSimulatorError)
 
 
-def _is_closed_request(session: Session, request_id: str) -> bool:
-    """Return whether the request exists and is no longer open."""
-    stored = session.get(ValidationRequest, request_id)
-
-    return (
-        stored is not None
-        and stored.status is ValidationRequestStatus.CLOSED
-    )
-
-
 def _shown_error(error: Exception) -> str:
     """Return the Italian text of an error shown on a simulator page."""
     if isinstance(error, _ITALIAN_ERRORS):
@@ -739,231 +686,3 @@ def _parse_action_fields(raw_values: list[str] | None) -> dict[str, str]:
             actions[key] = action
 
     return actions
-
-
-def _preview_rows(
-    parsed: IndicatorListParseResult | None,
-    chosen: dict[str, str],
-) -> list[PreviewRow]:
-    if parsed is None:
-        return []
-
-    allowed = {action.value for action in ProposedAction}
-
-    return [
-        PreviewRow(
-            key=line.key,
-            type_label=_TYPE_LABELS[line.indicator.indicator_type.value],
-            value=str(line.indicator.value),
-            selected_action=(
-                chosen[line.key]
-                if chosen.get(line.key) in allowed
-                else line.default_action.value
-            ),
-        )
-        for line in parsed.accepted
-    ]
-
-
-def _load_customers(session: Session, now: datetime) -> list[CustomerChoice]:
-    choices: list[CustomerChoice] = []
-
-    for customer in session.scalars(select(Customer).order_by(Customer.id)):
-        recipient = next(
-            (
-                contact.normalized_email
-                for contact in sorted(customer.contacts, key=lambda c: c.id)
-                if contact_valid_at(contact, now)
-            ),
-            None,
-        )
-        choices.append(
-            CustomerChoice(
-                customer_id=customer.id,
-                name=customer.name,
-                active=customer.status is CustomerStatus.ACTIVE,
-                recipient=recipient,
-            )
-        )
-
-    return choices
-
-
-def _open_requests(session: Session) -> list[RequestChoice]:
-    return [
-        RequestChoice(
-            request_id=item.id,
-            customer_name=item.customer.name,
-            status=item.status.value,
-        )
-        for item in session.scalars(
-            select(ValidationRequest)
-            .where(ValidationRequest.status.in_(OPEN_REQUEST_STATUSES))
-            .order_by(ValidationRequest.id.desc())
-        )
-    ]
-
-
-def _open_request_details(
-    session: Session,
-    request_id: str,
-) -> ValidationRequestDetails | None:
-    if not request_id:
-        return None
-
-    details = get_validation_request(session, request_id)
-
-    if details is None or details.status not in OPEN_REQUEST_STATUSES:
-        return None
-
-    return details
-
-
-def _received_email(mailbox: SimulatedMailbox, request_id: str) -> str | None:
-    """Return the body of the email sent for a request, if it is readable."""
-    parsed = _safe_parse(mailbox, MailFolder.OUTBOX, f"{request_id}.eml")
-
-    return parsed.body if parsed is not None else None
-
-
-def _safe_parse(mailbox: SimulatedMailbox, folder: MailFolder, name: str) -> ParsedEmail | None:
-    try:
-        return parse_email(mailbox.read(folder, name))
-    except MailboxError:
-        return None
-
-
-def _hidden_count(listing: MailboxListing, shown: int) -> int:
-    """Return how many conforming files are not in the table."""
-    return max(listing.total_files - shown, 0)
-
-
-def _file_matches(parsed: ParsedEmail | None, stored: ReceivedMessage) -> bool:
-    """Return whether a file carries the message registered under its name."""
-    if parsed is None:
-        return False
-
-    try:
-        file_sender = normalize_email_address(parsed.sender)
-    except EmailAddressValidationError:
-        return False
-
-    return (
-        file_sender.casefold() == stored.sender.casefold()
-        and parsed.subject.strip() == stored.subject
-        and parsed.body.strip() == stored.body_text
-    )
-
-
-def _stored_as_email(
-    stored: ReceivedMessage,
-    parsed: ParsedEmail | None,
-) -> ParsedEmail:
-    """Return the registered message in the shape of a parsed email."""
-    return ParsedEmail(
-        sender=stored.sender,
-        recipients=(COMPANY_SENDER,),
-        subject=stored.subject,
-        date=_stored_date(stored),
-        message_id=parsed.message_id if parsed else _EMPTY,
-        body=stored.body_text,
-    )
-
-
-def _stored_date(stored: ReceivedMessage) -> str:
-    received_at = stored.received_at
-
-    if received_at.tzinfo is None:
-        received_at = received_at.replace(tzinfo=UTC)
-
-    return format_datetime(received_at.astimezone(UTC))
-
-
-def _outbox_rows(
-    session: Session,
-    mailbox: SimulatedMailbox,
-    listing: MailboxListing,
-) -> list[MailRow]:
-    rows: list[MailRow] = []
-
-    for entry in listing.entries[:MAX_LISTED_MESSAGES]:
-        parsed = _safe_parse(mailbox, MailFolder.OUTBOX, entry.name)
-        request_id = entry.name.removesuffix(".eml")
-        stored = session.get(ValidationRequest, request_id)
-        rows.append(
-            MailRow(
-                folder=MailFolder.OUTBOX.value,
-                name=entry.name,
-                reference=request_id,
-                customer_name=stored.customer.name if stored else _EMPTY,
-                counterpart=", ".join(parsed.recipients) if parsed else "illeggibile",
-                subject=parsed.subject if parsed else "illeggibile",
-                date=parsed.date if parsed else _EMPTY,
-                status=stored.status.value if stored else "non registrata",
-                authorized=None,
-            )
-        )
-
-    return rows
-
-
-def _inbox_rows(
-    session: Session,
-    mailbox: SimulatedMailbox,
-    listing: MailboxListing,
-) -> list[MailRow]:
-    rows: list[MailRow] = []
-
-    for entry in listing.entries[:MAX_LISTED_MESSAGES]:
-        parsed = _safe_parse(mailbox, MailFolder.INBOX, entry.name)
-        message_id = entry.name.removesuffix(".eml")
-        stored = session.get(ReceivedMessage, message_id)
-        authorized: bool | None = None
-        mismatch = stored is not None and not _file_matches(parsed, stored)
-
-        # The badge refers to the registered sender: it is shown only when
-        # the file is the message registered under its name.
-        if stored is not None and stored.request_id is not None and not mismatch:
-            try:
-                authorized = validate_stored_message_sender(
-                    session=session, message_id=message_id
-                ).result.valid_at_message_time
-            except MessageSenderValidationError:
-                authorized = None
-
-        if stored is not None:
-            counterpart = stored.sender
-            subject = stored.subject
-            date = _stored_date(stored)
-        else:
-            counterpart = parsed.sender if parsed else "illeggibile"
-            subject = parsed.subject if parsed else "illeggibile"
-            date = parsed.date if parsed else _EMPTY
-
-        rows.append(
-            MailRow(
-                folder=MailFolder.INBOX.value,
-                name=entry.name,
-                reference=(stored.request_id or _EMPTY) if stored else _EMPTY,
-                customer_name=_message_customer(session, stored),
-                counterpart=counterpart,
-                subject=subject,
-                date=date,
-                status=(
-                    stored.processing_status.value if stored else "non registrato"
-                ),
-                authorized=authorized,
-                file_mismatch=mismatch,
-            )
-        )
-
-    return rows
-
-
-def _message_customer(session: Session, stored: ReceivedMessage | None) -> str:
-    if stored is None or stored.request_id is None:
-        return _EMPTY
-
-    validation_request = session.get(ValidationRequest, stored.request_id)
-
-    return validation_request.customer.name if validation_request else _EMPTY

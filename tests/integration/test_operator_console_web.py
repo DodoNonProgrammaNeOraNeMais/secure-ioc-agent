@@ -60,13 +60,13 @@ from secure_ioc_agent.backend.operator_accounts import (
     OperatorAccount,
 )
 from secure_ioc_agent.backend.plan_application_service import (
-    PlanApplicationError,
     apply_approved_decision_plan,
 )
 from secure_ioc_agent.backend.plan_approvals import (
     PlanApproval,
     PlanApprovalStatus,
 )
+from secure_ioc_agent.backend.plan_operations import PlanApplicationError
 from secure_ioc_agent.backend.security_lists import BlocklistEntry
 from secure_ioc_agent.cli import run_console
 from secure_ioc_agent.cli.approve_plan import (

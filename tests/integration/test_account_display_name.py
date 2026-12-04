@@ -20,16 +20,18 @@ from console_helpers import (
 )
 from sqlalchemy import inspect
 
+from secure_ioc_agent.backend.account_models import AccountError
 from secure_ioc_agent.backend.account_service import (
-    AccountError,
     create_account,
     list_accounts,
-    normalize_display_name,
-    stored_display_name,
 )
 from secure_ioc_agent.backend.database import (
     create_session_factory,
     create_sqlite_engine,
+)
+from secure_ioc_agent.backend.display_names import (
+    normalize_display_name,
+    stored_display_name,
 )
 from secure_ioc_agent.backend.operator_accounts import (
     ROLE_TITLES,

@@ -43,12 +43,12 @@ from secure_ioc_agent.backend.security_lists import (
     BlocklistEntry,
     ExceptionEntry,
 )
-from secure_ioc_agent.cli.seed_console_demo import (
+from secure_ioc_agent.cli.seed_console_demo import seed_console_demo_database
+from secure_ioc_agent.demo.console_demo_data import (
     DEMO_OPERATOR_ID,
     PLAN_AWAITING_PARTIAL,
     RESEGONE_EMAIL,
     SHA_A,
-    seed_console_demo_database,
 )
 from secure_ioc_agent.ingestion.indicator import Indicator
 from secure_ioc_agent.mcp_server.apply_server import create_apply_server

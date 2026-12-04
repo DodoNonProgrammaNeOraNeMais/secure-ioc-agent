@@ -57,13 +57,13 @@ from secure_ioc_agent.backend.validation_request_service import (
     RequestCreationError,
     parse_indicator_lines,
 )
-from secure_ioc_agent.cli.seed_console_demo import (
+from secure_ioc_agent.cli.seed_console_demo import seed_console_demo_database
+from secure_ioc_agent.demo.console_demo_data import (
     CERVINO_EXPIRED_EMAIL,
     CERVINO_ID,
     GRIGNA_ID,
     RESEGONE_EMAIL,
     RESEGONE_ID,
-    seed_console_demo_database,
 )
 from secure_ioc_agent.demo.mailbox import (
     COMPANY_SENDER,

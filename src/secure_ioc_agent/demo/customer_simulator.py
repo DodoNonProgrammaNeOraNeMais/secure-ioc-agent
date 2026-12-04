@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from secure_ioc_agent.backend.repositories import ValidationRequestDetails
-from secure_ioc_agent.cli.seed_console_demo import DemoSignatory
+from secure_ioc_agent.demo.console_demo_data import DemoSignatory
 from secure_ioc_agent.harness.console_text import normalize_line_endings
 from secure_ioc_agent.ingestion.defang import defang_ipv4
 from secure_ioc_agent.ingestion.indicator import IndicatorType

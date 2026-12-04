@@ -36,11 +36,11 @@ from secure_ioc_agent.backend.request_emails import (
 )
 from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.backend.validation_request_service import parse_indicator_lines
-from secure_ioc_agent.cli.seed_console_demo import (
+from secure_ioc_agent.cli.seed_console_demo import seed_console_demo_database
+from secure_ioc_agent.demo.console_demo_data import (
     DEMO_ANALYSTS,
     RESEGONE_EMAIL,
     RESEGONE_ID,
-    seed_console_demo_database,
 )
 from secure_ioc_agent.demo.mailbox import (
     COMPANY_SENDER,

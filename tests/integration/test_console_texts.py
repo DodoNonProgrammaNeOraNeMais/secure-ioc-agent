@@ -26,10 +26,8 @@ from starlette.testclient import TestClient
 
 from secure_ioc_agent.backend.operator_accounts import ConsoleKind
 from secure_ioc_agent.cli.run_console import build_console_app
-from secure_ioc_agent.cli.seed_console_demo import (
-    PLAN_AWAITING_PARTIAL,
-    seed_console_demo_database,
-)
+from secure_ioc_agent.cli.seed_console_demo import seed_console_demo_database
+from secure_ioc_agent.demo.console_demo_data import PLAN_AWAITING_PARTIAL
 from secure_ioc_agent.web.operator_app import duration_text
 
 SIMULATOR_ORIGIN = "http://127.0.0.1:8803"

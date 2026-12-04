@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
-from secure_ioc_agent.backend.account_service import AccountError
+from secure_ioc_agent.backend.account_models import AccountError
 from secure_ioc_agent.backend.database import (
     create_session_factory,
     create_sqlite_engine,

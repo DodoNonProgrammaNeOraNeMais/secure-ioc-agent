@@ -24,18 +24,20 @@ from console_helpers import (
 )
 
 from secure_ioc_agent.backend import password_hashing
+from secure_ioc_agent.backend.account_models import CredentialOutcome
 from secure_ioc_agent.backend.account_service import (
     MAX_FAILED_ATTEMPTS,
-    CredentialOutcome,
     check_credentials,
-    open_session,
-    session_reference,
 )
 from secure_ioc_agent.backend.operator_accounts import (
     ConsoleKind,
     OperatorAccount,
 )
 from secure_ioc_agent.backend.password_hashing import PasswordRecord
+from secure_ioc_agent.backend.session_service import (
+    open_session,
+    session_reference,
+)
 from secure_ioc_agent.web.auth import ConsoleAuth
 
 THREADS = 16

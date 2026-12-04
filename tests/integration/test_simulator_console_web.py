@@ -45,10 +45,10 @@ from secure_ioc_agent.backend.validation_request_service import (
     parse_indicator_lines,
 )
 from secure_ioc_agent.cli.run_console import build_console_app, parse_arguments
-from secure_ioc_agent.cli.seed_console_demo import (
+from secure_ioc_agent.cli.seed_console_demo import seed_console_demo_database
+from secure_ioc_agent.demo.console_demo_data import (
     DEMO_SIGNATORIES,
     RESEGONE_ID,
-    seed_console_demo_database,
 )
 from secure_ioc_agent.demo.customer_simulator import (
     MAX_GUIDANCE_CHARACTERS,

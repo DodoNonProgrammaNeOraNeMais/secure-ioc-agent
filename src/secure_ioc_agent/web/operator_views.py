@@ -28,10 +28,8 @@ from secure_ioc_agent.backend.models import (
     ReceivedMessage,
     ValidationRequest,
 )
-from secure_ioc_agent.backend.plan_application_service import (
-    is_legacy_plan_payload,
-)
 from secure_ioc_agent.backend.plan_approvals import PlanApproval
+from secure_ioc_agent.backend.plan_operations import is_legacy_plan_payload
 from secure_ioc_agent.checks import as_utc
 from secure_ioc_agent.harness.intent_notices import IntentNotice
 from secure_ioc_agent.ingestion.indicator_extractor import (

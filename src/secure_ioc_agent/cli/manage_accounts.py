@@ -14,13 +14,14 @@ from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session, sessionmaker
 
-from secure_ioc_agent.backend.account_service import (
+from secure_ioc_agent.backend.account_models import (
     AccountError,
     AccountSummary,
+)
+from secure_ioc_agent.backend.account_service import (
     create_account,
     disable_account,
     list_accounts,
-    normalize_display_name,
     unlock_account,
 )
 from secure_ioc_agent.backend.database import (
@@ -28,6 +29,7 @@ from secure_ioc_agent.backend.database import (
     create_session_factory,
     create_sqlite_engine,
 )
+from secure_ioc_agent.backend.display_names import normalize_display_name
 from secure_ioc_agent.backend.operator_accounts import (
     AccountRole,
     create_auth_schema,

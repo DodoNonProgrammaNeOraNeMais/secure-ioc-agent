@@ -35,13 +35,13 @@ from secure_ioc_agent.backend.models import (
     ValidationRequestStatus,
 )
 from secure_ioc_agent.backend.plan_application_service import (
-    PlanApplicationError,
     apply_approved_decision_plan,
 )
 from secure_ioc_agent.backend.plan_approvals import (
     PlanApproval,
     PlanApprovalStatus,
 )
+from secure_ioc_agent.backend.plan_operations import ParsedPlanOperation, PlanApplicationError
 from secure_ioc_agent.backend.security_lists import (
     BlocklistEntry,
     ExceptionEntry,
@@ -635,7 +635,7 @@ def test_rollback_restores_all_state_after_post_consumption_failure(
     def fail_on_second_operation(
         session: Session,
         plan: DecisionPlan,
-        operation: application_service.ParsedPlanOperation,
+        operation: ParsedPlanOperation,
         indicator: IndicatorRecord,
         applied_at: datetime,
     ) -> application_service.AppliedOperationDetails:

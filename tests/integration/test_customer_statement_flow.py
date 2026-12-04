@@ -56,9 +56,11 @@ from secure_ioc_agent.backend.models import (
     ValidationRequestStatus,
 )
 from secure_ioc_agent.backend.plan_application_service import (
+    apply_approved_decision_plan,
+)
+from secure_ioc_agent.backend.plan_operations import (
     LegacyPlanFormatError,
     PlanApplicationError,
-    apply_approved_decision_plan,
 )
 from secure_ioc_agent.backend.security_lists import ExceptionEntry
 from secure_ioc_agent.harness.plan_confirmation_context import (

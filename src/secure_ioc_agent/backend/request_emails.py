@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
-from secure_ioc_agent.backend.account_service import stored_display_name
+from secure_ioc_agent.backend.display_names import stored_display_name
 from secure_ioc_agent.backend.models import RequestEmail
 from secure_ioc_agent.backend.operator_accounts import (
     ROLE_TITLES,

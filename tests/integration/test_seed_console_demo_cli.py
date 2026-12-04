@@ -53,6 +53,11 @@ from secure_ioc_agent.backend.sender_validation import (
 )
 from secure_ioc_agent.checks import as_utc
 from secure_ioc_agent.cli.seed_console_demo import (
+    ConsoleDemoSeedError,
+    _validate_new_database_path,
+    seed_console_demo_database,
+)
+from secure_ioc_agent.demo.console_demo_data import (
     CERVINO_EXPIRED_EMAIL,
     CERVINO_ID,
     DEMO_OPERATOR_ID,
@@ -72,9 +77,6 @@ from secure_ioc_agent.cli.seed_console_demo import (
     SHA_D,
     SHA_E,
     SHA_F,
-    ConsoleDemoSeedError,
-    _validate_new_database_path,
-    seed_console_demo_database,
 )
 
 _HASH_PATTERN = re.compile(r'name="displayed_hash" value="([0-9a-f]{64})"')

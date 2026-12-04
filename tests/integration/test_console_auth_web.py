@@ -23,10 +23,7 @@ from sqlalchemy import select
 from starlette.testclient import TestClient
 
 from secure_ioc_agent.audit.jsonl_logger import AuditLoggingError
-from secure_ioc_agent.backend.account_service import (
-    disable_account,
-    hash_session_token,
-)
+from secure_ioc_agent.backend.account_service import disable_account
 from secure_ioc_agent.backend.database import create_sqlite_engine
 from secure_ioc_agent.backend.operator_accounts import (
     AccountRole,
@@ -34,6 +31,7 @@ from secure_ioc_agent.backend.operator_accounts import (
     ConsoleSession,
 )
 from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.backend.session_service import hash_session_token
 from secure_ioc_agent.cli.run_console import build_console_app, parse_arguments
 from secure_ioc_agent.web.core import LOGIN_ERROR_MESSAGE
 from secure_ioc_agent.web.settings import (

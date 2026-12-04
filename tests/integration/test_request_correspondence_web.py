@@ -21,10 +21,8 @@ from console_helpers import (
 from starlette.testclient import TestClient
 
 from secure_ioc_agent.backend.request_emails import REQUEST_EMAIL_TABLE
-from secure_ioc_agent.cli.seed_console_demo import (
-    RESEGONE_EMAIL,
-    seed_console_demo_database,
-)
+from secure_ioc_agent.cli.seed_console_demo import seed_console_demo_database
+from secure_ioc_agent.demo.console_demo_data import RESEGONE_EMAIL
 from secure_ioc_agent.demo.mailbox import COMPANY_SENDER
 
 

@@ -1,15 +1,11 @@
-"""Console accounts, credential checks and server-side sessions.
+"""Console accounts and credential checks.
 
 Passwords never appear in return values, exceptions or log lines: the
 functions below receive them only to compute or compare a hash.
 """
 
-import hashlib
-import secrets
-import unicodedata
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
-from enum import StrEnum
+from datetime import datetime, timedelta
 from typing import Any, cast
 
 from sqlalchemy import (
@@ -23,8 +19,19 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Session
 
+from secure_ioc_agent.backend.account_models import (
+    ALLOWED_ROLES,
+    AccountError,
+    AccountSummary,
+    CredentialCheck,
+    CredentialOutcome,
+    require_aware,
+)
+from secure_ioc_agent.backend.display_names import (
+    normalize_display_name,
+    stored_display_name,
+)
 from secure_ioc_agent.backend.operator_accounts import (
-    MAX_DISPLAY_NAME_LENGTH,
     AccountRole,
     ConsoleKind,
     ConsoleSession,
@@ -37,190 +44,12 @@ from secure_ioc_agent.backend.password_hashing import (
     hash_new_password,
     verify_password,
 )
+from secure_ioc_agent.backend.session_service import end_account_sessions
 from secure_ioc_agent.checks import as_utc
 from secure_ioc_agent.mcp_server.input_limits import NEW_IDENTIFIER_PATTERN
 
 MAX_FAILED_ATTEMPTS = 5
 LOCK_DURATION = timedelta(minutes=15)
-SESSION_IDLE_TIMEOUT = timedelta(minutes=15)
-SESSION_ABSOLUTE_TIMEOUT = timedelta(hours=8)
-MIN_DISPLAY_NAME_LENGTH = 2
-# Visible letters required in a name, fillers and marks excluded.
-MIN_DISPLAY_NAME_LETTERS = 2
-# Combining marks allowed on one letter: enough for Vietnamese (a letter
-# with two accents), not for a pile of marks that covers nearby text.
-MAX_COMBINING_MARKS_PER_LETTER = 2
-_DISPLAY_NAME_MESSAGE = (
-    f"Display name must be {MIN_DISPLAY_NAME_LENGTH} to "
-    f"{MAX_DISPLAY_NAME_LENGTH} printable characters on one line, "
-    f"with at least {MIN_DISPLAY_NAME_LETTERS} visible letters"
-)
-# Characters that Python counts as printable (several as letters) but
-# that show nothing: Hangul fillers, the blank braille pattern and the
-# combining grapheme joiner. Zero-width and joiner characters are listed
-# too, although isprintable already refuses them (format characters).
-_INVISIBLE_NAME_CHARACTERS = frozenset(
-    {
-        "\u115f",  # HANGUL CHOSEONG FILLER
-        "\u1160",  # HANGUL JUNGSEONG FILLER
-        "\u3164",  # HANGUL FILLER
-        "\uffa0",  # HALFWIDTH HANGUL FILLER
-        "\u2800",  # BRAILLE PATTERN BLANK
-        "\u034f",  # COMBINING GRAPHEME JOINER
-        "\u180e",  # MONGOLIAN VOWEL SEPARATOR
-        "\u200b",  # ZERO WIDTH SPACE
-        "\u200c",  # ZERO WIDTH NON-JOINER
-        "\u200d",  # ZERO WIDTH JOINER
-        "\u2060",  # WORD JOINER
-        "\ufeff",  # ZERO WIDTH NO-BREAK SPACE
-    }
-)
-
-ALLOWED_ROLES: dict[ConsoleKind, frozenset[AccountRole]] = {
-    ConsoleKind.ANALYST: frozenset(
-        {AccountRole.ANALYST, AccountRole.OPERATOR}
-    ),
-    ConsoleKind.OPERATOR: frozenset({AccountRole.OPERATOR}),
-    # Same roles as the analyst console.
-    ConsoleKind.SIMULATOR: frozenset(
-        {AccountRole.ANALYST, AccountRole.OPERATOR}
-    ),
-}
-
-
-class AccountError(ValueError):
-    """Raised when an account operation cannot be completed."""
-
-
-class CredentialOutcome(StrEnum):
-    """Result of one credential check; never shown to the user as is."""
-
-    SUCCESS = "SUCCESS"
-    UNKNOWN_USER = "UNKNOWN_USER"
-    WRONG_CREDENTIAL = "WRONG_CREDENTIAL"
-    DISABLED = "DISABLED"
-    LOCKED = "LOCKED"
-    ROLE_NOT_ALLOWED = "ROLE_NOT_ALLOWED"
-
-
-class SessionState(StrEnum):
-    """Result of resolving a session token."""
-
-    ACTIVE = "ACTIVE"
-    MISSING = "MISSING"
-    ENDED = "ENDED"
-    EXPIRED = "EXPIRED"
-    ACCOUNT_UNAVAILABLE = "ACCOUNT_UNAVAILABLE"
-
-
-@dataclass(frozen=True, slots=True)
-class AccountSummary:
-    """Account data that can be displayed; no hash, no salt."""
-
-    user_id: str
-    role: AccountRole
-    active: bool
-    failed_attempts: int
-    locked_until: datetime | None
-    created_at: datetime
-    last_login_at: datetime | None
-    display_name: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class CredentialCheck:
-    """Outcome of a credential check.
-
-    user_id is set only when the account exists: text typed for an
-    unknown identifier is never propagated to logs or audit.
-    """
-
-    outcome: CredentialOutcome
-    user_id: str | None
-    role: AccountRole | None
-    locked_now: bool
-    # Audit references of the sessions that the lock has just closed.
-    closed_session_refs: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class SessionLookup:
-    """Outcome of resolving one session token."""
-
-    state: SessionState
-    user_id: str | None
-    role: AccountRole | None
-    session_ref: str | None
-    end_reason: SessionEndReason | None
-    display_name: str | None = None
-
-
-def normalize_display_name(raw_value: object) -> str:
-    """Return the name and surname of a person, on one printable line.
-
-    Surrounding spaces are removed and inner runs of spaces become one.
-    Control, formatting and bidirectional characters (line breaks, tabs,
-    zero-width spaces, direction overrides) are refused: ``isprintable``
-    is false for all of them. Fillers that print as nothing are refused
-    too, at least two visible letters are required, and each letter may
-    carry at most two combining marks (accents written as separate
-    characters), so names such as "Niccolò" or "Ćosić" stay valid.
-    """
-    if not isinstance(raw_value, str):
-        raise AccountError(_DISPLAY_NAME_MESSAGE)
-
-    # Split on the plain space only: tabs and line breaks stay in the
-    # text and are refused below.
-    name = " ".join(part for part in raw_value.split(" ") if part)
-
-    if (
-        not MIN_DISPLAY_NAME_LENGTH <= len(name) <= MAX_DISPLAY_NAME_LENGTH
-        or not name.isprintable()
-        or any(character in _INVISIBLE_NAME_CHARACTERS for character in name)
-        or not _combining_marks_are_bounded(name)
-        or sum(1 for character in name if character.isalpha())
-        < MIN_DISPLAY_NAME_LETTERS
-    ):
-        raise AccountError(_DISPLAY_NAME_MESSAGE)
-
-    return name
-
-
-def stored_display_name(raw_value: object) -> str | None:
-    """Return a name read from auth.db only if it is still valid.
-
-    The column can be written without manage_accounts (for example with
-    a SQLite client): a value that normalize_display_name refuses is
-    treated as no name, so the consoles fall back to the account ID.
-    """
-    if raw_value is None:
-        return None
-
-    try:
-        return normalize_display_name(raw_value)
-    except AccountError:
-        return None
-
-
-def _combining_marks_are_bounded(name: str) -> bool:
-    """Return whether every mark follows a letter, at most two in a row."""
-    consecutive = 0
-    previous_is_letter = False
-
-    for character in name:
-        if unicodedata.category(character).startswith("M"):
-            consecutive += 1
-
-            if (
-                not previous_is_letter
-                or consecutive > MAX_COMBINING_MARKS_PER_LETTER
-            ):
-                return False
-        else:
-            consecutive = 0
-            previous_is_letter = character.isalpha()
-
-    return True
 
 
 def create_account(
@@ -259,7 +88,7 @@ def create_account(
         hash_parameters=record.parameters,
         active=True,
         failed_attempts=0,
-        created_at=_require_aware(now),
+        created_at=require_aware(now),
         display_name=validated_name,
     )
     session.add(account)
@@ -284,7 +113,7 @@ def disable_account(
             ConsoleSession.ended_at.is_(None),
         )
         .values(
-            ended_at=_require_aware(now),
+            ended_at=require_aware(now),
             end_reason=SessionEndReason.ACCOUNT_UNAVAILABLE,
         )
     )
@@ -340,7 +169,7 @@ def check_credentials(
     A hash is always computed, also for unknown, disabled or locked
     accounts, so that the response time is similar in every case.
     """
-    current_time = _require_aware(now)
+    current_time = require_aware(now)
     password_text = password if isinstance(password, str) else ""
     account = (
         session.get(OperatorAccount, user_id)
@@ -409,7 +238,7 @@ def check_credentials(
         closed_session_refs: tuple[str, ...] = ()
 
         if reservation.took_last_slot:
-            closed_session_refs = _end_account_sessions(
+            closed_session_refs = end_account_sessions(
                 session,
                 account.user_id,
                 current_time,
@@ -586,218 +415,6 @@ def _release_attempt(
     )
 
 
-def open_session(
-    session: Session,
-    user_id: str,
-    console: ConsoleKind,
-    now: datetime,
-) -> tuple[str, str]:
-    """Create a session and return the raw token and its audit reference.
-
-    The raw token goes only into the cookie: the database keeps its
-    SHA-256, so a copy of the database does not allow impersonation.
-    """
-    current_time = _require_aware(now)
-    raw_token = secrets.token_urlsafe(32)
-    token_hash = hash_session_token(raw_token)
-
-    session.add(
-        ConsoleSession(
-            token_hash=token_hash,
-            user_id=user_id,
-            console=console,
-            created_at=current_time,
-            last_seen_at=current_time,
-            expires_at=current_time + SESSION_ABSOLUTE_TIMEOUT,
-        )
-    )
-    session.flush()
-
-    return raw_token, session_reference(token_hash)
-
-
-def resolve_session(
-    session: Session,
-    raw_token: object,
-    console: ConsoleKind,
-    now: datetime,
-) -> SessionLookup:
-    """Return the state of the session for one token and one console.
-
-    An expired session is closed here; the caller records the audit
-    event when the state is EXPIRED or ACCOUNT_UNAVAILABLE.
-    """
-    current_time = _require_aware(now)
-    stored = _load_session(session, raw_token, console)
-
-    if stored is None:
-        return SessionLookup(
-            state=SessionState.MISSING,
-            user_id=None,
-            role=None,
-            session_ref=None,
-            end_reason=None,
-        )
-
-    account = session.get(OperatorAccount, stored.user_id)
-    role = account.role if account is not None else None
-    # Validated again on every read: the name ends up in the badge and in
-    # the signature of the emails.
-    display_name = (
-        stored_display_name(account.display_name)
-        if account is not None
-        else None
-    )
-
-    def lookup(
-        state: SessionState,
-        end_reason: SessionEndReason | None = None,
-    ) -> SessionLookup:
-        return SessionLookup(
-            state=state,
-            user_id=stored.user_id,
-            role=role,
-            session_ref=session_reference(stored.token_hash),
-            end_reason=end_reason,
-            display_name=display_name,
-        )
-
-    if stored.ended_at is not None:
-        return lookup(SessionState.ENDED, stored.end_reason)
-
-    def end(
-        state: SessionState,
-        reason: SessionEndReason,
-    ) -> SessionLookup:
-        stored.ended_at = current_time
-        stored.end_reason = reason
-        session.flush()
-
-        return lookup(state, reason)
-
-    if current_time >= as_utc(stored.expires_at):
-        return end(
-            SessionState.EXPIRED,
-            SessionEndReason.ABSOLUTE_TIMEOUT,
-        )
-
-    if current_time - as_utc(stored.last_seen_at) >= SESSION_IDLE_TIMEOUT:
-        return end(
-            SessionState.EXPIRED,
-            SessionEndReason.IDLE_TIMEOUT,
-        )
-
-    if (
-        account is None
-        or not account.active
-        or account.role not in ALLOWED_ROLES[console]
-        or (
-            account.locked_until is not None
-            and current_time < as_utc(account.locked_until)
-        )
-    ):
-        return end(
-            SessionState.ACCOUNT_UNAVAILABLE,
-            SessionEndReason.ACCOUNT_UNAVAILABLE,
-        )
-
-    stored.last_seen_at = current_time
-    session.flush()
-
-    return lookup(SessionState.ACTIVE)
-
-
-def close_session(
-    session: Session,
-    raw_token: object,
-    console: ConsoleKind,
-    now: datetime,
-    reason: SessionEndReason,
-) -> SessionLookup | None:
-    """End one open session; return None when there is nothing to end."""
-    stored = _load_session(session, raw_token, console)
-
-    if stored is None or stored.ended_at is not None:
-        return None
-
-    stored.ended_at = _require_aware(now)
-    stored.end_reason = reason
-    session.flush()
-
-    account = session.get(OperatorAccount, stored.user_id)
-
-    return SessionLookup(
-        state=SessionState.ENDED,
-        user_id=stored.user_id,
-        role=account.role if account is not None else None,
-        session_ref=session_reference(stored.token_hash),
-        end_reason=reason,
-    )
-
-
-def hash_session_token(raw_token: str) -> str:
-    """Return the SHA-256 under which a session token is stored."""
-    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-
-
-def session_reference(token_hash: str) -> str:
-    """Return a short, non-reversible session label for audit events."""
-    return token_hash[:12]
-
-
-def _load_session(
-    session: Session,
-    raw_token: object,
-    console: ConsoleKind,
-) -> ConsoleSession | None:
-    """Load the session of one token, only for the console that issued it."""
-    if (
-        not isinstance(raw_token, str)
-        or not raw_token
-        or len(raw_token) > 128
-    ):
-        return None
-
-    stored = session.get(ConsoleSession, hash_session_token(raw_token))
-
-    if stored is None or stored.console is not console:
-        return None
-
-    return stored
-
-
-def _end_account_sessions(
-    session: Session,
-    user_id: str,
-    now: datetime,
-) -> tuple[str, ...]:
-    """End every open session of one account; return their references."""
-    token_hashes = session.scalars(
-        select(ConsoleSession.token_hash)
-        .where(
-            ConsoleSession.user_id == user_id,
-            ConsoleSession.ended_at.is_(None),
-        )
-        .order_by(ConsoleSession.created_at, ConsoleSession.token_hash)
-    ).all()
-
-    session.execute(
-        update(ConsoleSession)
-        .where(
-            ConsoleSession.user_id == user_id,
-            ConsoleSession.ended_at.is_(None),
-        )
-        .values(
-            ended_at=now,
-            end_reason=SessionEndReason.ACCOUNT_UNAVAILABLE,
-        )
-    )
-
-    return tuple(
-        session_reference(token_hash) for token_hash in token_hashes
-    )
-
-
 def _load_account(
     session: Session,
     user_id: object,
@@ -839,16 +456,6 @@ def _require_role(raw_value: object) -> AccountRole:
         raise AccountError(
             "Role must be ANALYST or OPERATOR"
         ) from exc
-
-
-def _require_aware(value: datetime) -> datetime:
-    """Return an aware UTC timestamp."""
-    if not isinstance(value, datetime) or value.tzinfo is None:
-        raise AccountError(
-            "Timestamp must include timezone information"
-        )
-
-    return value.astimezone(UTC)
 
 
 def _to_summary(account: OperatorAccount) -> AccountSummary:

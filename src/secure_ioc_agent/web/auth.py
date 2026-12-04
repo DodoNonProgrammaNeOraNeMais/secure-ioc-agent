@@ -14,20 +14,24 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from secure_ioc_agent.audit.console_audit import ConsoleAuditLog
 from secure_ioc_agent.audit.models import AuditEventType, JsonValue
-from secure_ioc_agent.backend.account_service import (
-    LOCK_DURATION,
+from secure_ioc_agent.backend.account_models import (
     CredentialCheck,
     CredentialOutcome,
     SessionState,
+)
+from secure_ioc_agent.backend.account_service import (
+    LOCK_DURATION,
     check_credentials,
-    close_session,
-    open_session,
-    resolve_session,
 )
 from secure_ioc_agent.backend.operator_accounts import (
     AccountRole,
     ConsoleKind,
     SessionEndReason,
+)
+from secure_ioc_agent.backend.session_service import (
+    close_session,
+    open_session,
+    resolve_session,
 )
 from secure_ioc_agent.mcp_server.clock import Clock, read_clock
 

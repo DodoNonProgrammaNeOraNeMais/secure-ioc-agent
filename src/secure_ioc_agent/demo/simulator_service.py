@@ -53,7 +53,10 @@ from secure_ioc_agent.backend.validation_request_service import (
     parse_indicator_lines,
     parse_proposed_actions,
 )
-from secure_ioc_agent.cli.seed_console_demo import DEMO_SIGNATORIES, DemoSignatory
+from secure_ioc_agent.demo.console_demo_data import (
+    DEMO_SIGNATORIES,
+    DemoSignatory,
+)
 from secure_ioc_agent.demo.mailbox import (
     COMPANY_SENDER,
     MailboxError,

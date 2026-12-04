@@ -15,8 +15,8 @@ from secure_ioc_agent.backend.customer_intent import (
     exception_refusal,
     normalize_for_matching,
 )
-from secure_ioc_agent.cli import seed_console_demo, seed_demo
-from secure_ioc_agent.demo import customer_simulator
+from secure_ioc_agent.cli import seed_demo
+from secure_ioc_agent.demo import console_demo_data, customer_simulator
 from secure_ioc_agent.ingestion.defang import refang
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.ingestion.indicator_extractor import extract_indicators
@@ -299,29 +299,29 @@ def test_seed_demo_message_yields_the_expected_labels() -> None:
 CONSOLE_DEMO_EXPECTED = {
     "MSG-0001": {
         "203.0.113.18": "BLOCK_REQUESTED",
-        seed_console_demo.SHA_A: "EXCEPTION_REQUESTED",
+        console_demo_data.SHA_A: "EXCEPTION_REQUESTED",
     },
     "MSG-0002": {
         "198.51.100.44": "BLOCK_REQUESTED",
         "198.51.100.61": "BLOCK_REQUESTED",
-        seed_console_demo.SHA_B: "EXCEPTION_REQUESTED",
+        console_demo_data.SHA_B: "EXCEPTION_REQUESTED",
     },
     "MSG-0003": {
         "192.0.2.77": "BLOCK_REQUESTED",
-        seed_console_demo.SHA_C: "WAIT_REQUESTED",
+        console_demo_data.SHA_C: "WAIT_REQUESTED",
     },
-    seed_console_demo.MESSAGE_SUSPICIOUS: {"192.0.2.77": "SUSPICIOUS"},
+    console_demo_data.MESSAGE_SUSPICIOUS: {"192.0.2.77": "SUSPICIOUS"},
     "MSG-0005": {
         "203.0.113.99": "BLOCK_REQUESTED",
-        seed_console_demo.SHA_E: "EXCEPTION_REQUESTED",
+        console_demo_data.SHA_E: "EXCEPTION_REQUESTED",
     },
-    seed_console_demo.MESSAGE_UNAUTHORIZED: {
+    console_demo_data.MESSAGE_UNAUTHORIZED: {
         "198.51.100.200": "EXCEPTION_REQUESTED",
-        seed_console_demo.SHA_F: "EXCEPTION_REQUESTED",
+        console_demo_data.SHA_F: "EXCEPTION_REQUESTED",
     },
     "MSG-0007": {
         "198.51.100.200": "BLOCK_REQUESTED",
-        seed_console_demo.SHA_F: "WAIT_REQUESTED",
+        console_demo_data.SHA_F: "WAIT_REQUESTED",
     },
 }
 
@@ -329,14 +329,14 @@ CONSOLE_DEMO_EXPECTED = {
 def test_console_demo_messages_yield_the_expected_labels() -> None:
     messages = {
         message.message_id: message.body
-        for message in seed_console_demo._MESSAGES
+        for message in console_demo_data.DEMO_MESSAGES
     }
 
     assert set(messages) == set(CONSOLE_DEMO_EXPECTED)
 
     for message_id, expected in CONSOLE_DEMO_EXPECTED.items():
         labels = _seed_labels(messages[message_id])
-        suspicious = message_id == seed_console_demo.MESSAGE_SUSPICIOUS
+        suspicious = message_id == console_demo_data.MESSAGE_SUSPICIOUS
 
         assert labels == {
             value.lower(): (intent, suspicious)
@@ -356,7 +356,7 @@ def test_simulator_example_reply_yields_one_label_per_request() -> None:
 
 def test_simulator_prompt_asks_for_explicit_words() -> None:
     prompt = customer_simulator.system_prompt(
-        seed_console_demo.DemoSignatory("Andrea Avioli", "IT"),
+        console_demo_data.DemoSignatory("Andrea Avioli", "IT"),
         "Resegone Retail S.r.l.",
     )
 
@@ -366,7 +366,7 @@ def test_simulator_prompt_asks_for_explicit_words() -> None:
 
 def test_simulator_prompt_follows_proposed_actions_without_guidance() -> None:
     prompt = customer_simulator.system_prompt(
-        seed_console_demo.DemoSignatory("Andrea Avioli", "IT"),
+        console_demo_data.DemoSignatory("Andrea Avioli", "IT"),
         "Resegone Retail S.r.l.",
     )
 

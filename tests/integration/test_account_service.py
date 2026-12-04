@@ -13,19 +13,18 @@ from console_helpers import (
 )
 from sqlalchemy import inspect, select
 
-from secure_ioc_agent.backend import account_service, password_hashing
-from secure_ioc_agent.backend.account_service import (
+from secure_ioc_agent.backend import password_hashing
+from secure_ioc_agent.backend.account_models import (
     AccountError,
     CredentialOutcome,
+    SessionLookup,
     SessionState,
+)
+from secure_ioc_agent.backend.account_service import (
     check_credentials,
-    close_session,
     create_account,
     disable_account,
-    hash_session_token,
     list_accounts,
-    open_session,
-    resolve_session,
     unlock_account,
 )
 from secure_ioc_agent.backend.database import create_sqlite_engine
@@ -42,6 +41,12 @@ from secure_ioc_agent.backend.password_hashing import (
     PasswordRecord,
 )
 from secure_ioc_agent.backend.schema import create_database_schema
+from secure_ioc_agent.backend.session_service import (
+    close_session,
+    hash_session_token,
+    open_session,
+    resolve_session,
+)
 
 
 def check(
@@ -393,7 +398,7 @@ def resolve(
     environment: ConsoleEnvironment,
     raw_token: object,
     console: ConsoleKind = ConsoleKind.ANALYST,
-) -> account_service.SessionLookup:
+) -> SessionLookup:
     with environment.auth_session_factory() as session:
         lookup = resolve_session(
             session=session,
