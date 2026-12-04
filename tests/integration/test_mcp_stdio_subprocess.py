@@ -23,12 +23,6 @@ from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run MCP subprocess tests using asyncio."""
-    return "asyncio"
-
-
 def create_seeded_database(database_path: Path) -> None:
     """Create a temporary database containing one validation request."""
     database_url = (

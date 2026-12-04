@@ -40,11 +40,6 @@ from secure_ioc_agent.mcp_server.read_stdio import create_stdio_server
 from secure_ioc_agent.web.user_messages import user_message
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _url(path: Path) -> str:
     return f"sqlite+pysqlite:///{path.as_posix()}"
 

@@ -29,12 +29,6 @@ from secure_ioc_agent.mcp_server.read_server import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run MCP integration tests using asyncio."""
-    return "asyncio"
-
-
 def create_seeded_server(
     tmp_path: Path,
 ) -> tuple[MCPServer[None], Engine]:

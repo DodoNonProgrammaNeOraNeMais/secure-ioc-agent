@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from db_support import close_test_context
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
@@ -133,14 +134,6 @@ def create_test_context() -> tuple[
     assert plan is not None
 
     return session, engine, current_time, plan
-
-
-def close_test_context(
-    session: Session,
-    engine: Engine,
-) -> None:
-    session.close()
-    engine.dispose()
 
 
 def test_records_explicit_approval_with_fixed_ttl() -> None:

@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
+from db_support import close_test_context
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
@@ -74,14 +75,6 @@ def create_test_context() -> tuple[Session, Engine]:
     session.commit()
 
     return session, engine
-
-
-def close_test_context(
-    session: Session,
-    engine: Engine,
-) -> None:
-    session.close()
-    engine.dispose()
 
 
 def test_correlates_matched_missing_and_unexpected_indicators() -> None:

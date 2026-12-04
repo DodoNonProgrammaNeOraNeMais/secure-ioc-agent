@@ -28,13 +28,6 @@ from secure_ioc_agent.mcp_server.read_server import (
     create_read_server,
 )
 
-
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run MCP integration tests using asyncio."""
-    return "asyncio"
-
-
 REFERENCE_TIME = datetime(
     2026,
     11,

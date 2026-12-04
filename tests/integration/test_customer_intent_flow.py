@@ -103,11 +103,6 @@ def body_with(sha_line: str, *extra_paragraphs: str) -> str:
     )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def seed(environment: ConsoleEnvironment, body: str) -> None:
     customer = Customer(
         id="CUS-0001",

@@ -40,12 +40,6 @@ FORBIDDEN_TOOL_NAMES = {
 }
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run segregated MCP tests using asyncio."""
-    return "asyncio"
-
-
 def create_seeded_servers(
     tmp_path: Path,
 ) -> tuple[SegregatedMcpServers, Engine]:

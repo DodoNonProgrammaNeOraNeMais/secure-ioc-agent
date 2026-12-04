@@ -87,11 +87,6 @@ SENDER = "sistemi@cliente.example"
 LEGACY_REASON = "Contatto autorizzato, messaggio da mittente verificato"
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def seed(environment: ConsoleEnvironment) -> None:
     """One open request with an IPv4 and a hash, and the customer's answer."""
     customer = Customer(

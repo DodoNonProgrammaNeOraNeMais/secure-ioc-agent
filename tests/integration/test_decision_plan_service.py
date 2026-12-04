@@ -2,6 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from db_support import close_test_context
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
@@ -125,14 +126,6 @@ def create_test_context() -> tuple[
         ipv4_indicator,
         sha256_indicator,
     )
-
-
-def close_test_context(
-    session: Session,
-    engine: Engine,
-) -> None:
-    session.close()
-    engine.dispose()
 
 
 def create_valid_validation_result(

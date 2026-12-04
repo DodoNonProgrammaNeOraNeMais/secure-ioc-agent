@@ -32,12 +32,6 @@ REFERENCE_TIME = datetime(
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run MCP integration tests using asyncio."""
-    return "asyncio"
-
-
 def _message(
     message_id: str,
     sender: str,

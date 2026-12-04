@@ -24,12 +24,6 @@ from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 from secure_ioc_agent.mcp_server.read_server import create_read_server
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run MCP integration tests using asyncio."""
-    return "asyncio"
-
-
 def create_seeded_server(
     tmp_path: Path,
 ) -> tuple[MCPServer[None], Engine]:

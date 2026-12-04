@@ -34,12 +34,6 @@ from secure_ioc_agent.backend.schema import create_database_schema
 from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run application subprocess tests using asyncio."""
-    return "asyncio"
-
-
 def create_seeded_database(
     database_path: Path,
 ) -> tuple[datetime, str]:

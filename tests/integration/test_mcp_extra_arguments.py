@@ -55,12 +55,6 @@ VALID_ARGUMENTS: dict[str, dict[str, object]] = {
 }
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run MCP tests using asyncio."""
-    return "asyncio"
-
-
 def _servers(tmp_path: Path) -> tuple[dict[str, MCPServer], Engine]:
     database_path = tmp_path / "extra-arguments.db"
     engine = create_sqlite_engine(

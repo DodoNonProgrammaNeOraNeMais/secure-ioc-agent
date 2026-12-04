@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 import pytest
+from db_support import close_test_context
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -53,14 +54,6 @@ def create_test_context() -> tuple[Session, Engine, datetime]:
     session.commit()
 
     return session, engine, received_at
-
-
-def close_test_context(
-    session: Session,
-    engine: Engine,
-) -> None:
-    session.close()
-    engine.dispose()
 
 
 def test_registers_plain_text_message() -> None:

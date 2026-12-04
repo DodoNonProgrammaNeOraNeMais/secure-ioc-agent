@@ -40,12 +40,6 @@ from secure_ioc_agent.mcp_server.plan_server import (
 SERVER_TIME = datetime(2026, 11, 8, 16, 0, tzinfo=UTC)
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run MCP plan-server tests using asyncio."""
-    return "asyncio"
-
-
 def create_seeded_server(
     tmp_path: Path,
 ) -> tuple[MCPServer[None], Engine]:

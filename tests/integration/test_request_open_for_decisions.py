@@ -57,11 +57,6 @@ from secure_ioc_agent.mcp_server.plan_server import create_plan_server
 NOW = datetime(2026, 11, 18, 10, 0, tzinfo=UTC)
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    return "asyncio"
-
-
 def _clock() -> datetime:
     return NOW
 

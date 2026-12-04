@@ -51,12 +51,6 @@ from secure_ioc_agent.mcp_server.apply_server import (
 )
 
 
-@pytest.fixture
-def anyio_backend() -> str:
-    """Run MCP application tests using asyncio."""
-    return "asyncio"
-
-
 class FakeClock:
     """Controllable server clock for application tests."""
 
