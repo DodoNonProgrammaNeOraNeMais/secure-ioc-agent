@@ -1,10 +1,11 @@
+import html
 import io
 import json
 import re
 from datetime import timedelta
 from pathlib import Path
+from typing import Any
 
-import httpx2
 import pytest
 from console_helpers import (
     ANALYST_ID,
@@ -21,6 +22,17 @@ from console_helpers import (
     post_form,
 )
 from fastapi.routing import APIRoute
+from markupsafe import escape
+from operator_console_support import (
+    PLAN_ID,
+    SHA256_VALUE,
+    decision_form,
+    operator_client,
+    prepared,
+    rejection_reasons,
+    seed_plan,
+    submit,
+)
 from sqlalchemy import func, select
 from starlette.testclient import TestClient
 
@@ -34,29 +46,14 @@ from secure_ioc_agent.backend.approval_service import (
     PlanApprovalExpiredError,
     consume_plan_approval,
 )
-from secure_ioc_agent.backend.decision_plan_service import (
-    create_decision_plan,
-)
 from secure_ioc_agent.backend.decision_plans import (
     DecisionPlan,
     DecisionPlanStatus,
 )
-from secure_ioc_agent.backend.decision_validation import (
-    CustomerDecisionAction,
-    CustomerIndicatorDecision,
-    validate_indicator_decisions,
-)
 from secure_ioc_agent.backend.models import (
-    Customer,
-    CustomerContact,
-    CustomerStatus,
-    IndicatorRecord,
     MessageProcessingStatus,
-    ProposedAction,
     ReceivedMessage,
-    RequestIndicator,
     ValidationRequest,
-    ValidationRequestStatus,
 )
 from secure_ioc_agent.backend.operator_accounts import (
     ConsoleKind,
@@ -71,173 +68,27 @@ from secure_ioc_agent.backend.plan_approvals import (
     PlanApprovalStatus,
 )
 from secure_ioc_agent.backend.security_lists import BlocklistEntry
+from secure_ioc_agent.cli import run_console
 from secure_ioc_agent.cli.approve_plan import (
     DEFAULT_AUDIT_LOG,
     ApprovalCliError,
     run_interactive_approval,
 )
-from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
+from secure_ioc_agent.cli.run_agent import agent_run_id
 from secure_ioc_agent.mcp_server.input_limits import NEW_IDENTIFIER_PATTERN
 from secure_ioc_agent.web.agent_command import AgentCommandStyle
-from secure_ioc_agent.web.operator_app import new_approval_id
+from secure_ioc_agent.web.audit_reader import RUN_ID_PATTERN
+from secure_ioc_agent.web.operator_app import (
+    MESSAGE_INVALID_HASH_SUFFIX,
+    MESSAGE_MISSING_DECISION,
+    MESSAGE_MISSING_VERIFICATION,
+    MESSAGE_REAUTH,
+    create_operator_app,
+    new_approval_id,
+)
+from secure_ioc_agent.web.settings import ConsoleSettings
 
-XSS_NAME = "<script>alert('cliente')</script> S.r.l."
-XSS_REASON = "<img src=x onerror=alert('motivo')>"
-SHA256_VALUE = "a" * 64
-PLAN_ID = "PLAN-0001"
-_HASH_PATTERN = re.compile(r'name="displayed_hash" value="([0-9a-f]{64})"')
 _APPROVAL_ID_PATTERN = re.compile(r"^APR-[0-9A-F]{16}$")
-
-
-def seed_plan(
-    environment: ConsoleEnvironment,
-    with_exception: bool = True,
-) -> str:
-    """Create one real plan awaiting approval and return its hash."""
-    customer = Customer(
-        id="CUS-0001",
-        name=XSS_NAME,
-        status=CustomerStatus.ACTIVE,
-    )
-    contact = CustomerContact(
-        id="CON-0001",
-        customer=customer,
-        display_email="security@cliente.example",
-        normalized_email="security@cliente.example",
-        is_authorized=True,
-        valid_from=START_TIME - timedelta(days=30),
-    )
-    request = ValidationRequest(
-        id="REQ-0001",
-        customer=customer,
-        status=ValidationRequestStatus.AWAITING_RESPONSE,
-    )
-    ipv4 = Indicator(IndicatorType.IPV4, "203.0.113.18")
-    sha256 = Indicator(IndicatorType.SHA256, SHA256_VALUE)
-    request.indicator_links.extend(
-        [
-            RequestIndicator(
-                indicator=IndicatorRecord.from_indicator("IOC-0001", ipv4),
-                proposed_action=ProposedAction.BLOCK,
-            ),
-            RequestIndicator(
-                indicator=IndicatorRecord.from_indicator("IOC-0002", sha256),
-                proposed_action=ProposedAction.REVIEW,
-            ),
-        ]
-    )
-    message = ReceivedMessage(
-        id="MSG-0001",
-        validation_request=request,
-        sender="security@cliente.example",
-        subject="Risposta alla richiesta REQ-0001",
-        # The hostile text sits next to the hash: it reaches the page only
-        # inside the server's quotation, escaped like any stored text.
-        body_text=(
-            "Bloccare 203.0.113.18.\n\n"
-            f"Eccezione per {SHA256_VALUE}: {XSS_REASON}."
-        ),
-        source_hash="f" * 64,
-        received_at=START_TIME - timedelta(hours=2),
-        processing_status=MessageProcessingStatus.RECEIVED,
-    )
-    decisions = [
-        CustomerIndicatorDecision(
-            indicator=ipv4,
-            action=CustomerDecisionAction.BLOCK,
-        )
-    ]
-
-    if with_exception:
-        decisions.append(
-            CustomerIndicatorDecision(
-                indicator=sha256,
-                action=CustomerDecisionAction.EXCEPTION,
-            )
-        )
-
-    created_at = START_TIME - timedelta(hours=1)
-
-    with environment.data_session_factory() as session:
-        session.add_all([contact, message])
-        session.commit()
-
-        validation_result = validate_indicator_decisions(
-            session=session,
-            message_id="MSG-0001",
-            request_id="REQ-0001",
-            decisions=decisions,
-            at_time=created_at,
-        )
-        create_decision_plan(
-            session=session,
-            plan_id=PLAN_ID,
-            message_id="MSG-0001",
-            validation_result=validation_result,
-            created_at=created_at,
-        )
-        session.commit()
-
-        plan = session.get(DecisionPlan, PLAN_ID)
-        assert plan is not None
-        return plan.payload_hash
-
-
-def operator_client(environment: ConsoleEnvironment) -> TestClient:
-    client = make_client(environment.operator_app(), OPERATOR_ORIGIN)
-    response = log_in(
-        client,
-        OPERATOR_ORIGIN,
-        OPERATOR_ID,
-        OPERATOR_PASSWORD,
-    )
-    assert response.status_code == 303
-    return client
-
-
-def prepared(
-    tmp_path: Path,
-) -> tuple[ConsoleEnvironment, TestClient, str]:
-    environment = create_console_environment(tmp_path)
-    payload_hash = seed_plan(environment)
-    return environment, operator_client(environment), payload_hash
-
-
-def decision_form(
-    client: TestClient,
-    decision: str = "APPROVA",
-    password: str = OPERATOR_PASSWORD,
-    verified: bool = True,
-) -> dict[str, str]:
-    """Load the plan page and fill the form as the operator would."""
-    page = client.get(f"/plans/{PLAN_ID}")
-    assert page.status_code == 200
-    match = _HASH_PATTERN.search(page.text)
-    assert match is not None
-    form = {
-        "csrf_token": csrf_from(page),
-        "displayed_hash": match.group(1),
-        "hash_suffix": match.group(1)[-8:],
-        "password": password,
-        "decision": decision,
-    }
-
-    if verified:
-        form["verified"] = "on"
-
-    return form
-
-
-def submit(
-    client: TestClient,
-    form: dict[str, str],
-) -> httpx2.Response:
-    return post_form(
-        client,
-        f"/plans/{PLAN_ID}/decision",
-        form,
-        OPERATOR_ORIGIN,
-    )
 
 
 def stored_state(
@@ -259,20 +110,6 @@ def assert_nothing_recorded(environment: ConsoleEnvironment) -> None:
         event["event"] == "PLAN_DECISION_RECORDED"
         for event in environment.audit_events(ConsoleKind.OPERATOR)
     )
-
-
-def rejection_reasons(environment: ConsoleEnvironment) -> list[object]:
-    reasons: list[object] = []
-
-    for event in environment.audit_events(ConsoleKind.OPERATOR):
-        details = event["details"]
-
-        if event["event"] == "PLAN_DECISION_REJECTED" and isinstance(
-            details, dict
-        ):
-            reasons.append(details["reason"])
-
-    return reasons
 
 
 def test_operator_pages_require_an_operator_session(tmp_path: Path) -> None:
@@ -1142,3 +979,236 @@ def test_outcome_shows_one_docker_line_when_configured(tmp_path: Path) -> None:
     assert f"e hash {payload_hash}&#34;" in command.group(1)
     assert "run_agent" not in outcome
     assert "PowerShell" not in outcome
+
+
+@pytest.mark.parametrize(
+    ("changes", "reason", "message"),
+    [
+        ({"verified": ""}, "MISSING_VERIFICATION", MESSAGE_MISSING_VERIFICATION),
+        ({"hash_suffix": ""}, "INVALID_HASH_SUFFIX", MESSAGE_INVALID_HASH_SUFFIX),
+        ({"hash_suffix": "1234567"}, "INVALID_HASH_SUFFIX", MESSAGE_INVALID_HASH_SUFFIX),
+        ({"hash_suffix": "zzzzzzzz"}, "INVALID_HASH_SUFFIX", MESSAGE_INVALID_HASH_SUFFIX),
+        ({"decision": ""}, "MISSING_DECISION", MESSAGE_MISSING_DECISION),
+    ],
+)
+def test_incomplete_decision_gets_a_specific_message(
+    tmp_path: Path,
+    changes: dict[str, str],
+    reason: str,
+    message: str,
+) -> None:
+    environment, client, _ = prepared(tmp_path)
+    form = decision_form(client)
+    form.update(changes)
+
+    response = submit(client, form)
+
+    assert response.status_code == 400
+    assert str(escape(message)) in response.text
+    assert "servono la scelta" not in response.text
+    assert rejection_reasons(environment) == [reason]
+
+
+def test_form_checks_still_come_before_the_password(tmp_path: Path) -> None:
+    environment, client, _ = prepared(tmp_path)
+    form = decision_form(client, password="sbagliata", verified=False)
+
+    response = submit(client, form)
+
+    assert str(escape(MESSAGE_MISSING_VERIFICATION)) in response.text
+    assert rejection_reasons(environment) == ["MISSING_VERIFICATION"]
+
+    response = submit(client, decision_form(client, password="sbagliata"))
+
+    assert response.status_code == 403
+    assert str(escape(MESSAGE_REAUTH)) in response.text
+    assert rejection_reasons(environment)[-1] == "PASSWORD_CHECK_FAILED"
+
+
+_TERMINAL_PATTERN = re.compile(r'<pre class="terminal">(.*?)</pre>', re.DOTALL)
+
+
+def operator_app_with_paths(
+    environment: ConsoleEnvironment,
+    database: str,
+    log_directory: str,
+) -> TestClient:
+    app = create_operator_app(
+        settings=ConsoleSettings(kind=ConsoleKind.OPERATOR, port=8802),
+        auth_session_factory=environment.auth_session_factory,
+        data_session_factory=environment.data_session_factory,
+        audit_log=environment.audit_log(ConsoleKind.OPERATOR),
+        clock=environment.clock,
+        agent_database=database,
+        agent_log_directory=log_directory,
+    )
+    client = make_client(app, OPERATOR_ORIGIN)
+    log_in(client, OPERATOR_ORIGIN, OPERATOR_ID, OPERATOR_PASSWORD)
+    return client
+
+
+def approved_outcome(
+    tmp_path: Path,
+    database: str,
+    log_directory: str,
+) -> tuple[str, str, str]:
+    environment = create_console_environment(tmp_path)
+    payload_hash = seed_plan(environment)
+    client = operator_app_with_paths(environment, database, log_directory)
+    environment.clock.advance(minutes=4, seconds=7)
+
+    assert submit(client, decision_form(client)).status_code == 303
+
+    outcome = client.get(f"/plans/{PLAN_ID}/outcome").text
+    match = re.search(r"APR-[0-9A-F]{16}", outcome)
+    assert match is not None
+    return outcome, payload_hash, match.group(0)
+
+
+def test_outcome_shows_a_ready_command_with_the_console_paths(
+    tmp_path: Path,
+) -> None:
+    outcome, payload_hash, approval_id = approved_outcome(
+        tmp_path,
+        database=r"data\secure-ioc-agent.db",
+        log_directory="logs",
+    )
+    match = _TERMINAL_PATTERN.search(outcome)
+
+    assert match is not None
+    assert html.unescape(match.group(1)) == "\n".join(
+        [
+            "python -m secure_ioc_agent.cli.run_agent `",
+            r"  --database 'data\secure-ioc-agent.db' `",
+            r"  --audit-log 'logs\agent-PLAN-0001-180407.jsonl' `",
+            "  --run-id AGENT-PLAN-0001-180407 `",
+            (
+                f'  --request "Applica il piano {PLAN_ID} con l\'approval '
+                f'{approval_id} e hash {payload_hash}"'
+            ),
+        ]
+    )
+    assert "&lt;" not in match.group(1)
+    assert "Eseguire il comando entro il tempo indicato." in outcome
+    assert "SECURE_IOC_QWEN" not in outcome
+    assert "<button" not in outcome.split("<main", 1)[1]
+    assert "<script" not in outcome.lower()
+
+
+def test_generated_run_id_is_accepted_by_run_agent(tmp_path: Path) -> None:
+    outcome, _, _ = approved_outcome(tmp_path, "ioc.db", "logs")
+    match = re.search(r"--run-id (\S+) `", html.unescape(outcome))
+
+    assert match is not None
+
+    run_id = match.group(1)
+
+    assert agent_run_id(run_id) == run_id
+    assert RUN_ID_PATTERN.fullmatch(run_id) is not None
+    assert not run_id.upper().startswith(("CONSOLE-", "CLI-"))
+
+
+def test_command_paths_are_quoted_as_powershell_literals(
+    tmp_path: Path,
+) -> None:
+    outcome, _, _ = approved_outcome(
+        tmp_path,
+        database="C:\\dati\\l'archivio $env:X `n\u2019\\ioc.db",
+        log_directory="D:\\log di prova\\",
+    )
+    text = html.unescape(outcome)
+
+    assert (
+        "  --database 'C:\\dati\\l''archivio $env:X `n\u2019\u2019\\ioc.db' `"
+        in text
+    )
+    assert (
+        "  --audit-log 'D:\\log di prova\\agent-PLAN-0001-180407.jsonl' `"
+        in text
+    )
+
+
+def test_run_console_passes_its_own_paths_to_the_operator_console(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    environment = create_console_environment(tmp_path)
+    captured: dict[str, Any] = {}
+
+    def fake_operator_app(**kwargs: Any) -> object:
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(run_console, "create_operator_app", fake_operator_app)
+    run_console.build_console_app(
+        kind=ConsoleKind.OPERATOR,
+        database=str(environment.database_path),
+        auth_database=str(tmp_path / "auth.db"),
+        log_directory=str(environment.log_directory),
+        port=8802,
+    )
+
+    assert captured["agent_database"] == str(environment.database_path)
+    assert captured["agent_log_directory"] == str(environment.log_directory)
+
+
+def test_plan_detail_shows_the_linked_message_and_citations(
+    tmp_path: Path,
+) -> None:
+    environment, client, _ = prepared(tmp_path)
+
+    with environment.data_session_factory() as session:
+        message = session.get(ReceivedMessage, "MSG-0001")
+        assert message is not None
+        # After the plan was created, the stored text loses the hash and
+        # gains a bidirectional override: the page must say so.
+        message.body_text = "Bloccare 203[.]0.113.18 \u202e<b>subito</b>"
+        session.commit()
+
+    text = client.get(f"/plans/{PLAN_ID}").text
+
+    assert "Risposta del cliente · MSG-0001" in text
+    assert "security@cliente.example" in text
+    assert ">autorizzato</span>" in text
+    assert "Risposta alla richiesta REQ-0001" in text
+    assert "16/11/2026 16:00 UTC" in text
+    assert "\u202e" not in text
+    assert "\\u202e&lt;b&gt;subito&lt;/b&gt;" in text
+    assert "<b>" not in text
+
+    rows = text.split("<tbody>", 1)[1].split("</tbody>", 1)[0].split("<tr>")[1:]
+    ipv4_row = next(row for row in rows if "203.0.113.18" in row)
+    sha_row = next(row for row in rows if SHA256_VALUE in row)
+
+    assert ">BLOCK</span>" in ipv4_row
+    assert ">citato</span>" in ipv4_row
+    assert ">REVIEW</span>" in sha_row
+    assert ">non citato</span>" in sha_row
+
+
+def test_plan_detail_shows_the_verification_code(tmp_path: Path) -> None:
+    _, client, payload_hash = prepared(tmp_path)
+
+    text = client.get(f"/plans/{PLAN_ID}").text
+
+    assert (
+        f'<span class="verify-code-value">{payload_hash[-8:]}</span>' in text
+    )
+    assert "Codice di verifica" in text
+    assert '<label for="hash_suffix">Ricopia il codice di verifica</label>' in text
+    assert "Ultimi 8 caratteri" not in text
+
+    technical = text.split("<summary>Dettagli tecnici</summary>", 1)
+
+    # Before the technical details the full hash is only in the hidden
+    # field that detects a plan changed after being shown.
+    visible = technical[0].replace(
+        f'name="displayed_hash" value="{payload_hash}"',
+        "",
+    )
+
+    assert len(technical) == 2
+    assert "SHA-256 del piano" in technical[1]
+    assert payload_hash[:-8] in technical[1]
+    assert payload_hash[:-8] not in visible
+    assert "Payload canonico" in technical[1]

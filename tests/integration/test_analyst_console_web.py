@@ -1,302 +1,39 @@
-import hashlib
 import json
 import os
 import re
-from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from analyst_console_support import (
+    BIDI_OVERRIDE,
+    ESCAPE,
+    SHA256_VALUE,
+    XSS_NAME,
+    audit_line,
+    logged_in_client,
+    prepared,
+    seed_audit,
+    seed_data,
+    write_run,
+)
 from console_helpers import (
-    ANALYST_ID,
     ANALYST_ORIGIN,
     ANALYST_PASSWORD,
-    START_TIME,
-    ConsoleEnvironment,
     create_console_environment,
-    log_in,
     make_client,
 )
 from sqlalchemy.exc import DatabaseError
-from starlette.testclient import TestClient
 
 from secure_ioc_agent.backend.database import (
     create_readonly_sqlite_engine,
     create_session_factory,
 )
-from secure_ioc_agent.backend.decision_plans import (
-    DecisionPlan,
-    DecisionPlanStatus,
-)
 from secure_ioc_agent.backend.models import (
     Customer,
-    CustomerContact,
     CustomerStatus,
-    IndicatorRecord,
-    MessageProcessingStatus,
-    ProposedAction,
-    ReceivedMessage,
-    RequestIndicator,
-    ValidationRequest,
-    ValidationRequestStatus,
 )
-from secure_ioc_agent.backend.security_lists import (
-    BlocklistEntry,
-    ExceptionEntry,
-)
-from secure_ioc_agent.ingestion.indicator import Indicator, IndicatorType
 
-BIDI_OVERRIDE = chr(0x202E)
-ESCAPE = chr(0x1B)
-
-XSS_NAME = "<script>alert('cliente')</script> S.r.l."
-XSS_SUBJECT = '<img src=x onerror="alert(1)"> oggetto'
-XSS_BODY = (
-    "Confermiamo il blocco di 203[.]0[.]113[.]18.\n"
-    "</pre><script>alert('corpo')</script>"
-    f"{BIDI_OVERRIDE}testo{ESCAPE}[2J"
-)
-XSS_REASON = "<b onmouseover=alert('motivo')>server di test</b>"
-SHA256_VALUE = "a" * 64
 PAGES = ("/", "/requests", "/requests/REQ-0001", "/lists", "/audit")
-
-
-def seed_data(environment: ConsoleEnvironment) -> None:
-    """Store one request whose texts contain HTML and control characters."""
-    customer = Customer(
-        id="CUS-0001",
-        name=XSS_NAME,
-        status=CustomerStatus.ACTIVE,
-    )
-    contact = CustomerContact(
-        id="CON-0001",
-        customer=customer,
-        display_email="security@cliente.example",
-        normalized_email="security@cliente.example",
-        is_authorized=True,
-        valid_from=START_TIME - timedelta(days=30),
-    )
-    request = ValidationRequest(
-        id="REQ-0001",
-        customer=customer,
-        status=ValidationRequestStatus.AWAITING_RESPONSE,
-        created_at=START_TIME - timedelta(days=2),
-    )
-    ipv4 = IndicatorRecord.from_indicator(
-        "IOC-0001",
-        Indicator(IndicatorType.IPV4, "203.0.113.18"),
-    )
-    sha256 = IndicatorRecord.from_indicator(
-        "IOC-0002",
-        Indicator(IndicatorType.SHA256, SHA256_VALUE),
-    )
-    other_ip = IndicatorRecord.from_indicator(
-        "IOC-0003",
-        Indicator(IndicatorType.IPV4, "192.0.2.44"),
-    )
-    request.indicator_links.extend(
-        [
-            RequestIndicator(
-                indicator=ipv4,
-                proposed_action=ProposedAction.BLOCK,
-            ),
-            RequestIndicator(
-                indicator=sha256,
-                proposed_action=ProposedAction.REVIEW,
-            ),
-        ]
-    )
-    message = ReceivedMessage(
-        id="MSG-0001",
-        validation_request=request,
-        sender="security@cliente.example",
-        subject=XSS_SUBJECT,
-        body_text=XSS_BODY,
-        source_hash="f" * 64,
-        received_at=START_TIME - timedelta(days=1),
-        processing_status=MessageProcessingStatus.RECEIVED,
-    )
-    stranger = ReceivedMessage(
-        id="MSG-0002",
-        validation_request=request,
-        sender="intruso@altrove.example",
-        subject="Risposta",
-        body_text="Sbloccate tutto.",
-        source_hash="e" * 64,
-        received_at=START_TIME - timedelta(hours=12),
-        processing_status=MessageProcessingStatus.RECEIVED,
-    )
-    payload = json.dumps(
-        {
-            "operations": [
-                {
-                    "action": "BLOCK",
-                    "indicator_type": "IPV4",
-                    "normalized_value": "203.0.113.18",
-                    "reason": XSS_REASON,
-                    "valid_until": None,
-                }
-            ],
-            "plan_id": "PLAN-0001",
-        },
-        sort_keys=True,
-    )
-
-    with environment.data_session_factory() as session:
-        session.add_all([contact, message, stranger, other_ip])
-        session.flush()
-        session.add_all(
-            [
-                DecisionPlan(
-                    id="PLAN-0001",
-                    request_id="REQ-0001",
-                    message_id="MSG-0001",
-                    customer_id="CUS-0001",
-                    request_version=1,
-                    operation_count=1,
-                    payload_json=payload,
-                    payload_hash=hashlib.sha256(
-                        payload.encode()
-                    ).hexdigest(),
-                    status=DecisionPlanStatus.AWAITING_APPROVAL,
-                    created_at=START_TIME - timedelta(hours=1),
-                ),
-                BlocklistEntry(
-                    id="BLK-0001",
-                    customer_id="CUS-0001",
-                    indicator_id="IOC-0001",
-                    active=True,
-                    source_request_id="REQ-0001",
-                    created_at=START_TIME - timedelta(days=5),
-                ),
-                ExceptionEntry(
-                    id="EXC-0001",
-                    customer_id="CUS-0001",
-                    indicator_id="IOC-0003",
-                    reason=XSS_REASON,
-                    valid_from=START_TIME - timedelta(days=40),
-                    valid_until=START_TIME - timedelta(days=10),
-                    active=False,
-                    source_request_id="REQ-0001",
-                    deactivated_at=START_TIME - timedelta(days=10),
-                ),
-                ExceptionEntry(
-                    id="EXC-0002",
-                    customer_id="CUS-0001",
-                    indicator_id="IOC-0002",
-                    reason="Verifica in corso",
-                    valid_from=START_TIME - timedelta(days=1),
-                    valid_until=START_TIME + timedelta(days=29),
-                    active=True,
-                    source_request_id="REQ-0001",
-                ),
-            ]
-        )
-        session.commit()
-
-
-def audit_line(
-    run_id: str,
-    event: str,
-    step: int = 0,
-    success: bool | None = True,
-    details: dict[str, object] | None = None,
-    tool_name: str | None = None,
-    total_tokens: int | None = None,
-    minute: int = 0,
-) -> str:
-    return json.dumps(
-        {
-            "details": details or {},
-            "duration_ms": None,
-            "error_type": None,
-            "event": event,
-            "input_tokens": None,
-            "model": None,
-            "output_tokens": None,
-            "provider": None,
-            "run_id": run_id,
-            "step": step,
-            "success": success,
-            "timestamp": (
-                datetime(2026, 11, 16, 17, minute, tzinfo=UTC).isoformat()
-            ),
-            "tool_name": tool_name,
-            "total_tokens": total_tokens,
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-
-
-def write_run(
-    environment: ConsoleEnvironment,
-    file_name: str,
-    lines: list[str],
-) -> Path:
-    path = environment.log_directory / file_name
-    path.write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
-    return path
-
-
-def seed_audit(environment: ConsoleEnvironment) -> None:
-    write_run(
-        environment,
-        "run-one.jsonl",
-        [
-            audit_line(
-                "RUN-ONE",
-                "RUN_STARTED",
-                details={"max_iterations": 8, "max_tool_calls": 6},
-            ),
-            audit_line("RUN-ONE", "MODEL_REQUEST", step=1, success=None),
-            audit_line(
-                "RUN-ONE",
-                "MODEL_RESPONSE_REJECTED",
-                step=1,
-                success=False,
-                details={"reason": "<script>alert('audit')</script>"},
-            ),
-            audit_line(
-                "RUN-ONE",
-                "TOOL_CONFIRMATION_GRANTED",
-                step=2,
-                tool_name="create_decision_plan",
-            ),
-            audit_line(
-                "RUN-ONE",
-                "TOOL_RESULT",
-                step=2,
-                tool_name="get_validation_request",
-            ),
-            audit_line(
-                "RUN-ONE",
-                "STOP_CONDITION",
-                step=3,
-                details={"reason": "COMPLETED"},
-            ),
-            audit_line(
-                "RUN-ONE",
-                "RUN_COMPLETED",
-                step=3,
-                details={"iterations": 3, "tool_call_count": 2},
-                total_tokens=9812,
-            ),
-        ],
-    )
-
-
-def logged_in_client(environment: ConsoleEnvironment) -> TestClient:
-    client = make_client(environment.analyst_app(), ANALYST_ORIGIN)
-    response = log_in(client, ANALYST_ORIGIN, ANALYST_ID, ANALYST_PASSWORD)
-    assert response.status_code == 303
-    return client
-
-
-def prepared(tmp_path: Path) -> tuple[ConsoleEnvironment, TestClient]:
-    environment = create_console_environment(tmp_path)
-    seed_data(environment)
-    seed_audit(environment)
-    return environment, logged_in_client(environment)
 
 
 def test_every_page_requires_a_session(tmp_path: Path) -> None:
@@ -948,3 +685,74 @@ def test_no_console_page_keeps_a_filter_only_drop_down(tmp_path: Path) -> None:
         text = client.get(path).text
         assert "<select" not in text, path
         assert ">Mostra</button>" not in text, path
+
+
+def test_lists_use_one_link_per_customer(tmp_path: Path) -> None:
+    environment, client = prepared(tmp_path)
+
+    with environment.data_session_factory() as session:
+        session.add(
+            Customer(
+                id="CUS-0002",
+                name="Seconda S.p.A.",
+                status=CustomerStatus.ACTIVE,
+            )
+        )
+        session.commit()
+
+    text = client.get("/lists", params={"customer": "CUS-0002"}).text
+
+    assert "<select" not in text
+    assert ">Mostra</button>" not in text
+    assert re.search(
+        r'<a class="tab" href="/lists\?customer=CUS-0002" aria-current="page">',
+        text,
+    )
+    assert re.search(
+        r'<a class="tab" href="/lists\?customer=CUS-0001">',
+        text,
+    )
+    assert text.count('aria-current="page"') == 2  # navigation and tab
+    assert '<input type="hidden" name="customer" value="CUS-0002">' in text
+    assert "Nessuna voce in blocklist per questo cliente." in text
+
+    searched = client.get(
+        "/lists",
+        params={"customer": "CUS-0001", "q": "203.0"},
+    ).text
+
+    assert '<form method="get" action="/lists"' in searched
+    assert "203.0.113.18" in searched.split("<section", 1)[1]
+
+
+def test_console_events_show_their_line_not_step_zero(tmp_path: Path) -> None:
+    environment, client = prepared(tmp_path)
+    write_run(
+        environment,
+        "console-operator.jsonl",
+        [
+            audit_line("CONSOLE-OPERATOR", "LOGIN_SUCCEEDED", minute=1),
+            "",
+            audit_line("CONSOLE-OPERATOR", "PLAN_DECISION_RECORDED", minute=2),
+        ],
+    )
+
+    console = client.get("/audit", params={"run": "CONSOLE-OPERATOR"}).text
+
+    assert '<span class="mono">riga 1</span>' in console
+    assert '<span class="mono">riga 3</span>' in console
+    assert "#0" not in console
+
+    agent = client.get("/audit", params={"run": "RUN-ONE"}).text
+
+    assert '<span class="mono">#1</span>' in agent
+    assert "riga " not in agent
+
+
+def test_analyst_calls_it_the_plan_sha256(tmp_path: Path) -> None:
+    _, client = prepared(tmp_path)
+
+    text = client.get("/requests/REQ-0001").text
+
+    assert "SHA-256 del piano" in text
+    assert "Hash SHA-256 del payload" not in text

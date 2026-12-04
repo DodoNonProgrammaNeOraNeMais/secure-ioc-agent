@@ -1,10 +1,15 @@
-"""Hardening from the final independent review (V1-V7, V9)."""
+"""Agent loop run on raw model responses with the real parser and audit logger.
+
+Covers the audit of every executed tool, controlled stops on audit
+failures, truncated responses, the token budget and reused call ids.
+"""
 
 import json
 from pathlib import Path
 from typing import Any
 
 import pytest
+from raw_tool_responses import READ_TOOL, raw_response
 
 from secure_ioc_agent.audit.jsonl_logger import (
     MAX_AUDIT_EVENT_BYTES,
@@ -13,7 +18,6 @@ from secure_ioc_agent.audit.jsonl_logger import (
 )
 from secure_ioc_agent.audit.models import (
     AuditEvent,
-    AuditEventType,
     JsonValue,
 )
 from secure_ioc_agent.harness.tool_agent_loop import (
@@ -32,49 +36,12 @@ from secure_ioc_agent.providers.qwen_tool_client import (
 from secure_ioc_agent.providers.tool_models import (
     ModelToolDefinition,
     RecoverableToolCallError,
-    RecoverableToolCallReason,
     ToolCallingModelResponse,
     ToolCallingProviderError,
     ToolConversationMessage,
 )
 
-READ_TOOL = "leggi"
 WRITE_TOOL = "scrivi"
-
-
-def raw_response(
-    calls: list[tuple[str, str, str]] | None = None,
-    text: str | None = None,
-    finish: str = "stop",
-    usage: bool = True,
-    completion_tokens: int = 10,
-) -> bytes:
-    """Encode one raw OpenAI-compatible response."""
-    message: dict[str, Any] = {"content": text}
-
-    if calls is not None:
-        message["tool_calls"] = [
-            {
-                "id": call_id,
-                "type": "function",
-                "function": {"name": name, "arguments": arguments},
-            }
-            for call_id, name, arguments in calls
-        ]
-
-    body: dict[str, Any] = {
-        "model": "synthetic-model",
-        "choices": [{"message": message, "finish_reason": finish}],
-    }
-
-    if usage:
-        body["usage"] = {
-            "prompt_tokens": 100,
-            "completion_tokens": completion_tokens,
-            "total_tokens": 100 + completion_tokens,
-        }
-
-    return json.dumps(body).encode("utf-8")
 
 
 class RawProvider:
@@ -295,32 +262,6 @@ def test_overlong_tool_name_is_fatal(tmp_path: Path) -> None:
 # V2: deep nesting
 
 
-@pytest.mark.parametrize("depth", [33, 200, 600, 900, 1500, 3000])
-def test_deep_arguments_are_recoverable(depth: int) -> None:
-    arguments = '{"x":' + "[" * depth + "]" * depth + "}"
-
-    with pytest.raises(RecoverableToolCallError) as caught:
-        _parse_tool_response(
-            raw_response=raw_response([("c1", READ_TOOL, arguments)]),
-            duration_ms=1,
-        )
-
-    assert caught.value.reason is (
-        RecoverableToolCallReason.INVALID_TOOL_ARGUMENTS
-    )
-
-
-def test_moderate_nesting_is_accepted() -> None:
-    arguments = '{"x":' + "[" * 30 + "]" * 30 + "}"
-
-    response = _parse_tool_response(
-        raw_response=raw_response([("c1", READ_TOOL, arguments)]),
-        duration_ms=1,
-    )
-
-    assert len(response.tool_calls) == 1
-
-
 # V3: truncated output and token budget
 
 
@@ -387,32 +328,6 @@ def test_token_budget_configuration_is_bounded() -> None:
 
 
 # V4: NaN and Infinity
-
-
-@pytest.mark.parametrize(
-    "arguments",
-    ['{"x": NaN}', '{"x": Infinity}', '{"x": -Infinity}'],
-)
-def test_non_standard_constants_are_recoverable(arguments: str) -> None:
-    with pytest.raises(RecoverableToolCallError):
-        _parse_tool_response(
-            raw_response=raw_response([("c1", READ_TOOL, arguments)]),
-            duration_ms=1,
-        )
-
-
-def test_audit_rejects_non_finite_numbers(tmp_path: Path) -> None:
-    logger = JsonlAuditLogger(tmp_path / "audit.jsonl")
-
-    with pytest.raises(AuditLoggingError):
-        logger.write(
-            AuditEvent(
-                run_id="RUN-0001",
-                step=0,
-                event_type=AuditEventType.RUN_STARTED,
-                details={"x": float("nan")},
-            )
-        )
 
 
 def test_non_finite_tool_result_is_not_sent_to_model(
@@ -548,15 +463,3 @@ def test_oversized_arguments_are_summarized_in_audit(
 
 
 # V9: rejected response without usage
-
-
-def test_rejected_response_without_usage_is_fatal() -> None:
-    with pytest.raises(ToolCallingProviderError) as caught:
-        _parse_tool_response(
-            raw_response=raw_response(
-                [("c1", READ_TOOL, "not json")], usage=False
-            ),
-            duration_ms=1,
-        )
-
-    assert not isinstance(caught.value, RecoverableToolCallError)

@@ -407,3 +407,17 @@ def test_other_token_fields_stay_redacted(
     details = json.loads(log_path.read_text(encoding="utf-8"))["details"]
 
     assert details[key] == REDACTED_VALUE
+
+
+def test_audit_rejects_non_finite_numbers(tmp_path: Path) -> None:
+    logger = JsonlAuditLogger(tmp_path / "audit.jsonl")
+
+    with pytest.raises(AuditLoggingError):
+        logger.write(
+            AuditEvent(
+                run_id="RUN-0001",
+                step=0,
+                event_type=AuditEventType.RUN_STARTED,
+                details={"x": float("nan")},
+            )
+        )

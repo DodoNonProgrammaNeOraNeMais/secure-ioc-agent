@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from raw_tool_responses import READ_TOOL, raw_response
 
 from secure_ioc_agent.providers.qwen_client import (
     QwenClientConfiguration,
@@ -12,6 +13,8 @@ from secure_ioc_agent.providers.qwen_tool_client import (
 )
 from secure_ioc_agent.providers.tool_models import (
     ModelToolDefinition,
+    RecoverableToolCallError,
+    RecoverableToolCallReason,
     ToolCallingModelProvider,
     ToolCallingProviderError,
     ToolConversationMessage,
@@ -328,3 +331,53 @@ def test_rejects_duplicate_tool_definition() -> None:
                 tool,
             ),
         )
+
+
+@pytest.mark.parametrize("depth", [33, 200, 600, 900, 1500, 3000])
+def test_deep_arguments_are_recoverable(depth: int) -> None:
+    arguments = '{"x":' + "[" * depth + "]" * depth + "}"
+
+    with pytest.raises(RecoverableToolCallError) as caught:
+        _parse_tool_response(
+            raw_response=raw_response([("c1", READ_TOOL, arguments)]),
+            duration_ms=1,
+        )
+
+    assert caught.value.reason is (
+        RecoverableToolCallReason.INVALID_TOOL_ARGUMENTS
+    )
+
+
+def test_moderate_nesting_is_accepted() -> None:
+    arguments = '{"x":' + "[" * 30 + "]" * 30 + "}"
+
+    response = _parse_tool_response(
+        raw_response=raw_response([("c1", READ_TOOL, arguments)]),
+        duration_ms=1,
+    )
+
+    assert len(response.tool_calls) == 1
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    ['{"x": NaN}', '{"x": Infinity}', '{"x": -Infinity}'],
+)
+def test_non_standard_constants_are_recoverable(arguments: str) -> None:
+    with pytest.raises(RecoverableToolCallError):
+        _parse_tool_response(
+            raw_response=raw_response([("c1", READ_TOOL, arguments)]),
+            duration_ms=1,
+        )
+
+
+def test_rejected_response_without_usage_is_fatal() -> None:
+    with pytest.raises(ToolCallingProviderError) as caught:
+        _parse_tool_response(
+            raw_response=raw_response(
+                [("c1", READ_TOOL, "not json")], usage=False
+            ),
+            duration_ms=1,
+        )
+
+    assert not isinstance(caught.value, RecoverableToolCallError)
