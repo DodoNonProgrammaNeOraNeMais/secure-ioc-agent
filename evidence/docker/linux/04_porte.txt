@@ -1,13 +1,13 @@
-LISTEN 0      5           127.0.0.1:8888      0.0.0.0:*    users:(("python3",pid=6658,fd=3))        
-LISTEN 0      4096        127.0.0.1:8802      0.0.0.0:*    users:(("docker-proxy",pid=8263,fd=8))   
-LISTEN 0      4096        127.0.0.1:8803      0.0.0.0:*    users:(("docker-proxy",pid=8273,fd=8))   
-LISTEN 0      4096        127.0.0.1:8801      0.0.0.0:*    users:(("docker-proxy",pid=8257,fd=8))   
+LISTEN 0      4096        127.0.0.1:8801      0.0.0.0:*    users:(("docker-proxy",pid=2394,fd=8))   
+LISTEN 0      4096        127.0.0.1:8803      0.0.0.0:*    users:(("docker-proxy",pid=2409,fd=8))   
+LISTEN 0      4096        127.0.0.1:8802      0.0.0.0:*    users:(("docker-proxy",pid=2402,fd=8))   
+LISTEN 0      5           127.0.0.1:8888      0.0.0.0:*    users:(("python3",pid=961,fd=3))         
 --- socat in ascolto TCP sull'ospite (atteso: nessuno)
 nessuno
 --- socket del ponte
 MODEL_TARGET=UNIX-CONNECT:/relay/model.sock
 total 0
-srw-------    1 65534    65534            0 Nov 22 20:17 model.sock
+srw-------    1 65534    65534            0 Dec  5 11:07 model.sock
 tmpfs /relay tmpfs ro,relatime,size=1024k,mode=700,uid=65534,gid=65534 0 0
 --- dall'indirizzo <ip-wsl> (atteso: nessuna connessione)
 8801 -> 000

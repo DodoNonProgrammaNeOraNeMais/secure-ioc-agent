@@ -1,7 +1,7 @@
 # Evidenze Docker
 
 Versione: commit `4da9c42fca96` (Regenerate the functional scenarios on the refactored code).
-Raccolta: 2026-12-04, con `..\secure-ioc-prove\docker-03\raccogli.py`.
+Raccolta: 2026-12-05, con `..\secure-ioc-prove\docker-03\raccogli.py`.
 
 Lo stack è stato eseguito come progetto Compose a sé, con un volume dedicato (file di override
 che cambia solo il nome del volume). Servizi, porte, opzioni di sicurezza e comandi sono quelli di
@@ -29,10 +29,9 @@ Screenshot in `windows/screenshots/`: `02-setup-terminale.png`, `04-analista.png
 
 ## Linux (Docker Engine su Ubuntu 24.04 in WSL)
 
-Esiti della prova del 22/11/2026 con `compose.yaml` e `compose.linux.yaml` e un finto modello su
-`127.0.0.1:8888`, eseguita sulla versione di quel giorno (fase DOCKER 02) e non ripetuta sul commit
-indicato sopra. Copiati da `docker-02\output-linux` senza modifiche di contenuto, salvo la
-sostituzione dei dati locali. Il file della build non è incluso: contiene solo "Built".
+Esiti della prova del 05/12/2026 con `compose.yaml`, `compose.linux.yaml` e un finto modello su
+`127.0.0.1:8888`, eseguita sul commit `4da9c42fca96`, lo stesso della prova su Windows. Copiati da `docker-04\output-linux` senza
+modifiche di contenuto, salvo la sostituzione dei dati locali.
 
 | File | Contenuto |
 |---|---|
@@ -52,13 +51,11 @@ sostituzione dei dati locali. Il file della build non è incluso: contiene solo 
 | `linux/13_isolamento.txt` | utenti, capacità, NoNewPrivs, radice in sola lettura (console, gateway, model-relay) |
 | `linux/14_arresto.txt` | nessun container residuo |
 
-**Correzione sul controllo a contrario del punto 8.** La prima versione delle istruzioni Linux
-provava a raggiungere il modello con `socket.create_connection` verso `127.0.0.1:8888`: dentro il
-container quella porta è sempre del gateway, che accetta la connessione anche quando non può
-inoltrarla, quindi la prova risultava sempre riuscita e non dimostrava nulla. Vale il controllo
-fatto dopo, salvato in `linux/08_senza_file_linux.txt`: una richiesta HTTP vera a
-`/v1/models`, che senza `compose.linux.yaml` fallisce (`RemoteDisconnected`: il gateway chiude
-la connessione) e con il file riceve una risposta del finto modello (`status 501`).
+**Controllo a contrario del punto 8.** Aprire una connessione verso `127.0.0.1:8888` non basta:
+dentro il container quella porta è sempre del gateway, che accetta la connessione anche quando non
+può inoltrarla. Per questo `linux/08_senza_file_linux.txt` usa una richiesta HTTP vera a
+`/v1/models`, che senza `compose.linux.yaml` fallisce (il gateway chiude la connessione) e con il
+file riceve una risposta del finto modello (`status 501`).
 
 ## Verifica
 

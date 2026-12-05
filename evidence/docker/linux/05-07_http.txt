@@ -23,7 +23,7 @@ OK   6 analyst GET Host 127.0.0.1:8901: status 400 'Host non ammesso'
 OK   6 analyst GET Host 127.0.0.1: status 400 'Host non ammesso'
 OK   6 analyst GET Host <ip-rete-docker>:8801: status 400 'Host non ammesso'
 OK   6 analyst GET Host localhost:8801 (allowed by code): status 200
-OK   6 analyst login AN-PRESOLANA: status 303 location ['/'] cookies ['sia_analyst_session=<v>; HttpOnly; Path=/; SameSite=strict', 'sia_analyst_session_prelogin=<v>; expires=Sun, 22 Nov 2026 20:19:29 GMT; Max-Age=0; Path=/; SameSite=lax']
+OK   6 analyst login AN-PRESOLANA: status 303 location ['/'] cookies ['sia_analyst_session=<v>; HttpOnly; Path=/; SameSite=strict', 'sia_analyst_session_prelogin=<v>; expires=Sat, 05 Dec 2026 11:17:57 GMT; Max-Age=0; Path=/; SameSite=lax']
 OK   6 analyst GET / with session: status 200
 OK   6 analyst POST /logout without CSRF token: status 403
 OK   7 analyst absolute links: ['http://127.0.0.1:8802/']
@@ -38,7 +38,7 @@ OK   6 operator GET Host 127.0.0.1:8902: status 400 'Host non ammesso'
 OK   6 operator GET Host 127.0.0.1: status 400 'Host non ammesso'
 OK   6 operator GET Host <ip-rete-docker>:8802: status 400 'Host non ammesso'
 OK   6 operator GET Host localhost:8802 (allowed by code): status 200
-OK   6 operator login OP-GRIGNONE: status 303 location ['/'] cookies ['sia_operator_session=<v>; HttpOnly; Path=/; SameSite=strict', 'sia_operator_session_prelogin=<v>; expires=Sun, 22 Nov 2026 20:19:29 GMT; Max-Age=0; Path=/; SameSite=lax']
+OK   6 operator login OP-GRIGNONE: status 303 location ['/'] cookies ['sia_operator_session=<v>; HttpOnly; Path=/; SameSite=strict', 'sia_operator_session_prelogin=<v>; expires=Sat, 05 Dec 2026 11:17:57 GMT; Max-Age=0; Path=/; SameSite=lax']
 OK   6 operator GET / with session: status 200
 OK   6 operator POST /logout without CSRF token: status 403
 OK   7 operator absolute links: ['http://127.0.0.1:8801/']
@@ -53,7 +53,7 @@ OK   6 simulator GET Host 127.0.0.1:8903: status 400 'Host non ammesso'
 OK   6 simulator GET Host 127.0.0.1: status 400 'Host non ammesso'
 OK   6 simulator GET Host <ip-rete-docker>:8803: status 400 'Host non ammesso'
 OK   6 simulator GET Host localhost:8803 (allowed by code): status 200
-OK   6 simulator login AN-PRESOLANA: status 303 location ['/'] cookies ['sia_simulator_session=<v>; HttpOnly; Path=/; SameSite=strict', 'sia_simulator_session_prelogin=<v>; expires=Sun, 22 Nov 2026 20:19:29 GMT; Max-Age=0; Path=/; SameSite=lax']
+OK   6 simulator login AN-PRESOLANA: status 303 location ['/'] cookies ['sia_simulator_session=<v>; HttpOnly; Path=/; SameSite=strict', 'sia_simulator_session_prelogin=<v>; expires=Sat, 05 Dec 2026 11:17:57 GMT; Max-Age=0; Path=/; SameSite=lax']
 OK   6 simulator GET / with session: status 200
 OK   6 simulator POST /logout without CSRF token: status 403
 OK   7 simulator absolute links: ['http://127.0.0.1:8801/']

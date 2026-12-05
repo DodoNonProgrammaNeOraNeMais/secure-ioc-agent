@@ -1,13 +1,13 @@
-analyst-1  | INFO:     Started server process [1]
-analyst-1  | INFO:     Waiting for application startup.
-analyst-1  | INFO:     Application startup complete.
-analyst-1  | INFO:     Uvicorn running on http://127.0.0.1:8801 (Press CTRL+C to quit)
-gateway-1  | gateway: <ip-rete-docker>:8801-8803 -> 127.0.0.1, 127.0.0.1:8888 -> UNIX-CONNECT:/relay/model.sock
+operator-1  | INFO:     Started server process [1]
+operator-1   | INFO:     Waiting for application startup.
+operator-1   | INFO:     Application startup complete.
+operator-1   | INFO:     Uvicorn running on http://127.0.0.1:8802 (Press CTRL+C to quit)
 simulator-1  | INFO:     Started server process [1]
 simulator-1  | INFO:     Waiting for application startup.
 simulator-1  | INFO:     Application startup complete.
 simulator-1  | INFO:     Uvicorn running on http://127.0.0.1:8803 (Press CTRL+C to quit)
-operator-1   | INFO:     Started server process [1]
-operator-1   | INFO:     Waiting for application startup.
-operator-1   | INFO:     Application startup complete.
-operator-1   | INFO:     Uvicorn running on http://127.0.0.1:8802 (Press CTRL+C to quit)
+gateway-1    | gateway: <ip-rete-docker>:8801-8803 -> 127.0.0.1, 127.0.0.1:8888 -> UNIX-CONNECT:/relay/model.sock
+analyst-1    | INFO:     Started server process [1]
+analyst-1    | INFO:     Waiting for application startup.
+analyst-1    | INFO:     Application startup complete.
+analyst-1    | INFO:     Uvicorn running on http://127.0.0.1:8801 (Press CTRL+C to quit)

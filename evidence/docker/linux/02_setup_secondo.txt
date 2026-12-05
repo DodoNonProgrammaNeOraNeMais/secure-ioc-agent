@@ -1,8 +1,9 @@
-Script started on 2026-11-22 21:16:36+01:00 [COMMAND="docker compose -f compose.yaml -f compose.linux.yaml run --rm setup" TERM="xterm-256color" TTY="/dev/pts/0" COLUMNS="209" LINES="51"]
+Script started on 2026-12-05 12:06:48+01:00 [COMMAND="docker compose -p secure-ioc-evidenze-linux -f compose.yaml -f compose.linux.yaml -f /home/<utente>/prova-v12/docker-04/compose.evidenze-linux.yaml run --rm setup" TERM="xterm-256color" TTY="/dev/pts/0" COLUMNS="209" LINES="51"]
+WARN[0000] volume "secure-ioc-evidenze-linux-v12-data" carries the compose label "ioc-data" but does not match the compose file (using "secure-ioc-evidenze-linux-v12b-data"); it is left untouched — remove it manually if it is no longer needed 
 [+] run 1/1
- ✔ Container secure-ioc-agent-setup-run-<id> Created                                                                                                                                                 0.1s
+ ✔ Container secure-ioc-evidenze-linux-setup-run-<id> Created                                                                                                                                        0.0s
 Errore: il volume contiene già il database delle console o gli account: setup non modifica nulla.
 Altri account: docker compose run --rm --entrypoint python setup -m secure_ioc_agent.cli.manage_accounts --auth-database /data/auth.db add --user-id ... --name "..." --role ...
 
 
-Script done on 2026-11-22 21:16:36+01:00 [COMMAND_EXIT_CODE="1"]
+Script done on 2026-12-05 12:06:49+01:00 [COMMAND_EXIT_CODE="1"]

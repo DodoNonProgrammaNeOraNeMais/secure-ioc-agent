@@ -1,16 +1,15 @@
-Script started on 2026-11-22 21:16:10+01:00 [COMMAND="docker compose -f compose.yaml -f compose.linux.yaml run --rm setup" TERM="xterm-256color" TTY="/dev/pts/0" COLUMNS="209" LINES="51"]
-[+] run 0/1
- ⠋ Container secure-ioc-agent-setup-run-<id> Creating                                                                                                                                                0.1s
+Script started on 2026-12-05 12:06:16+01:00 [COMMAND="docker compose -p secure-ioc-evidenze-linux -f compose.yaml -f compose.linux.yaml -f /home/<utente>/prova-v12/docker-04/compose.evidenze-linux.yaml run --rm setup" TERM="xterm-256color" TTY="/dev/pts/0" COLUMNS="209" LINES="51"]
+WARN[0000] volume "secure-ioc-evidenze-linux-v12-data" carries the compose label "ioc-data" but does not match the compose file (using "secure-ioc-evidenze-linux-v12b-data"); it is left untouched — remove it manually if it is no longer needed 
 [+] run 1/1
- ✔ Container secure-ioc-agent-setup-run-<id> Created                                                                                                                                                 0.1s
+ ✔ Container secure-ioc-evidenze-linux-setup-run-<id> Created                                                                                                                                        0.0s
 === SECURE IOC AGENT CONSOLE DEMO SEED ===
 Database: /data/console-demo.db
-Riferimento temporale: 2026-11-22T20:16:11.929960+00:00
+Riferimento temporale: 2026-12-05T11:06:17.505028+00:00
 Clienti: CUS-0001, CUS-0002, CUS-0003
 Richieste: REQ-0001, REQ-0002, REQ-0003, REQ-0004, REQ-0005, REQ-0006
 Messaggi: MSG-0001, MSG-0002, MSG-0003, MSG-0004, MSG-0005, MSG-0006, MSG-0007
 Piani: PLAN-0001, PLAN-0002, PLAN-0003, PLAN-0004, PLAN-0005, PLAN-0006
-Identificativo del database: be25e44eda39978bb8d36e9bce4a8094 (la posta del simulatore va nella sottocartella con questo nome dentro --mail-dir)
+Identificativo del database: e71274f7f7fc4c651aded82d12eb7b46 (la posta del simulatore va nella sottocartella con questo nome dentro --mail-dir)
 Nessun account creato: usare python -m secure_ioc_agent.cli.manage_accounts
 Account AN-PRESOLANA (analista, Giulia Presolana)
 Password (almeno 12 caratteri): 
@@ -21,4 +20,4 @@ Password (almeno 12 caratteri):
 Ripetere la password: 
 Account creato: OP-GRIGNONE (OPERATOR), Carlo Grignone
 
-Script done on 2026-11-22 21:16:31+01:00 [COMMAND_EXIT_CODE="0"]
+Script done on 2026-12-05 12:06:40+01:00 [COMMAND_EXIT_CODE="0"]
