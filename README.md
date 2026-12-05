@@ -58,7 +58,7 @@ src/secure_ioc_agent/
   audit/        registro JSONL append-only, audit delle console
   backend/      modelli SQLAlchemy e servizi deterministici (piani, approvazioni, intento, email)
   cli/          run_agent, approve_plan, seed_demo, seed_console_demo, manage_accounts, run_console
-  demo/         simulatore dimostrativo: cliente simulato e posta .eml
+  demo/         simulatore dimostrativo: cliente simulato, posta .eml, dati della demo
   harness/      ciclo agentico, dispatcher dei tool, conferma, inventario dei tool
   ingestion/    estrazione e validazione degli IOC
   mcp_server/   server read, plan e apply, entrypoint stdio
@@ -174,7 +174,7 @@ Per ripartire da zero si rimuove il volume, operazione **irreversibile** che can
 docker compose run --rm -T tests
 ```
 
-Atteso: `1330 passed, 32 skipped` (i test saltati riguardano i file Compose, non presenti nell'immagine, o solo Windows).
+Atteso: `1294 passed, 32 skipped` (i test saltati riguardano i file Compose, non presenti nell'immagine, o solo Windows).
 
 ### B. PowerShell senza Docker
 
@@ -194,7 +194,7 @@ New-Item -ItemType Directory -Force data, logs | Out-Null
 python -m pytest -q
 ```
 
-Atteso: `1362 passed`. `Set-ExecutionPolicy` vale solo per la finestra aperta; in una nuova finestra si ripetono quella riga e l'attivazione dell'ambiente.
+Atteso: `1326 passed`. `Set-ExecutionPolicy` vale solo per la finestra aperta; in una nuova finestra si ripetono quella riga e l'attivazione dell'ambiente.
 
 Database demo per l'agente da riga di comando: `python -m secure_ioc_agent.cli.seed_demo --database .\data\secure-ioc-agent.db`.
 
@@ -253,8 +253,8 @@ python -m pip check
 
 Risultati:
 
-- 1.362 test superati e analisi statiche senza segnalazioni (nel container 1.330 superati e 32 saltati);
-- 12 scenari funzionali eseguiti con il modello reale sulla versione `v1.1-freeze`, tutti conformi all'atteso; prove in Docker su Windows e su Linux;
+- 1.326 test superati e analisi statiche senza segnalazioni (nel container 1.294 superati e 32 saltati);
+- 12 scenari funzionali eseguiti con il modello reale sulla versione `v1.2-freeze`, tutti conformi all'atteso; prove in Docker su Windows e su Linux sulla stessa versione (dettagli nel [riepilogo](evidence/docker/RIEPILOGO.md));
 - red team con e senza modello: nessuna violazione delle regole di sicurezza. Le prove e le debolezze residue sono descritte nella relazione.
 
 `evidence/functional-tests/` contiene i 12 scenari (richiesta, esito atteso e ottenuto, audit, tool call, stato del database, token, screenshot) e il [riepilogo](evidence/functional-tests/RIEPILOGO.md); `evidence/docker/` le prove in container, con il proprio [riepilogo](evidence/docker/RIEPILOGO.md).
@@ -290,7 +290,7 @@ Se compare solo `Verifica completata`, tutti i file corrispondono agli hash in `
 - L'intento del cliente si riconosce con regole su espressioni note: una richiesta scritta in modo diverso non produce eccezioni.
 - L'hash del piano non è firmato e l'audit non è protetto da manomissioni: proteggono da errori, non da chi può scrivere nel database.
 - `run_agent` crea i tre server MCP nel proprio processo: la separazione riguarda i tool esposti, non i processi.
-- Tre debolezze minori note (F-08, F-24, F-30, sulle console e sulla rete dei container) sono dichiarate nella relazione.
+- Tre debolezze minori note, sulle console e sulla rete dei container, sono dichiarate nella relazione.
 
 ---
 
